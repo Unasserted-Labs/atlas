@@ -8,36 +8,40 @@ using Atlas.Api.Research;
 namespace Atlas.Api.Specialists;
 
 public sealed record KnowledgeItem(string Kind, string Text, string Provenance, string Constraints, EvidenceSource[] Sources,
-    Claim[]? Findings = null, string?[]? OriginalIds = null, string?[]? Origins = null);
+    Claim[]? Findings = null, string?[]? OriginalIds = null, string?[]? Origins = null, RecordMetadata? Record = null);
 public sealed record KnowledgeArtifact(KnowledgeItem Item, string Origin, string Actor, DateTime CreatedAt);
 public sealed record SpecialistRevision(string SpecialistId, string Name, string Description, string Instructions,
-    string? Previous, string[] Parents, string[] Artifacts, int Revision, DateTime CreatedAt, string[]? Basis = null);
+    string? Previous, string[] Parents, string[] Artifacts, int Revision, DateTime CreatedAt, string[]? Basis = null, string? Project = null);
 public sealed record SnapshotView(string SnapshotId, SpecialistRevision Snapshot);
-public sealed record SpecialistHead(string SpecialistId, string Name, string Description, string SnapshotId, int Revision);
+public sealed record SpecialistHead(string SpecialistId, string Name, string Description, string SnapshotId, int Revision, string? Project = null, CatalogEntry? Catalog = null);
 public sealed record ContributionRequest(string IdempotencyKey, string Name, string Text, string Kind = "finding",
     string Provenance = "", string Constraints = "", string? SpecialistId = null, string[]? ParentSnapshotIds = null,
     string? Description = null, string? Instructions = null);
 public sealed record ContextRequest(string Task, string[]? SnapshotIds = null, int MaxCharacters = 6000);
 public sealed record SpecialistContext(string[] SnapshotIds, string Brief, string[] ArtifactIds, bool Truncated);
 public sealed record Publication(string SnapshotId, string SpecialistId, int Revision);
-public sealed record PublicationReceipt(string Fingerprint, Publication Result);
-public sealed record SpecialistManifest(Dictionary<string, string> Heads, Dictionary<string, PublicationReceipt> Receipts);
+public sealed record PublicationReceipt(string Fingerprint, Publication Result, Publication[]? Changes = null);
+public sealed record SpecialistManifest(Dictionary<string, string> Heads, Dictionary<string, PublicationReceipt> Receipts)
+{
+    public Dictionary<string, CatalogEntry> Catalog { get; init; } = [];
+    public Dictionary<string, LearningPolicy> Policies { get; init; } = [];
+}
 public sealed record SpecialistRunRequest(string IdempotencyKey, string Question, string Mode = "chat",
     string? SessionId = null, string[]? SnapshotIds = null, string? SpecialistName = null,
     string? SpecialistId = null, string[]? ParentSnapshotIds = null);
 public sealed record SpecialistRun(string Id, string Actor, string Fingerprint, string SessionId, string Mode,
     string Question, string[] SnapshotIds, DateTime CreatedAt, string Status, string? Answer = null,
-    Publication? Publication = null, string? Error = null, ResearchUsage? Usage = null, Plan? Plan = null);
+    Publication? Publication = null, string? Error = null, ResearchUsage? Usage = null, Plan? Plan = null, Publication[]? Changes = null);
 
 /// <summary>Single local owner, append-only content-addressed objects and atomic manifest publication.
 /// No execution receives a filesystem capability. The lease prevents concurrent API hosts sharing a library.</summary>
-public sealed class SpecialistStore : IDisposable
+public sealed partial class SpecialistStore : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private static readonly Regex Words = new(@"[\p{L}\p{N}]{3,}", RegexOptions.Compiled);
     private static readonly Regex Secret = new(@"(?i)(atlas_agent_[a-z0-9_-]{20,}|sk-(?:proj-)?[a-z0-9_-]{20,}|gh[pousr]_[a-z0-9]{20,}|Bearer\s+[a-z0-9_.-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)", RegexOptions.Compiled);
     private static readonly HashSet<string> Stop = new(["the", "and", "for", "with", "what", "how", "our", "this", "that", "from", "into", "using", "can", "please", "research", "implement"], StringComparer.OrdinalIgnoreCase);
-    private static readonly HashSet<string> Kinds = new(["finding", "benchmark", "observation", "rejectedApproach", "hypothesis", "decision", "correction", "procedure", "limitation", "source", "interpretation"], StringComparer.Ordinal);
+    private static readonly HashSet<string> Kinds = new(["fact", "failure", "finding", "benchmark", "observation", "rejectedApproach", "hypothesis", "decision", "correction", "procedure", "limitation", "source", "interpretation"], StringComparer.Ordinal);
     private readonly object gate = new();
     internal object Sync => gate;
     private readonly string root;
@@ -113,21 +117,49 @@ public sealed class SpecialistStore : IDisposable
         return terms.Count(tokens.Contains);
     }
 
-    public SnapshotView Snapshot(string id) { lock (gate) return new(id, Get<SpecialistRevision>("snapshots", id)); }
-    public KnowledgeArtifact Artifact(string id) { lock (gate) return Get<KnowledgeArtifact>("artifacts", id); }
-    internal KnowledgeArtifact? FindArtifact(string id)
-    {
-        lock (gate) return File.Exists(ObjectPath("artifacts", id)) ? Artifact(id) : null;
-    }
-    public SpecialistHead[] List()
+    private static bool Visible(string? scope, string? project) => scope is null || scope == project;
+
+    public SnapshotView Snapshot(string id, string? project = null)
     {
         lock (gate)
         {
-            return Manifest().Heads.Values.Select(id => new SnapshotView(id, Get<SpecialistRevision>("snapshots", id)))
-                .Select(x => new SpecialistHead(x.Snapshot.SpecialistId, x.Snapshot.Name, x.Snapshot.Description, x.SnapshotId, x.Snapshot.Revision))
-                .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+            var s = Get<SpecialistRevision>("snapshots", id);
+            if (!Visible(s.Project, project)) throw AtlasProblem.NotFound("Snapshot");
+            return new(id, s);
         }
     }
+
+    public KnowledgeArtifact Artifact(string id, string? project = null)
+    {
+        lock (gate)
+        {
+            var a = Get<KnowledgeArtifact>("artifacts", id);
+            if (!Visible(a.Item.Record?.Project, project)) throw AtlasProblem.NotFound("Artifact");
+            return a;
+        }
+    }
+
+    internal KnowledgeArtifact? FindArtifact(string id, string? project)
+    {
+        lock (gate) return File.Exists(ObjectPath("artifacts", id)) ? Artifact(id, project) : null;
+    }
+
+    private IEnumerable<SpecialistHead> Catalog(SpecialistManifest manifest)
+    {
+        foreach (var (key, id) in manifest.Heads)
+        {
+            var head = Get<SpecialistRevision>("snapshots", id);
+            var entry = manifest.Catalog.GetValueOrDefault(key) ?? new(head.Name);
+            yield return new(key, entry.Name, head.Description, id, head.Revision, head.Project, entry);
+        }
+    }
+
+    public SpecialistHead[] List(string? project = null, bool archived = false)
+    {
+        lock (gate) return Catalog(Manifest()).Where(h => Visible(h.Project, project) && (archived || !h.Catalog!.Archived))
+            .OrderBy(x => x.Name, StringComparer.OrdinalIgnoreCase).ToArray();
+    }
+
     public SnapshotView[] History(string specialistId, int offset = 0, int limit = 30)
     {
         lock (gate)
@@ -137,7 +169,7 @@ public sealed class SpecialistStore : IDisposable
             var result = new List<SnapshotView>();
             for (var i = 0; current is not null && i < offset + Math.Clamp(limit, 1, 100); i++)
             {
-                var snapshot = Get<SpecialistRevision>("snapshots", current);
+                var snapshot = Snapshot(current).Snapshot;
                 if (i >= offset) result.Add(new(current, snapshot));
                 current = snapshot.Previous;
             }
@@ -155,46 +187,8 @@ public sealed class SpecialistStore : IDisposable
     internal Publication Publish(string key, string actor, string fingerprint, string name, string? specialistId,
         string[]? parents, string? description, string? instructions, KnowledgeItem[] items, string origin, string[]? basis = null)
     {
-        name = Check(name, 160, "Specialist name");
-        parents ??= [];
-        if (parents.Length > 4 || parents.Distinct().Count() != parents.Length) throw AtlasProblem.Invalid("Choose at most four distinct pinned parent snapshots.");
-        if (items.Length is < 1 or > 16) throw AtlasProblem.Invalid("Publish one to sixteen knowledge items.");
-        description = Check(description, 1000, "Description", false);
-        instructions = Check(instructions, 2000, "Instructions", false);
-        items = items.Select(item =>
-        {
-            if (!Kinds.Contains(item.Kind)) throw AtlasProblem.Invalid("Unknown knowledge kind.");
-            if (item.Sources.Length > (origin == "imported research" ? 500 : 12)) throw AtlasProblem.Invalid("Too many sources.");
-            foreach (var source in item.Sources) { Check(source.Title, 500, "Source title"); Check(source.Url, 2000, "Source URL"); Check(source.Excerpt, 3500, "Source excerpt", false); }
-            return item with { Text = Check(item.Text, 20000, "Knowledge"), Provenance = Check(item.Provenance, 2000, "Provenance"), Constraints = Check(item.Constraints, 6000, "Constraints", false) };
-        }).ToArray();
-        var receiptId = RunId(actor, key);
-        lock (gate)
-        {
-            var manifest = Manifest();
-            if (manifest.Receipts.TryGetValue(receiptId, out var receipt))
-            {
-                if (receipt.Fingerprint != fingerprint) throw AtlasProblem.Conflict("The publication key was already used for different content.");
-                return receipt.Result;
-            }
-            var match = List().SingleOrDefault(x => x.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-            if (specialistId is not null && (match is null || match.SpecialistId != specialistId)) throw AtlasProblem.Conflict("The specialist ID and name do not match.");
-            SpecialistRevision? previous = match is null ? null : Get<SpecialistRevision>("snapshots", match.SnapshotId);
-            if (previous is not null && parents.Length != 0 && !parents.SequenceEqual(previous.Parents)) throw AtlasProblem.Conflict("Existing inheritance is pinned. Create a distinct specialist to change its parents.");
-            foreach (var parent in parents) _ = Get<SpecialistRevision>("snapshots", parent);
-            var now = DateTime.UtcNow;
-            var artifacts = items.Select(item => Put("artifacts", new KnowledgeArtifact(item, origin, actor, now))).ToArray();
-            var snapshot = new SpecialistRevision(previous?.SpecialistId ?? Guid.NewGuid().ToString(), previous?.Name ?? name,
-                previous?.Description ?? description, previous?.Instructions ?? instructions, match?.SnapshotId,
-                previous?.Parents ?? parents, artifacts, (previous?.Revision ?? 0) + 1, now, basis);
-            var snapshotId = Put("snapshots", snapshot);
-            var result = new Publication(snapshotId, snapshot.SpecialistId, snapshot.Revision);
-            manifest.Heads[snapshot.SpecialistId] = snapshotId;
-            manifest.Receipts[receiptId] = new(fingerprint, result);
-            // Immutable objects are flushed first. A single atomic manifest replacement publishes head and receipt together.
-            Write(ManifestPath, manifest);
-            return result;
-        }
+        return PublishMany(key, actor, fingerprint, [new(name, specialistId, parents ?? [], description ?? "",
+            instructions ?? "", items, origin, basis)], null, false)[0];
     }
 
     public SpecialistContext Context(ContextRequest request)
@@ -217,7 +211,7 @@ public sealed class SpecialistStore : IDisposable
             var truncated = false;
             foreach (var id in ids)
             {
-                var s = Get<SpecialistRevision>("snapshots", id);
+                var s = Snapshot(id).Snapshot;
                 header.AppendLine($"Specialist: {s.Name} (revision {s.Revision}, snapshot {id})");
                 if (s.Instructions.Length > 0) header.AppendLine("Owner-supplied specialist notes: " + s.Instructions);
             }
@@ -225,11 +219,11 @@ public sealed class SpecialistStore : IDisposable
             {
                 var id = queue.Dequeue();
                 if (!visited.Add(id)) continue;
-                var s = Get<SpecialistRevision>("snapshots", id);
+                var s = Snapshot(id).Snapshot;
                 foreach (var artifact in s.Artifacts)
                 {
                     if (artifacts.Count >= 512) { truncated = true; break; }
-                    artifacts.TryAdd(artifact, Get<KnowledgeArtifact>("artifacts", artifact));
+                    artifacts.TryAdd(artifact, Artifact(artifact));
                 }
                 foreach (var parent in s.Parents) if (!visited.Contains(parent)) queue.Enqueue(parent);
                 if (s.Previous is not null) queue.Enqueue(s.Previous);
@@ -283,18 +277,19 @@ public sealed class SpecialistStore : IDisposable
             if (File.Exists(path))
             {
                 var existing = Load<SpecialistRun>(path);
-                if (existing.Fingerprint != fingerprint) throw AtlasProblem.Conflict("Execution key already used for a different request.");
+                if (existing.Plan?.Project is not null || existing.Fingerprint != fingerprint) throw AtlasProblem.Conflict("Execution key already used for a different request.");
                 return (existing, false);
             }
             var pins = request.SnapshotIds;
             if (request.Mode == "learn")
             {
+                RequireLearning(null, false);
                 var head = List().SingleOrDefault(h => h.Name.Equals(request.SpecialistName?.Trim(), StringComparison.OrdinalIgnoreCase));
                 if (request.SpecialistId is not null && head?.SpecialistId != request.SpecialistId) throw AtlasProblem.Conflict("Specialist name and ID do not match.");
                 var parents = request.ParentSnapshotIds ?? [];
                 if (parents.Length > 4 || parents.Distinct().Count() != parents.Length) throw AtlasProblem.Invalid("Select at most four distinct pinned parents.");
-                foreach (var p in parents) _ = Get<SpecialistRevision>("snapshots", p);
-                if (head is not null && parents.Length > 0 && !parents.SequenceEqual(Get<SpecialistRevision>("snapshots", head.SnapshotId).Parents))
+                foreach (var p in parents) _ = Snapshot(p).Snapshot;
+                if (head is not null && parents.Length > 0 && !parents.SequenceEqual(Snapshot(head.SnapshotId).Snapshot.Parents))
                     throw AtlasProblem.Conflict("Existing specialist inheritance cannot be changed by learning.");
                 var preferred = (pins ?? (head is null ? Array.Empty<string>() : new[] { head.SnapshotId })).Concat(parents).Distinct().ToArray();
                 if (preferred.Length > 4) throw AtlasProblem.Invalid("Select at most four combined context snapshots.");
@@ -303,7 +298,7 @@ public sealed class SpecialistStore : IDisposable
             var sessionId = request.SessionId ?? Guid.NewGuid().ToString();
             if (request.SessionId is not null)
             {
-                var history = Runs().Where(x => x.SessionId == sessionId && x.Actor == actor).OrderBy(x => x.CreatedAt).ToArray();
+                var history = Runs().Where(x => x.Plan?.Project is null && x.SessionId == sessionId && x.Actor == actor).OrderBy(x => x.CreatedAt).ToArray();
                 if (history.Length == 0 || history[0].Mode != "chat") throw AtlasProblem.NotFound("Specialist chat session");
                 if (history.Any(x => x.Status == "running")) throw AtlasProblem.Conflict("A turn is already running in this session.");
                 if (pins is not null && !pins.SequenceEqual(history[0].SnapshotIds)) throw AtlasProblem.Conflict("Start a new session to select different snapshots.");
@@ -316,13 +311,13 @@ public sealed class SpecialistStore : IDisposable
         }
     }
 
-    internal IEnumerable<SnapshotView> Lineage(string head)
+    internal IEnumerable<SnapshotView> Lineage(string head, string? project = null)
     {
         HashSet<string> seen = [];
         for (string? id = head; id is not null;)
         {
             if (!seen.Add(id)) throw new InvalidDataException("Cyclic specialist history.");
-            var view = Snapshot(id);
+            var view = Snapshot(id, project);
             yield return view;
             id = view.Snapshot.Previous;
         }
@@ -342,9 +337,9 @@ public sealed class SpecialistStore : IDisposable
         if (run.Mode is not ("learn" or "remember")) return null;
         var receiptId = RunId(run.Actor, "learn:" + run.Id);
         if (!Manifest().Receipts.TryGetValue(receiptId, out var receipt) || receipt.Fingerprint != run.Fingerprint) return null;
-        var revision = Snapshot(receipt.Result.SnapshotId);
-        var item = Artifact(revision.Snapshot.Artifacts[0]);
-        return run with { Status = "completed", Publication = receipt.Result, Answer = item.Item.Text, Error = null };
+        var revision = Snapshot(receipt.Result.SnapshotId, run.Plan?.Project);
+        var item = Artifact(revision.Snapshot.Artifacts[0], run.Plan?.Project);
+        return run with { Status = "completed", Publication = receipt.Result, Changes = receipt.Changes, Answer = item.Item.Text, Error = null };
     }
 
     internal IEnumerable<SpecialistRun> Runs() => Directory.EnumerateFiles(Dir("runs"), "*.json").Select(Load<SpecialistRun>);
@@ -353,12 +348,12 @@ public sealed class SpecialistStore : IDisposable
         lock (gate)
         {
             var path = ObjectPath("runs", RunId(actor, key));
-            return File.Exists(path) ? Load<SpecialistRun>(path) : throw AtlasProblem.NotFound("Specialist execution");
+            return File.Exists(path) && Load<SpecialistRun>(path) is { Plan.Project: null } or { Plan: null } ? Load<SpecialistRun>(path) : throw AtlasProblem.NotFound("Specialist execution");
         }
     }
     public SpecialistRun[] Activity(string actor)
     {
-        lock (gate) return Runs().Where(x => x.Actor == actor).OrderByDescending(x => x.CreatedAt).Take(30).ToArray();
+        lock (gate) return Runs().Where(x => x.Plan?.Project is null && x.Actor == actor).OrderByDescending(x => x.CreatedAt).Take(30).ToArray();
     }
     internal ChatTurn[] ChatHistory(SpecialistRun run)
     {

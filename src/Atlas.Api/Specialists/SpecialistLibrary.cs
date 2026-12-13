@@ -8,13 +8,13 @@ public sealed partial class SpecialistLibrary(SpecialistStore store)
 {
     private object Gate => store.Sync;
 
-    private Snapshot Resolve(string id)
+    private Snapshot Resolve(string id, string? project = null)
     {
         id = Required(id, 64);
         if (Guid.TryParse(id, out _))
-            id = store.List().SingleOrDefault(h => h.SpecialistId == id)?.SnapshotId ?? throw AtlasProblem.NotFound("Specialist");
-        var revision = store.Snapshot(id).Snapshot;
-        var artifacts = revision.Artifacts.Select(store.Artifact).ToArray();
+            id = store.List(project, true).SingleOrDefault(h => h.SpecialistId == id)?.SnapshotId ?? throw AtlasProblem.NotFound("Specialist");
+        var revision = store.Snapshot(id, project).Snapshot;
+        var artifacts = revision.Artifacts.Select(a => store.Artifact(a, project)).ToArray();
         var first = artifacts.First();
         var item = first.Item;
         var sources = item.Sources.Select((s, index) => new Reference(s.Title, s.Url, s.Excerpt,
@@ -31,58 +31,63 @@ public sealed partial class SpecialistLibrary(SpecialistStore store)
                 sources.Add(reference);
                 return sources.Count - 1;
             }).ToArray();
-            findings.Add(new(extra.Item.Text, indexes, extra.Item.Provenance, Kind: extra.Item.Kind));
+            if (extra.Item.Findings is { Length: > 0 } claims)
+                findings.AddRange(claims.Select(c => c with { SourceIndexes = c.SourceIndexes.Select(i => indexes[i]).ToArray() }));
+            else findings.Add(new(extra.Item.Text, indexes, extra.Item.Provenance, Kind: extra.Item.Kind));
         }
         var added = new Contribution(item.Findings is null ? $"{item.Kind} · {first.Origin}" : first.Origin,
             item.Text, item.Provenance, item.Constraints, [.. findings], [.. sources]);
         return new(id, new(revision.SpecialistId, revision.Name, revision.Description, revision.Instructions,
             revision.Revision, revision.Previous, revision.Parents.FirstOrDefault(), revision.Basis ?? [],
-            revision.CreatedAt, first.Actor, added, revision.Parents, revision.Artifacts));
+            revision.CreatedAt, first.Actor, added, revision.Parents, revision.Artifacts,
+            artifacts.Select((a, i) => new RecordView(revision.Artifacts[i], a.Item)).ToArray(), revision.Project));
     }
 
-    public Specialist[] Heads()
+    public Specialist[] Heads(string? project = null, bool archived = false)
     {
-        lock (Gate) return store.List().Select(h =>
+        lock (Gate) return store.List(project, archived).Select(h =>
         {
-            var r = store.Snapshot(h.SnapshotId).Snapshot;
+            var r = store.Snapshot(h.SnapshotId, project).Snapshot;
             var parentId = r.Parents.FirstOrDefault();
-            var parent = parentId is null ? null : store.Snapshot(parentId).Snapshot;
+            var parent = parentId is null ? null : store.Snapshot(parentId, project).Snapshot;
             return (r.CreatedAt, Head: new Specialist(h.SpecialistId, h.Name, h.Revision, h.SnapshotId, parentId,
-                h.Description, parent?.Name, parent?.Revision, parent?.SpecialistId));
+                h.Description, parent?.Name, parent?.Revision, parent?.SpecialistId, h.Project, h.Catalog));
         }).OrderByDescending(x => x.CreatedAt).Select(x => x.Head).ToArray();
     }
 
-    internal object InspectRecord(string id)
+    internal object InspectRecord(string id, string? project = null)
     {
         id = Required(id, 64);
-        if (!Guid.TryParse(id, out _) && store.FindArtifact(id) is { } artifact)
+        if (!Guid.TryParse(id, out _) && store.FindArtifact(id, project) is { } artifact)
             return new { ArtifactId = id, Artifact = artifact };
-        return Inspect(id);
+        return Inspect(id, project);
     }
 
-    public Inspection Inspect(string id)
+    public Inspection Inspect(string id, string? project = null)
     {
         lock (Gate)
         {
-            var snapshot = Resolve(id);
-            var heads = Heads();
+            var snapshot = Resolve(id, project);
+            var heads = Heads(project, true);
             var self = heads.Single(x => x.SpecialistId == snapshot.Revision.SpecialistId);
-            var related = heads.Where(h => store.Snapshot(h.Current).Snapshot.Parents.Any(parent =>
-                store.Snapshot(parent).Snapshot.SpecialistId == self.SpecialistId)).Select(h => h.Current);
-            var history = store.Lineage(self.Current).Select(v => v.SnapshotId).ToArray();
-            var earlier = history.SkipWhile(x => x != snapshot.Id).Skip(1).Take(8).Select(Resolve)
+            var related = heads.Where(h => h.Catalog?.ParentId == self.SpecialistId || self.Catalog?.Related?.Contains(h.SpecialistId) == true ||
+                h.Catalog?.Related?.Contains(self.SpecialistId) == true || store.Snapshot(h.Current, project).Snapshot.Parents.Any(parent =>
+                    store.Snapshot(parent, project).Snapshot.SpecialistId == self.SpecialistId)).Select(h => h.Current);
+            var history = store.Lineage(self.Current, project).Select(v => v.SnapshotId).ToArray();
+            var earlier = history.SkipWhile(x => x != snapshot.Id).Skip(1).Take(8).Select(x => Resolve(x, project))
                 .Select(s => new Change(s.Id, s.Revision.Version, s.Revision.Added.Kind, Clip(s.Revision.Added.Text, 240)));
             return new(snapshot, self, [.. related], history, [.. earlier]);
         }
     }
 
-    public object Export()
+    public object Export(string? project = null)
     {
         lock (Gate)
         {
-            var snapshots = store.List().SelectMany(h => store.Lineage(h.SnapshotId)).ToArray();
-            var artifacts = snapshots.SelectMany(s => s.Snapshot.Artifacts).Distinct().ToDictionary(id => id, store.Artifact);
-            return new { Format = "specialists-v1", Snapshots = snapshots, Artifacts = artifacts };
+            var catalog = store.List(project, true);
+            var snapshots = catalog.SelectMany(h => store.Lineage(h.SnapshotId, project)).ToArray();
+            var artifacts = snapshots.SelectMany(s => s.Snapshot.Artifacts).Distinct().ToDictionary(id => id, id => store.Artifact(id, project));
+            return new { Format = "specialists-v1", Snapshots = snapshots, Artifacts = artifacts, Catalog = catalog };
         }
     }
 

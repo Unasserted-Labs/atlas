@@ -18,6 +18,22 @@ public sealed partial class ResearchEngine(ProviderSettings settings, ChatGptAut
         "proposals":{"type":"array","items":{"type":"object","additionalProperties":false,"required":["title","question","rationale","topicExplanation","parentRelevance","expectedOutcome","evidenceGap","priority","parentNodeId"],"properties":{"title":{"type":"string"},"question":{"type":"string"},"rationale":{"type":"string"},"topicExplanation":{"type":"string"},"parentRelevance":{"type":"string"},"expectedOutcome":{"type":"string"},"evidenceGap":{"type":"string"},"priority":{"type":"integer","minimum":1,"maximum":5},"parentNodeId":{"type":["string","null"]}}}}
       }}
       """).RootElement.Clone();
+    private static readonly JsonElement ExpertiseSchema = CreateExpertiseSchema();
+
+    private static JsonElement CreateExpertiseSchema()
+    {
+        var root = System.Text.Json.Nodes.JsonNode.Parse(ResearchSchema.GetRawText())!;
+        root["properties"]!["subject"] = new System.Text.Json.Nodes.JsonObject { ["type"] = "string" };
+        root["required"]!.AsArray().Add("subject");
+        var finding = root["properties"]!["findings"]!["items"]!;
+        foreach (var key in new[] { "topic", "kind" })
+        {
+            finding["properties"]![key] = new System.Text.Json.Nodes.JsonObject { ["type"] = "string" };
+            finding["required"]!.AsArray().Add(key);
+        }
+        return JsonSerializer.SerializeToElement(root);
+    }
+
     private static readonly JsonElement ChatSchema = JsonDocument.Parse("""
       {"type":"object","additionalProperties":false,"required":["content","citedSourceIds","proposals","proposalIds","campaignScopeIds","researchAction","discovery"],"properties":{
         "discovery":{"anyOf":[{"type":"null"},{"type":"object","additionalProperties":false,"required":["sources","concepts"],"properties":{
@@ -57,7 +73,7 @@ public sealed partial class ResearchEngine(ProviderSettings settings, ChatGptAut
     {
         CheckSelection(selection, input.ExpectedProvider);
         if (selection.Mode == "demo") return await DemoResearchAsync(input, ct);
-        using var chatClient = CreateClient(selection, ResearchSchema, true);
+        using var chatClient = CreateClient(selection, input.Curate ? ExpertiseSchema : ResearchSchema, true);
         chatClient.Progress = input.Progress;
         chatClient.ReadTools = input.Knowledge;
         chatClient.InputTokenBudget = input.InputTokenBudget;
@@ -79,7 +95,15 @@ public sealed partial class ResearchEngine(ProviderSettings settings, ChatGptAut
                 Each proposal must explain what the topic means (topicExplanation), why it helps the parent objective (parentRelevance), what the investigation should answer or produce (expectedOutcome), and the actual evidence or missing knowledge that motivates it (evidenceGap). Distinguish an observed gap from your inference. Rationale is a brief review summary. Rank priority 1 (most useful) to 5 (optional).
                 Set parentNodeId to an existing NODE [id] within the selected scope when the proposal belongs under that concept; use null to attach beneath the selected topic. Never use ancestor-only or outside-scope IDs.
                 The workspace instructions are user preferences. Keep this job bounded to the single assigned question and no more than 6 searches.
-                """,
+                """ + (input.Curate ? """
+
+                For the specialist library, resolve references from recent discussion. Return no proposals.
+                Give subject as one concise enduring domain noun phrase, reusing the selected name when applicable.
+                Reflect on what is reusable. Give one self-contained lesson per finding with its limitations and source indexes.
+                Use the same topic as subject unless multiple findings establish a distinct subfield or an existing specialist applies.
+                Never label a specialist with a command or an unresolved reference. Avoid duplicating existing knowledge.
+                Classify kind as interpretation, procedure, decision, failure, limitation or hypothesis. Never assume project results generalize.
+                """ : ""),
             name: "AtlasResearcher");
         var payload = JsonSerializer.Serialize(new { input.Title, input.Question, WorkspaceInstructions = input.Instructions, ScopedEvidence = input.Context }, PromptJson);
         var response = await agent.RunAsync(payload, cancellationToken: ct);
@@ -268,13 +292,13 @@ public sealed partial class ResearchEngine(ProviderSettings settings, ChatGptAut
             .Select(x =>
             {
                 var mapped = (x.SourceIndexes ?? []).Where(indexMap.ContainsKey).Select(i => indexMap[i]).Distinct().ToArray();
-                return new EvidenceFinding(mapped.Length == 0 ? "Unverified inference: " + x.Text : x.Text, mapped,
-                    mapped.Length == 0 || x.Confidence is not ("high" or "medium" or "low") ? "low" : x.Confidence);
+                return x with { Text = mapped.Length == 0 ? "Unverified inference: " + x.Text : x.Text, SourceIndexes = mapped,
+                    Confidence = mapped.Length == 0 || x.Confidence is not ("high" or "medium" or "low") ? "low" : x.Confidence };
             }).ToArray();
         if (!findings.Any(f => f.SourceIndexes.Length > 0))
             throw new ProviderException("[evidenceValidation] The model returned no usable source-backed findings. No partial research was committed.");
         var proposals = ValidateProposals(output.Proposals);
-        return new(output.Summary, sources, findings, proposals);
+        return output with { Sources = sources, Findings = findings, Proposals = proposals };
     }
 
     private static SuggestedTopic[] ValidateProposals(IReadOnlyList<SuggestedTopic> proposals) => proposals.Take(3)

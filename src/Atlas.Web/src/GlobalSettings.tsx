@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Archive, Brain, Check, CheckCircle2, Cpu, Database, Download, ExternalLink, FileUp, Gauge, GitBranch, KeyRound, Link2, LoaderCircle, LogOut, Monitor, Moon, Palette, Settings2, Sparkles, Sun } from 'lucide-react';
+import { libraryApi, scopeQuery } from './specialistApi';
+import type { Policy } from './specialistApi';
 import { Modal } from './Dialogs';
 import { errorMessage, request, serverDate } from './api';
 import type { ProviderInfo, ResearchNode, Workspace } from './types';
@@ -21,13 +23,19 @@ const tabs = [
 
 const desktop = navigator.userAgent.includes('AtlasDesktop/');
 
-export function GlobalSettings({ specialists = false, connectChatGpt = false, workspace, nodes, selectedId, provider, initialTab = 'research', agentRequestsInitially = false, onClose, onSaved, onOpenRequest, onDataAction }: {
-  specialists?: boolean; connectChatGpt?: boolean; workspace: Workspace | null; nodes: ResearchNode[]; selectedId: string; provider: ProviderInfo; initialTab?: SettingsTab; agentRequestsInitially?: boolean;
+export function GlobalSettings({ project, policy, specialists = false, connectChatGpt = false, workspace, nodes, selectedId, provider, initialTab = 'research', agentRequestsInitially = false, onClose, onSaved, onOpenRequest, onDataAction }: {
+  project?: string; policy?: Policy; specialists?: boolean; connectChatGpt?: boolean; workspace: Workspace | null; nodes: ResearchNode[]; selectedId: string; provider: ProviderInfo; initialTab?: SettingsTab; agentRequestsInitially?: boolean;
   onClose: () => void; onSaved: () => void; onOpenRequest: (submission: AgentSubmission) => void;
   onDataAction: (action: 'instructions' | 'import' | 'imports' | 'export' | 'restore' | 'manage' | 'organization') => void;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab), [value, setValue] = useState<SettingsValue | null>(null), [usage, setUsage] = useState<GlobalUsage | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(''), [refresh, setRefresh] = useState(0);
+  async function changePolicy(next: Policy) {
+    setBusy(true); setError('');
+    try { await libraryApi.policy(next, project); onSaved(); }
+    catch (e) { setError(errorMessage(e)); }
+    finally { setBusy(false); }
+  }
   const [theme, setTheme] = useState<ThemeMode>(readTheme);
   const [mode, setMode] = useState(connectChatGpt ? 'chatgpt' : provider.mode), [model, setModel] = useState(provider.mode === 'demo' ? '' : provider.model || '');
   const [models, setModels] = useState<{ id: string; label: string }[]>([]), [auth, setAuth] = useState<AuthStatus | null>(null), [graph, setGraph] = useState<GraphStatus | null>(null);
@@ -82,7 +90,16 @@ export function GlobalSettings({ specialists = false, connectChatGpt = false, wo
         {tab === 'agents' && !workspace && <p>Connections need a default research workspace. <a href="/research">Set up a workspace</a> to connect a coding agent.</p>}
         {tab === 'agents' && workspace && <><h3>Connections for this Atlas instance</h3><AgentConnections initialView={agentRequestsInitially ? 'submissions' : 'connections'} workspace={workspace} nodes={nodes} selectedId={selectedId} onBusy={setBusy} onChanged={onSaved} onOpenRequest={onOpenRequest}/></>}
         {tab === 'appearance' && <div className="appearance-settings"><h3>Make yourself at home.</h3><p>Your display preference applies to every workspace on this device.</p><div className="theme-options" role="group" aria-label="Color theme">{(['light', 'dark', 'system'] as ThemeMode[]).map(option => <button type="button" key={option} className={theme === option ? 'active' : ''} aria-pressed={theme === option} onClick={() => { setTheme(option); applyTheme(option); }}>{option === 'light' ? <Sun size={23}/> : option === 'dark' ? <Moon size={23}/> : <Monitor size={23}/>}<strong>{option[0].toUpperCase() + option.slice(1)}</strong><small>{option === 'system' ? 'Follow your device' : option === 'light' ? 'White canvas, dark ink' : 'Dark canvas, soft white'}</small>{theme === option && <CheckCircle2 size={16}/>}</button>)}</div></div>}
-        {tab === 'data' && specialists && <div className="form-fields"><h3>Specialist library</h3><p>Knowledge and chat history stay in the specialists-v1 folder in the Atlas data directory. Stop Atlas before copying the whole folder.</p><a href="/api/library/export" download>Download knowledge as JSON</a><small>Includes all revisions, sources and imported material. Excludes session history.</small><a href="/research">Manage research workspaces and backups</a></div>}
+        {tab === 'data' && specialists && <div className="form-fields"><h3>{project ? workspace?.name : 'Shared expertise'}</h3>
+          {project && <small>Project ID for MCP · <code>{project}</code></small>}
+          {policy && <>
+            <label className="checkbox-field"><input type="checkbox" disabled={busy} checked={policy.enabled}
+              onChange={e => void changePolicy({enabled: e.target.checked, routineReports: false})}/>Allow learning in this scope</label>
+            {project && <label className="checkbox-field"><input type="checkbox" disabled={!policy.enabled || busy} checked={policy.routineReports}
+              onChange={e => void changePolicy({...policy, routineReports: e.target.checked})}/>Allow routine reports from authorized project connections</label>}
+            <small>Changes apply immediately. Turning off learning stops publication, including pending investigations. Chats remain on disk.</small>
+          </>}
+          <h3>Specialist library</h3><p>Knowledge and chat history stay in the specialists-v1 folder in the Atlas data directory. Stop Atlas before copying the whole folder.</p><a href={'/api/library/export' + scopeQuery(project)} download>Download knowledge as JSON</a><small>Includes shared knowledge and the selected project, with history, sources and imported material. Excludes session history.</small><a href="/research">Manage research workspaces and backups</a></div>}
         {tab === 'data' && !specialists && workspace && <div className="form-fields"><h3>Research data</h3><p>These actions apply to <strong>{workspace.name}</strong>. Workspace instructions describe this project; operational settings above apply everywhere.</p><div className="settings-data-actions"><button className="button secondary" onClick={() => onDataAction('instructions')}><Settings2 size={16}/>Workspace instructions</button><button className="button secondary" onClick={() => onDataAction('import')}><FileUp size={16}/>Import research</button><button className="button secondary" onClick={() => onDataAction('imports')}><Archive size={16}/>Imported documents</button><button className="button secondary" onClick={() => onDataAction('export')}><Download size={16}/>Export workspace</button><button className="button secondary" onClick={() => onDataAction('restore')}><Database size={16}/>Restore backup</button><button className="button secondary" onClick={() => onDataAction('manage')}><Archive size={16}/>Manage saved research</button><button className="button secondary" onClick={() => onDataAction('organization')}><GitBranch size={16}/>Organize the map</button></div>{graph && <details className="global-advanced-settings"><summary>Graph connection · {graph.status}</summary><p>{graph.detail}</p>{graph.enabled && <button className="button secondary small" disabled={busy} onClick={async () => { setBusy(true); try { await request('/graph/sync', { method: 'POST', body: '{}' }); setSaved('Graph sync requested.'); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}>Sync graph</button>}</details>}</div>}
       </div>
     </div>
