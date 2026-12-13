@@ -23,17 +23,19 @@ const tabs = [
 
 const desktop = navigator.userAgent.includes('AtlasDesktop/');
 
-export function GlobalSettings({ project, policy, specialists = false, connectChatGpt = false, workspace, nodes, selectedId, provider, initialTab = 'research', agentRequestsInitially = false, onClose, onSaved, onOpenRequest, onDataAction }: {
+export function GlobalSettings({ project, policy: currentPolicy, specialists = false, connectChatGpt = false, workspace, nodes, selectedId, provider, initialTab = 'research', agentRequestsInitially = false, onClose, onSaved, onOpenRequest, onDataAction }: {
   project?: string; policy?: Policy; specialists?: boolean; connectChatGpt?: boolean; workspace: Workspace | null; nodes: ResearchNode[]; selectedId: string; provider: ProviderInfo; initialTab?: SettingsTab; agentRequestsInitially?: boolean;
   onClose: () => void; onSaved: () => void; onOpenRequest: (submission: AgentSubmission) => void;
   onDataAction: (action: 'instructions' | 'import' | 'imports' | 'export' | 'restore' | 'manage' | 'organization') => void;
 }) {
   const [tab, setTab] = useState<SettingsTab>(initialTab), [value, setValue] = useState<SettingsValue | null>(null), [usage, setUsage] = useState<GlobalUsage | null>(null);
   const [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(''), [refresh, setRefresh] = useState(0);
+  const [pendingPolicy, setPendingPolicy] = useState<Policy>();
+  const policy = pendingPolicy ?? currentPolicy;
   async function changePolicy(next: Policy) {
-    setBusy(true); setError('');
-    try { await libraryApi.policy(next, project); onSaved(); }
-    catch (e) { setError(errorMessage(e)); }
+    setBusy(true); setError(''); setPendingPolicy(next);
+    try { setPendingPolicy(await libraryApi.policy(next, project)); onSaved(); }
+    catch (e) { setPendingPolicy(undefined); setError(errorMessage(e)); }
     finally { setBusy(false); }
   }
   const [theme, setTheme] = useState<ThemeMode>(readTheme);

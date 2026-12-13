@@ -136,7 +136,8 @@ public sealed partial class SpecialistLibrary
         var deltas = added is null ? [] : Curate(run, added);
         Publication[] published = deltas.Length == 0 ? [] : store.PublishMany("learn:" + run.Id,
             run.Actor, run.Fingerprint, deltas, plan.Project, plan.Routine);
-        if (run.Mode == "remember" && published.Length == 0) answer = "No new reusable lesson identified.";
+        if (published.Length == 0 && added is not null)
+            answer = (run.Mode == "learn" ? answer + "\n\n" : "") + "No distinct reusable lesson was saved.";
         var finished = run with { Status = "completed", Answer = answer, Publication = published.FirstOrDefault(),
             Changes = published, Usage = usage };
         store.SaveRun(finished);

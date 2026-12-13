@@ -1,8 +1,10 @@
-# Research Atlas · persistent specialists preview
+# ATLAS · persistent agent expertise
 
-Open Atlas and ask a question. **Chat** retrieves prior expertise without changing it. Start a message with “Research” to investigate a subject or “Remember” to save an observation. **Specialists** shows the evidence, inherited knowledge and revision history. **Activity** reopens a session or stops a running investigation.
+Ask a question, resume an earlier investigation or prepare a coding task. **Chat** finds existing evidence. A clear request for research can add sourced findings. **Specialists** lets you inspect records, correct mistakes and start an independent conversation from any revision. **Activity** shows routing, usage and saved revisions.
 
-Download the [Windows or Linux desktop app](docs/desktop.md) to open Atlas in its own window. Start in [demo mode or with your configured provider](docs/specialists.md), [run a single executable](docs/standalone.md), or [connect Codex or Claude Code](docs/specialist-mcp.md). See [the storage and execution design](docs/specialist-design.md). The library is shared across projects on this installation. It has a separate backup from the existing workspace exports.
+[Install the desktop app](docs/desktop.md) or [run a single executable](docs/standalone.md). Start in [demo mode or with a provider](docs/specialists.md). To reuse expertise from your normal coding agent, [connect Codex, Claude Code or a generic MCP client](docs/specialist-mcp.md).
+
+The experimental V1 library defaults to shared knowledge. Select a project to keep its findings local to that workspace. Back up the full data directory before upgrading. Workspace exports cover only legacy research. Read the [design and rollback notes](docs/expertise-v1-design.md) and [evaluation plan](docs/expertise-evaluation.md).
 
 ## Existing research workspaces · V0.4
 

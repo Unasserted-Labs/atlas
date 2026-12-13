@@ -45,10 +45,17 @@ public sealed partial class SpecialistLibrary
         var heads = store.List(p.Project).Where(h => h.Project == p.Project).ToArray();
         var report = run.Mode == "remember";
         var target = p.Target!;
-        if (!report && !p.Named && p.TargetId is null && p.Pins.Length == 0 &&
-            ExpertiseRouter.IsName(contribution.Subject) && (target == "Research findings" ||
-                ExpertiseRouter.Concept(target) is null))
-            target = ExpertiseRouter.Name(contribution.Subject);
+        if (!report && !p.Named && p.TargetId is null && p.Pins.Length == 0 && p.Parent is null &&
+            ExpertiseRouter.Concept(target) is null && ExpertiseRouter.IsName(contribution.Subject))
+        {
+            var proposal = ExpertiseRouter.Name(contribution.Subject);
+            var terms = ExpertiseRouter.Terms(proposal);
+            var grounded = ExpertiseRouter.Terms(p.ResolvedTask ?? p.Text).Concat(
+                contribution.Findings.SelectMany(c => ExpertiseRouter.Terms(c.Text))).ToHashSet();
+            var match = heads.FirstOrDefault(h => Key(h.Name) == Key(proposal));
+            if (terms.Length > 0 && terms.All(grounded.Contains) && (match is null || p.Basis.Contains(match.SnapshotId)))
+                target = proposal;
+        }
         var groups = new Dictionary<string, List<KnowledgeItem>>(StringComparer.OrdinalIgnoreCase);
         var status = report ? "reported, unverified" : contribution.Kind == "simulated research"
             ? "simulation" : "provider-observed URL, unverified interpretation";
@@ -66,6 +73,7 @@ public sealed partial class SpecialistLibrary
                     [claim with { SourceIndexes = Enumerable.Range(0, sources.Length).ToArray(), Topic = topic }], Record: metadata);
             if (!groups.TryGetValue(topic, out var list)) groups.Add(topic, list = []);
             if (!list.Any(x => x.Text == record.Text && x.Kind == record.Kind && x.Constraints == record.Constraints &&
+                x.Record?.Supersedes == lesson.Supersedes && x.Record?.Contradicts == lesson.Contradicts &&
                 x.Sources.SequenceEqual(sources))) list.Add(record);
         }
 
@@ -90,12 +98,12 @@ public sealed partial class SpecialistLibrary
                 var subject = target;
                 if (!p.Named && p.Pins.Length == 0 && claim.Topic?.Trim() is { } topic && topics.TryGetValue(topic, out var count))
                 {
-                    var selected = heads.FirstOrDefault(h => Key(h.Name) == Key(topic) && p.Basis.Contains(h.SnapshotId));
-                    if (selected is not null || (count >= 2 && topics.Count > 1 &&
-                        ExpertiseRouter.Terms(topic).Intersect(ExpertiseRouter.Terms(claim.Text)).Any()))
+                    var selected = heads.FirstOrDefault(h => Key(h.Name) == Key(topic));
+                    if ((selected is null ? count >= 2 && topics.Count > 1 : p.Basis.Contains(selected.SnapshotId)) &&
+                        ExpertiseRouter.Terms(topic).Intersect(ExpertiseRouter.Terms(claim.Text)).Any())
                         subject = selected?.Name ?? topic;
                 }
-                Add(subject, new(claim.Text, kind), claim);
+                if (subject != "Research findings" || p.Named) Add(subject, new(claim.Text, kind), claim);
             }
         }
 

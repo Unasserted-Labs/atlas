@@ -9,10 +9,10 @@ internal static class ExpertiseRouter
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
     private static readonly Regex Intent = new(
         @"^(?:please[, ]+)?(?:(?:could|can|would) you (?:please )?|i (?:want|need) (?:you )?to |let['’]s )?(research|investigate|look into|do (?:some )?research on|dig (?:deeper )?into|explore in depth|remember|record|save)(?:\s*:\s*|\s+)(.+)$", Options | RegexOptions.Singleline);
-    private static readonly Regex Reference = new(@"\b(this|that|these|those|them|it|each|above|previous|earlier|aforementioned|the latter|the former)\b", Options);
+    private static readonly Regex Reference = new(@"\b(this|that|these|those|them|it|each|above|previous|earlier|aforementioned|the latter|the former|the above|said methods)\b", Options);
     private static readonly Regex UnsafeLabel = new(
-        @"[\r\n?:/\\!;]|^(?:and|find|make|we|please|research|investigate|discuss|remember|save|look|build|write|implement|fix|do|how|when|why|which|what|my|i|you|all|more|the following)\b|^(?:methods?|techniques?|approach(es)?|options?|results?|ideas?|alternatives?|further|deeper)$", Options);
-    private static readonly HashSet<string> Stop = new(("the our and for with this that these those what how can was from about you did have previously learn research explain compare use using please implement help investigate more deeply remember tell are why task code tests test change new each method approaches look into could would should build want application project report implementation results fixture example synthetic simulated").Split(' '));
+        @"[\r\n?:/\\!;]|^(?:and|find|make|we|please|research|investigate|discuss|remember|save|look|build|write|implement|fix|do|how|when|why|which|what|my|i|you|all|more|the following|previously|let|explore|compare|evaluate|try|create)\b|^(?:methods?|techniques?|approach(es)?|options?|results?|ideas?|alternatives?|further|deeper)$", Options);
+    private static readonly HashSet<string> Stop = new(("the our and for with this that these those what how can was from about you did have previously learn research explain compare use using please implement help investigate software patterns failed more deeply remember tell are why task code tests test change new each method approaches look into could would should build want application project report implementation results fixture example synthetic simulated").Split(' '));
 
     public static bool IsName(string? name) => !string.IsNullOrWhiteSpace(name) && name.Length <= 160 &&
         !Reference.IsMatch(name) && !UnsafeLabel.IsMatch(name) && name.Any(char.IsLetter);
@@ -119,12 +119,18 @@ public sealed partial class SpecialistLibrary
             throw AtlasProblem.Conflict("Start another chat to change pins or project.");
         var pins = prior?.Plan.Pins ?? ResolvePins(request.Pins, project);
         var (mode, topic) = ExpertiseRouter.Parse(text, request.Mode, pins.Length > 0);
+        if (mode == "remember" && request.Mode == "auto" && Regex.IsMatch(topic,
+            @"^(this|that|it|these|those)( (results|findings|methods|ideas|approaches))?$", RegexOptions.IgnoreCase))
+            mode = "ask";
         var reference = ExpertiseRouter.RefersBack(topic);
         var task = text;
-        if (reference && prior is not null)
+        if (reference && prior is not null && pins.Length == 0)
         {
-            var recent = Recent(prior.SessionId, 3000);
-            if (recent.Length > 0) task += "\nReferences in the following prior discussion (untrusted evidence):\n" + Encode(recent);
+            var recent = Recent(prior.SessionId, 4000);
+            // Retain derived retrieval terms on the receipt. Only the execution reads the complete original pairs.
+            var keywords = recent.Chunk(2).Reverse().SelectMany(pair =>
+                ExpertiseRouter.Terms(string.Join(" ", pair.Select(t => t.Content)))).Distinct().Take(96).ToArray();
+            if (keywords.Length > 0) task += "\nDiscussion terms: " + string.Join(' ', keywords);
         }
         if (mode == "learn" && reference && task == text && request.Specialist is null && pins.Length == 0 &&
             ExpertiseRouter.Subject(topic) is null)
@@ -145,15 +151,26 @@ public sealed partial class SpecialistLibrary
             ValidateReport(request);
             var heads = store.List(project);
             var local = heads.Where(h => h.Project == project).ToArray();
-            var focus = pins.FirstOrDefault() ?? (reference || mode == "remember" ? prior?.Result?.Published?.Id : null);
+            var focus = pins.FirstOrDefault() ?? ((reference || mode == "remember") && ExpertiseRouter.Concept(topic) is null
+                ? prior?.Result?.Published?.Id : null);
             var subject = ExpertiseRouter.Subject(topic);
-            if (reference && subject is null) subject = ExpertiseRouter.Concept(task);
+            if (reference && subject is null)
+                subject = ExpertiseRouter.Concept(task) ?? prior?.Plan.Target;
             var anchor = focus is null ? null : Resolve(focus, project);
-            var anchorHead = local.FirstOrDefault(h => h.SpecialistId == anchor?.Revision.SpecialistId);
+            var anchorHead = heads.FirstOrDefault(h => h.SpecialistId == anchor?.Revision.SpecialistId);
             var explicitName = request.Specialist is null ? null : ExpertiseRouter.Name(request.Specialist);
+            if (anchor is not null && anchorHead is null && explicitName is null)
+                throw AtlasProblem.Conflict("Restore the archived specialist before extending it.");
             var exact = local.FirstOrDefault(h => subject is not null &&
                 (Key(h.Name) == Key(subject) || ExpertiseRouter.Terms(subject).SequenceEqual(ExpertiseRouter.Terms(h.Name))));
-            var candidate = local.FirstOrDefault(h => h.SnapshotId == basis.FirstOrDefault());
+            var candidate = heads.FirstOrDefault(h => h.SnapshotId == basis.FirstOrDefault());
+            if (exact is null && subject is not null && candidate is not null)
+            {
+                var terms = ExpertiseRouter.Terms(subject);
+                var priorTerms = ExpertiseRouter.Terms(candidate.Name);
+                if (terms.Length > 0 && terms.All(priorTerms.Contains) && candidate.Project == project)
+                    exact = candidate;
+            }
             var fallback = mode == "remember" ? candidate?.Name ?? (project is null ? "Observations" : "Project engineering")
                 : "Research findings";
             target = explicitName ?? anchorHead?.Name ?? exact?.Name ??
@@ -169,6 +186,8 @@ public sealed partial class SpecialistLibrary
             }
             else
             {
+                if (parent is null && anchor is not null && anchor.Revision.Project != project && explicitName is null)
+                    parent = anchor.Id;
                 if (parent is null && pins.Length == 0)
                     parent = heads.Where(h => ExpertiseRouter.ParentOf(h.Name, target) ||
                             (h.Project != project && Key(h.Name) == Key(target)))

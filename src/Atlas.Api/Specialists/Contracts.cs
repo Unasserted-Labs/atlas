@@ -1,14 +1,17 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Atlas.Api.Research;
 
 namespace Atlas.Api.Specialists;
 
 public sealed record Reference(string Title, string Url, string Excerpt, string? OriginalId = null, string? Origin = null);
-public sealed record Claim(string Text, int[] SourceIndexes, string Confidence, string? OriginalId = null, string? Kind = null, string? Topic = null);
-public sealed record Contribution(string Kind, string Text, string Provenance, string Limitations, Claim[] Findings, Reference[] Sources, string? Subject = null);
+public sealed record Claim(string Text, int[] SourceIndexes, string Confidence, string? OriginalId = null, string? Kind = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Topic = null);
+public sealed record Contribution(string Kind, string Text, string Provenance, string Limitations, Claim[] Findings, Reference[] Sources,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Subject = null);
 public sealed record Revision(string SpecialistId, string Name, string Scope, string Instructions, int Version,
     string? Previous, string? Parent, string[] Basis, DateTime Created, string Author, Contribution Added, string[] Parents, string[] ArtifactIds,
     RecordView[]? Records = null, string? Project = null);
@@ -32,10 +35,10 @@ internal sealed record Delta(string Name, string? SpecialistId, string[] Parents
 public sealed record TurnRequest(string Text, string IdempotencyKey, string Mode = "auto", string? SessionId = null,
     string[]? Pins = null, string? Specialist = null, string? Provenance = null, string? Limitations = null,
     string? Parent = null, int Seconds = 180, int Depth = 0,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] string? Project = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] Lesson[]? Lessons = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] WorkEvidence? Code = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)] bool Routine = false);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] string? Project = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] Lesson[]? Lessons = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] WorkEvidence? Code = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool Routine = false);
 public sealed record Plan(string Text, string Mode, string[] Pins, string[] Basis, string? Target, string? Parent,
     string? Provenance, string? Limitations, string Provider, string Model, int Seconds,
     string? Project = null, string? ResolvedTask = null, string? Decision = null, string? TargetId = null,

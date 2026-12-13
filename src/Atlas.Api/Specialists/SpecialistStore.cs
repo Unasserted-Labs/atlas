@@ -347,8 +347,9 @@ public sealed partial class SpecialistStore : IDisposable
     {
         lock (gate)
         {
-            var path = ObjectPath("runs", RunId(actor, key));
-            return File.Exists(path) && Load<SpecialistRun>(path) is { Plan.Project: null } or { Plan: null } ? Load<SpecialistRun>(path) : throw AtlasProblem.NotFound("Specialist execution");
+            var run = FindRun(RunId(actor, key));
+            if (run is null || run.Plan?.Project is not null) throw AtlasProblem.NotFound("Specialist execution");
+            return run;
         }
     }
     public SpecialistRun[] Activity(string actor)
