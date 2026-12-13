@@ -10,13 +10,11 @@ public sealed partial class SpecialistLibrary
     {
         if (request.Code is { } code)
         {
-            if (request.Project is null) throw AtlasProblem.Invalid("Select a project for implementation evidence.");
             Required(code.Repository, 300);
             Required(code.Revision, 160);
             Required(code.Tests, 2000);
+            if (code.Path is not null) Required(code.Path, 500);
         }
-        if (request.Routine && (request.Lessons is null || string.IsNullOrWhiteSpace(request.Provenance)))
-            throw AtlasProblem.Invalid("Routine work requires structured lessons with provenance.");
         if (request.Lessons is not { } lessons) return;
         if (lessons.Length > 16 || Encode(lessons).Length > 50000) throw AtlasProblem.Invalid("Report too large.");
         foreach (var lesson in lessons)
@@ -41,20 +39,18 @@ public sealed partial class SpecialistLibrary
     private Delta[] Curate(SpecialistRun run, Contribution contribution)
     {
         Validate(contribution);
-        var p = run.Plan!;
-        var heads = store.List(p.Project).Where(h => h.Project == p.Project).ToArray();
-        var report = run.Mode == "remember";
-        var target = p.Target!;
-        if (!report && !p.Named && p.TargetId is null && p.Pins.Length == 0 && p.Parent is null &&
-            ExpertiseRouter.Concept(target) is null && ExpertiseRouter.IsName(contribution.Subject))
+        var p = run.Plan;
+        var heads = store.List(p.Readable);
+        var report = p.Mode == "remember";
+        var target = p.Target;
+        if (!report && target is null && ExpertiseRouter.IsName(contribution.Subject))
         {
+            // Research proposes a durable concept in its structured response. It cannot name a hidden target.
             var proposal = ExpertiseRouter.Name(contribution.Subject);
-            var terms = ExpertiseRouter.Terms(proposal);
-            var grounded = ExpertiseRouter.Terms(p.ResolvedTask ?? p.Text).Concat(
-                contribution.Findings.SelectMany(c => ExpertiseRouter.Terms(c.Text))).ToHashSet();
-            var match = heads.FirstOrDefault(h => Key(h.Name) == Key(proposal));
-            if (terms.Length > 0 && terms.All(grounded.Contains) && (match is null || p.Basis.Contains(match.SnapshotId)))
-                target = proposal;
+            var match = heads.FirstOrDefault(h => ExpertiseRouter.Equivalent(h.Name, proposal));
+            // An existing name may have advanced during research. Publish against that identity's
+            // latest head while retaining the exact evidence snapshots the worker started with.
+            target = match?.Name ?? proposal;
         }
         var groups = new Dictionary<string, List<KnowledgeItem>>(StringComparer.OrdinalIgnoreCase);
         var status = report ? "reported, unverified" : contribution.Kind == "simulated research"
@@ -65,7 +61,7 @@ public sealed partial class SpecialistLibrary
             if (Trivial(lesson.Text)) return;
             var sources = claim?.SourceIndexes.Select(i => contribution.Sources[i])
                 .Select(s => new EvidenceSource(s.Title, s.Url, s.Excerpt)).ToArray() ?? [];
-            var metadata = new RecordMetadata(Guid.NewGuid().ToString(), 1, p.Project, run.Id,
+            var metadata = new RecordMetadata(Guid.NewGuid().ToString(), 1, run.Id,
                 p.Text, p.Provider, p.Model, status, claim?.Confidence ?? "unrated",
                 lesson.Supersedes, lesson.Contradicts, p.Code);
             var record = new KnowledgeItem(lesson.Kind, lesson.Text, contribution.Provenance,
@@ -81,9 +77,11 @@ public sealed partial class SpecialistLibrary
         {
             foreach (var lesson in p.Lessons ?? [new(p.Text)])
             {
-                var topic = lesson.Topic ?? (p.Named || p.Pins.Length > 0 ? target :
-                    ExpertiseRouter.Concept(lesson.Text) ?? target);
-                Add(topic, lesson, null);
+                var topic = lesson.Topic ?? target;
+                if (topic is null) continue;
+                if (run.Actor != "owner" && !ExpertiseRouter.Equivalent(target!, topic))
+                    throw new AtlasProblem(403, "Contribution denied", "A lesson cannot change the connection destination.");
+                Add(heads.FirstOrDefault(h => ExpertiseRouter.Equivalent(h.Name, topic))?.Name ?? topic, lesson, null);
             }
         }
         else
@@ -103,7 +101,7 @@ public sealed partial class SpecialistLibrary
                         ExpertiseRouter.Terms(topic).Intersect(ExpertiseRouter.Terms(claim.Text)).Any())
                         subject = selected?.Name ?? topic;
                 }
-                if (subject != "Research findings" || p.Named) Add(subject, new(claim.Text, kind), claim);
+                if (subject is not null) Add(subject, new(claim.Text, kind), claim);
             }
         }
 
@@ -111,14 +109,12 @@ public sealed partial class SpecialistLibrary
         foreach (var (name, items) in groups)
         {
             var existing = heads.FirstOrDefault(h => Key(h.Name) == Key(name));
-            var main = Key(target) == Key(name);
+            var main = target is not null && Key(target) == Key(name);
             var parent = main ? p.Parent : null;
-            if (!main && existing is null)
-                parent = p.Basis.FirstOrDefault(b => ExpertiseRouter.ParentOf(store.Snapshot(b, p.Project).Snapshot.Name, name));
             if (existing is not null)
             {
-                var recent = store.Lineage(existing.SnapshotId, p.Project).Take(64)
-                    .SelectMany(x => x.Snapshot.Artifacts).Select(a => store.Artifact(a, p.Project)).ToArray();
+                var recent = store.Lineage(existing.SnapshotId, p.Readable).Take(64)
+                    .SelectMany(x => x.Snapshot.Artifacts).Select(a => store.Artifact(a, p.Readable)).ToArray();
                 items.RemoveAll(i => i.Record?.Supersedes is null && i.Record?.Contradicts is null && recent.Any(a =>
                     a.Actor == run.Actor && a.Item.Kind == i.Kind && a.Item.Text == i.Text && a.Item.Constraints == i.Constraints &&
                     a.Item.Provenance == i.Provenance && a.Item.Record?.Code == i.Record?.Code && a.Item.Sources.SequenceEqual(i.Sources)));

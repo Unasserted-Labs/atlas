@@ -1,17 +1,7 @@
 import React from 'react';
 import ReactDOM from 'react-dom/client';
-import App from './App';
-import SpecialistPreview from './SpecialistPreview';
+import SpecialistHome from './SpecialistHome';
 import './styles.css';
-import './neutral.css';
-import './layout.css';
-import './workflow.css';
-import './conversations.css';
-import './campaigns.css';
-import './knowledge-inspection.css';
-import './adaptive-context.css';
-import './simplified-experience.css';
-import './discovery.css';
 import './specialists.css';
 import { applyTheme, readTheme } from './theme';
 applyTheme(readTheme());
@@ -22,4 +12,4 @@ if (window.location.hostname === 'localhost') {
   canonical.hostname = '127.0.0.1';
   window.location.replace(canonical.href);
 }
-ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode>{new URLSearchParams(window.location.search).has('specialists') ? <SpecialistPreview/> : <App/>}</React.StrictMode>);
+ReactDOM.createRoot(document.getElementById('root')!).render(<React.StrictMode><SpecialistHome/></React.StrictMode>);

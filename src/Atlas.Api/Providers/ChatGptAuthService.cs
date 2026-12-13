@@ -49,7 +49,7 @@ public sealed class ChatGptAuthService
     {
         _http = httpFactory.CreateClient("provider-auth");
         _clock = clock ?? TimeProvider.System;
-        _protector = protection.CreateProtector("ResearchAtlas.ChatGPT.Credentials.v1");
+        _protector = protection.CreateProtector("ATLAS.ChatGPT.Credentials.v1");
         _vaultPath = Path.Combine(settings.DataDirectory, "chatgpt-credentials.protected");
         _callback = configuration["ChatGPT:CallbackUrl"] ?? "http://127.0.0.1:5188/auth/callback";
         _ui = configuration["ChatGPT:UiUrl"] ?? "http://127.0.0.1:5173/";
@@ -103,7 +103,7 @@ public sealed class ChatGptAuthService
             ["state"] = state, ["nonce"] = nonce, ["code_challenge_method"] = "S256",
             ["code_challenge"] = Base64UrlEncoder.Encode(SHA256.HashData(Encoding.ASCII.GetBytes(verifier)))
         };
-        if (prior is null) parameters["agent_name_hint"] = "Research Atlas";
+        if (prior is null) parameters["agent_name_hint"] = "ATLAS";
         // Deliberately omit id_token_hint: an authorization URL can travel through browser/proxy logs.
         // The user still chooses the registered account in OpenAI's normal account selector.
         _lastError = null;
@@ -256,7 +256,7 @@ public sealed class ChatGptAuthService
                 SaveVault();
             }
             _attempts.Clear();
-            _lastError = remoteRevoked ? null : "Signed out locally. Remote session revocation could not be confirmed; disconnect Research Atlas in ChatGPT Settings.";
+            _lastError = remoteRevoked ? null : "Signed out locally. Remote session revocation could not be confirmed; disconnect ATLAS in ChatGPT Settings.";
             return _lastError ?? "Signed out. The local tokens were cleared and the renewable session ended.";
         }
         finally { _gate.Release(); }
@@ -308,6 +308,6 @@ public sealed class ChatGptAuthService
             !string.IsNullOrEmpty(callbackUri.Query) || !string.IsNullOrEmpty(callbackUri.Fragment))
             throw new InvalidOperationException("ChatGPT:CallbackUrl must be http://127.0.0.1:<port>/auth/callback for the supported local OAuth flow.");
         if (!Uri.TryCreate(ui, UriKind.Absolute, out var uiUri) || !uiUri.IsLoopback || uiUri.Scheme is not ("http" or "https"))
-            throw new InvalidOperationException("ChatGPT:UiUrl must be a loopback HTTP(S) UI address in V0.");
+            throw new InvalidOperationException("ChatGPT:UiUrl must be a loopback HTTP(S) UI address.");
     }
 }

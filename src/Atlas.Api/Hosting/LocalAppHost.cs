@@ -33,20 +33,20 @@ public sealed record LocalLaunchOptions(string[] FrameworkArguments, bool Standa
     }
 }
 
-/// <summary>Packaged local hosting; Aspire remains the separate development topology.</summary>
+/// <summary>Packaged local hosting; Development uses the same API behind Vite.</summary>
 public static class LocalAppHost
 {
     private const string ResourcePrefix = "AtlasUi/";
     private static Assembly Assembly => typeof(LocalAppHost).Assembly;
     public static bool HasEmbeddedUi => Assembly.GetManifestResourceInfo(ResourcePrefix + "index.html") is not null;
     public const string Help = """
-        Research Atlas — local research workspace
+        ATLAS — persistent specialists
 
-        ResearchAtlas                        Open the local UI in your browser.
-        ResearchAtlas --service               Run without opening a browser.
-        ResearchAtlas --port 5188             Choose the local UI port.
-        ResearchAtlas --data-dir <directory>  Store SQLite and provider settings here.
-        ResearchAtlas --mcp                   Run the MCP stdio adapter (Atlas must already be running).
+        Atlas                        Open the local UI in your browser.
+        Atlas --service               Run without opening a browser.
+        Atlas --port 5188             Choose the local UI port.
+        Atlas --data-dir <directory>  Store ATLAS files under this directory.
+        Atlas --mcp                   Run the MCP stdio adapter (Atlas must already be running).
 
         Packaged mode listens only on 127.0.0.1. Agent connections are enabled in Settings;
         their separate loopback port defaults to 5189 (Integrations__AgentPort to override).
@@ -63,15 +63,11 @@ public static class LocalAppHost
             // The private stdout pipe carries one startup signal. Never forward backend logs to the UI.
             builder.Logging.ClearProviders();
         }
-        var data = options.DataDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ResearchAtlas");
-        Directory.CreateDirectory(data);
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(data, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+        var data = options.DataDirectory ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ATLAS");
         // Explicit application defaults do not depend on loose files next to the executable.
         builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
         {
-            ["Data:SqlitePath"] = Path.Combine(data, "atlas.db"),
-            ["Research:DataPath"] = data,
-            ["ConnectionStrings:atlas"] = "",
+            ["Research:DataPath"] = Path.Combine(data, "specialists-v2"),
             ["AllowedHosts"] = "localhost;127.0.0.1;[::1]",
             ["ChatGPT:UiUrl"] = $"http://127.0.0.1:{options.Port}/",
             ["ChatGPT:CallbackUrl"] = $"http://127.0.0.1:{options.Port}/auth/callback"
@@ -112,7 +108,7 @@ public static class LocalAppHost
             var path = (context.Request.Path.Value ?? "/").TrimStart('/');
             if (!resources.TryGetValue(path, out var resource))
             {
-                if (Path.HasExtension(path)) { context.Response.StatusCode = 404; return; }
+                if (path.Length != 0) { context.Response.StatusCode = 404; return; }
                 resource = resources["index.html"]; path = "index.html";
             }
             context.Response.ContentType = contentTypes.TryGetContentType(path, out var type) ? type : "application/octet-stream";
@@ -126,7 +122,7 @@ public static class LocalAppHost
             app.Lifetime.ApplicationStarted.Register(() =>
             {
                 try { Process.Start(new ProcessStartInfo($"http://127.0.0.1:{options.Port}") { UseShellExecute = true }); }
-                catch (Exception) { app.Logger.LogInformation("Open http://127.0.0.1:{Port} in your browser to use Research Atlas.", options.Port); }
+                catch (Exception) { app.Logger.LogInformation("Open http://127.0.0.1:{Port} in your browser to use ATLAS.", options.Port); }
             });
     }
 
@@ -134,7 +130,7 @@ public static class LocalAppHost
     {
         // A published apphost is directly executable. A framework-dependent run needs dotnet + DLL.
         var process = Environment.ProcessPath;
-        if (process is not null && Path.GetFileNameWithoutExtension(process) is "ResearchAtlas" or "Atlas.Api") return (process, ["--mcp"]);
+        if (process is not null && Path.GetFileNameWithoutExtension(process) is "Atlas" or "Atlas.Api") return (process, ["--mcp"]);
 #pragma warning disable IL3000 // The fallback is only used in framework-dependent development; bundled mode uses ProcessPath above.
         var assembly = Assembly.Location;
 #pragma warning restore IL3000

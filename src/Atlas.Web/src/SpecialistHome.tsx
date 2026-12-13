@@ -1,32 +1,25 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity as Pulse, ArrowUp, BookOpen, ChevronRight, History, LoaderCircle, MessageCircle, Plus, Settings2, Square, Waypoints } from 'lucide-react';
+import { Activity as Pulse, ArrowUp, ChevronRight, History, LoaderCircle, MessageCircle, Plus, Settings2, Square, Waypoints } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { api, errorMessage } from './api';
+import { errorMessage } from './api';
 import { AtlasMark } from './Dialogs';
 import { GlobalSettings } from './GlobalSettings';
-import type { AppState, Workspace } from './types';
 import { active, label, libraryApi } from './specialistApi';
 import type { Activity, Library, Prompt, Snapshot, Turn } from './specialistApi';
 import SpecialistBrowser from './SpecialistBrowser';
 
 type View = 'Chat' | 'Specialists' | 'Activity';
 const navigation = [['Chat', MessageCircle], ['Specialists', Waypoints], ['Activity', Pulse]] as const;
-const examples = ['Explain cellular automata.', 'Research granular matter simulation.', 'What did we previously learn about sparse chunks?'];
 
-export default function SpecialistHome({workspaces, activeId}: {workspaces: Workspace[]; activeId: string | null}) {
-  const [project, setProject] = useState<string>();
-  return <LibraryHome key={project || 'domain'} {...{workspaces, activeId, project, setProject}}/>;
-}
-
-function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: Workspace[]; activeId: string | null;
-  project?: string; setProject: (value?: string) => void}) {
+export default function SpecialistHome() {
+  const [subject, setSubject] = useState('');
   const [library, setLibrary] = useState<Library>();
   const [view, setView] = useState<View>('Chat');
   const [selected, setSelected] = useState('');
   const [activity, setActivity] = useState<Activity[]>([]);
   const [offset, setOffset] = useState(0);
-  const [settings, setSettings] = useState<AppState | null>(null);
+  const [settings, setSettings] = useState(false);
   const [connectChatGpt, setConnectChatGpt] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -43,10 +36,10 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
   const waiting = active(last);
   const agentSession = last && last.actor !== 'owner';
   const refresh = useCallback(async () => {
-    const [data, events] = await Promise.all([libraryApi.read(project), libraryApi.activity(offset, project)]);
+    const [data, events] = await Promise.all([libraryApi.read(), libraryApi.activity(offset)]);
     setLibrary(data);
     setActivity(events);
-  }, [offset, project]);
+  }, [offset]);
   useEffect(() => {
     void refresh().catch(e => setError(errorMessage(e)));
     const timer = setInterval(() => {
@@ -73,7 +66,7 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
   useEffect(() => { bottom.current?.scrollIntoView({block: 'nearest'}); }, [last?.id, last?.status, view]);
 
   function start(snapshot?: Snapshot) {
-    setPin(snapshot); setTurns([]); setHasOlder(false); setDraft('');
+    setPin(snapshot); setTurns([]); setHasOlder(false); setDraft(''); setSubject('');
     setMode(snapshot ? 'ask' : 'auto'); setError(''); setRetry(undefined); setView('Chat');
     requestAnimationFrame(() => input.current?.focus());
   }
@@ -85,25 +78,24 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
   async function openSession(id: string) {
     const page = await libraryApi.session(id);
     const pinned = page[0]?.plan.pins[0];
-    start(pinned ? (await libraryApi.inspect(pinned, project)).snapshot : undefined);
+    start(pinned ? (await libraryApi.inspect(pinned)).snapshot : undefined);
     setTurns(page); setHasOlder(page.length === 20);
   }
   function send() {
     if (!draft.trim() || waiting || busy || agentSession) return;
     const request: Prompt = {text: draft.trim(), mode, idempotencyKey: retry?.idempotencyKey ?? crypto.randomUUID(),
       sessionId: last?.sessionId, pins: !last && pin ? [pin.id] : undefined,
-      project};
+      specialist: mode === 'remember' && !pin && subject.trim() ? subject.trim() : undefined};
     void run(async () => {
       setRetry(request);
       const accepted = await libraryApi.send(request);
-      setRetry(undefined); setDraft(''); setMode(pin ? 'ask' : 'auto');
+      setRetry(undefined); setDraft(''); setSubject(''); setMode(pin ? 'ask' : 'auto');
       setTurns(old => [...old, accepted]);
       await refresh();
     });
   }
   async function showSettings() {
-    const state = await api.state(undefined, project || activeId);
-    setSettings(state);
+    setSettings(true);
   }
   useEffect(() => {
     const url = new URL(window.location.href);
@@ -117,6 +109,7 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
       return;
     }
     if (!auth) return;
+    setConnectChatGpt(true);
     setNotice(auth === 'connected' ? 'ChatGPT connected. Choose a model in Settings.' : 'Could not sign in. Check your provider settings.');
     url.searchParams.delete('auth');
     url.searchParams.delete('detail');
@@ -130,6 +123,8 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
       await refresh();
     });
   }
+  const sample = library?.specialists.find(h => !h.catalog.archived);
+  const demo = library?.provider.mode === 'demo';
   const recent = activity.filter((row, index) => activity.findIndex(t => t.sessionId === row.sessionId) === index).slice(0, 9);
   return <div className="library-shell">
     <aside className="sp-rail">
@@ -142,17 +137,12 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
           {active(row) ? <LoaderCircle size={14} className="spin"/> : <History size={14}/>}<span>{row.text}</span>
         </button>)}</div>
       <div className="sp-links">
-        <a href="/research"><BookOpen size={17}/>Research workspaces</a>
         <button disabled={busy} onClick={() => void run(showSettings)}><Settings2 size={17}/>Settings</button>
       </div>
     </aside>
     <main className="sp-main">
       <header className="sp-toolbar"><strong>{view}</strong>
-        <select aria-label="Expertise scope" disabled={busy || !!draft} value={project || ''} onChange={e => setProject(e.target.value || undefined)}>
-          <option value="">Shared expertise</option>
-          {workspaces.map(w => <option key={w.id} value={w.id}>Project · {w.name}</option>)}
-        </select>
-        <button onClick={() => void run(showSettings)}>{library?.provider.mode === 'demo' ? 'Demo · simulated' : library?.provider.label}<ChevronRight size={14}/></button>
+        <button onClick={() => void run(showSettings)}>{demo ? 'Demo · local only' : library?.provider.label}<ChevronRight size={14}/></button>
       </header>
       {notice && <div role="status" className="sp-note">{notice} <button onClick={() => setNotice('')}>Dismiss</button></div>}
       {error && <div role="alert" className="inline-error">{error} <button onClick={() => setError('')}>Dismiss</button></div>}
@@ -160,7 +150,8 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
         {!turns.length ? <div className="sp-welcome">
           <AtlasMark/><h1>{pin ? label(pin) : 'What would you like to explore?'}</h1>
           <p>{pin ? 'Independent chat with this snapshot. Questions leave the specialist unchanged.' :
-            'Ask a question or build on prior research. Atlas finds relevant specialists as you go.'}</p>
+            demo && !sample ? 'Save your first observation here or connect a provider for answers and research.' :
+            'ATLAS finds relevant expertise as you work. Ask a question or share a discovery.'}</p>
         </div> : <div className="sp-scroll"><div className="sp-thread">
           {hasOlder && last && <button className="button secondary" disabled={busy} onClick={() => void run(async () => {
             const earlier = await libraryApi.session(last.sessionId, turns.length);
@@ -176,6 +167,8 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
             {t.result && <div className="sp-answer"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml
               components={{img: () => null, a: ({href, children}) => <a href={href} target="_blank" rel="noreferrer">{children}</a>}}>{t.result.answer}</ReactMarkdown></div>}
             <div className="sp-actions">
+              {t.plan.mode === 'remember' && !t.plan.target && t.result && !t.result.published && !agentSession &&
+                <button className="sp-chip" onClick={() => {setDraft(t.plan.text);setMode('remember');setRetry(undefined);input.current?.focus();}}>Choose a specialist</button>}
               {t.plan.basis.map(id => <button key={id} className="sp-chip" onClick={() => inspect(id)}>Used {library?.specialists.find(s => s.current === id)?.name || id.slice(0, 9)}</button>)}
               {(t.result?.changes ?? (t.result?.published ? [t.result.published] : [])).map(change =>
                 <button key={change.id} className="sp-chip saved" onClick={() => inspect(change.id)}>Saved {label(change)} <ChevronRight size={14}/></button>)}
@@ -188,7 +181,7 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
           <div className="sp-compose">
             {pin && <button className="sp-chip" onClick={() => inspect(pin.id)}>Pinned · {label(pin)}</button>}
             <form onSubmit={e => { e.preventDefault(); send(); }}>
-              <textarea ref={input} aria-label="Message Atlas" rows={3} maxLength={8000} placeholder="Ask Atlas anything…"
+              <textarea ref={input} aria-label="Message Atlas" rows={3} maxLength={8000} placeholder="Ask ATLAS anything…"
                 value={draft} disabled={busy} onChange={e => { setDraft(e.target.value); setRetry(undefined); }}
                 onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }}/>
               <div className="sp-actions">
@@ -196,19 +189,32 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
                   {!pin && <option value="auto">Automatic</option>}<option value="ask">Ask only</option>
                   <option value="learn">Research &amp; save</option><option value="remember">Remember</option>
                 </select>
+                {mode === 'remember' && !pin && <>
+                  <input list="subjects" aria-label="Specialist name" placeholder="Choose or name a specialist" value={subject}
+                    maxLength={160} onChange={e => {setSubject(e.target.value);setRetry(undefined);}}/>
+                  <datalist id="subjects">{library?.specialists.filter(s => !s.catalog.archived).map(s => <option key={s.specialistId} value={s.name}/>)}</datalist>
+                </>}
                 {waiting && last ? <button type="button" className="button secondary" onClick={() => cancel(last.id)}><Square size={14}/>Stop</button> :
                   <button type="submit" className="button primary" disabled={busy || !draft.trim()} aria-label="Send message">{retry ? 'Retry' : <ArrowUp size={18}/>}</button>}
               </div>
             </form>
-            <small>{mode === 'auto' ? (library?.policy.enabled === false ? 'Learning is off in this scope. Change it in Settings → Data.' :
+            <small>{mode === 'auto' ? (library?.policy.enabled === false ? 'Learning is off. Change it in Settings → Data.' :
+              demo ? 'Local lookup only. You can save and revisit knowledge without a provider.' :
               'Ask naturally. Clear research requests can search the web and save findings. Questions keep knowledge unchanged.') :
               mode === 'ask' ? 'Discussion only. No web research or knowledge updates.' :
-              mode === 'learn' ? 'One investigation, up to 3 minutes. ATLAS routes supported findings.' : 'Saves your message as a reported observation.'}</small>
-            {!turns.length && !pin && <div className="sp-examples">{examples.map(example =>
-              <button key={example} className="sp-chip" onClick={() => {setDraft(example); setRetry(undefined);input.current?.focus();}}>{example}</button>)}</div>}
+              mode === 'learn' ? 'One investigation, up to 3 minutes. ATLAS routes supported findings.' : 'Save a first-hand observation. Choose an existing specialist or give new expertise a name.'}</small>
+            {!turns.length && !pin && mode === 'auto' && <div className="sp-examples">
+              {sample && <button className="sp-chip" onClick={() => {
+                setDraft('What have we learned about ' + sample.name + '?'); setRetry(undefined); input.current?.focus();
+              }}>Recall {sample.name}</button>}
+              <button className="sp-chip" onClick={() => {
+                setMode('remember'); setRetry(undefined); input.current?.focus();
+              }}>Save an observation</button>
+              {demo && <button className="sp-chip" onClick={() => void run(showSettings)}>Connect a provider</button>}
+            </div>}
           </div>}
       </div>}
-      {view === 'Specialists' && library && <SpecialistBrowser project={project} heads={library.specialists} workspaces={workspaces} activeId={activeId}
+      {view === 'Specialists' && library && <SpecialistBrowser heads={library.specialists}
         selected={selected} inspect={inspect} start={start} refresh={refresh}/>}
       {view === 'Activity' && <div className="sp-scroll"><div className="sp-page">
         <h1>Activity</h1><p>Open a session to review the answer, evidence and usage.</p>
@@ -227,9 +233,7 @@ function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: W
         </div>
       </div></div>}
     </main>
-    {settings && <GlobalSettings specialists project={project} policy={library?.policy} connectChatGpt={connectChatGpt} workspace={settings.workspace} nodes={settings.nodes.filter(n => !n.archivedAt)}
-      selectedId={settings.workspace?.rootNodeId || ''} provider={library?.provider ?? settings.provider} initialTab="model"
-      onClose={() => {setSettings(null); setConnectChatGpt(false);}} onSaved={() => void run(refresh)}
-      onOpenRequest={() => location.assign('/research')} onDataAction={() => location.assign('/research')}/>}
+    {settings && library && <GlobalSettings library={library} connectChatGpt={connectChatGpt}
+      onClose={() => {setSettings(false);setConnectChatGpt(false);}} onSaved={refresh}/>}
   </div>;
 }

@@ -8,7 +8,6 @@ on:
       - 'src/Atlas.Desktop/**'
       - 'tests/Atlas.Browser/desktop-smoke.mjs'
       - 'tests/Atlas.Browser/package*.json'
-      - 'src/Atlas.ServiceDefaults/**'
       - 'src/Atlas.Web/**'
       - 'scripts/publish-standalone.*'
       - 'scripts/smoke-standalone.py'
@@ -23,7 +22,6 @@ on:
       - 'src/Atlas.Desktop/**'
       - 'tests/Atlas.Browser/desktop-smoke.mjs'
       - 'tests/Atlas.Browser/package*.json'
-      - 'src/Atlas.ServiceDefaults/**'
       - 'src/Atlas.Web/**'
       - 'scripts/publish-standalone.*'
       - 'scripts/smoke-standalone.py'
@@ -44,10 +42,10 @@ jobs:
         include:
           - os: ubuntu-latest
             runtime: linux-x64
-            executable: ResearchAtlas
+            executable: Atlas
           - os: windows-latest
             runtime: win-x64
-            executable: ResearchAtlas.exe
+            executable: Atlas.exe
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
@@ -70,11 +68,11 @@ jobs:
         run: python scripts/smoke-standalone.py 'artifacts/standalone/${{ matrix.runtime }}/${{ matrix.executable }}'
       - name: Evaluate offline expertise routing
         if: runner.os == 'Linux'
-        run: python scripts/evaluate-expertise.py artifacts/standalone/linux-x64/ResearchAtlas
+        run: python scripts/evaluate-expertise.py artifacts/standalone/linux-x64/Atlas
       - name: Upload executable
         uses: actions/upload-artifact@v4
         with:
-          name: ResearchAtlas-${{ matrix.runtime }}
+          name: Atlas-${{ matrix.runtime }}
           path: artifacts/standalone/${{ matrix.runtime }}/${{ matrix.executable }}
           if-no-files-found: error
           retention-days: 14

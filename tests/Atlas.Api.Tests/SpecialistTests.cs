@@ -1,13 +1,11 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Atlas.Api.Data;
 using Atlas.Api.Hosting;
 using Atlas.Api.Integrations;
 using Atlas.Api.Research;
 using Atlas.Api.Specialists;
 using System.Text.Json.Nodes;
-using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
@@ -48,14 +46,13 @@ public sealed class SpecialistTests
         host.Engine.ResearchHandler = (input, _) =>
         {
             calls++;
-            Assert.Null(input.Knowledge);
             return Task.FromResult(new ResearchOutput($"Simulated {input.Title} evidence {calls}",
                 [new("Simulation fixture", "https://example.org/fixture", "Synthetic only")],
-                [new($"Simulated advice {calls}: validate chunk halos.", [0], "low")], []));
+                [new($"Simulated advice {calls}: validate chunk halos.", [0], "low")]) { Subject = "Cellular automata" });
         };
-        var general = await Send(client, new("Research matter simulation.", "a"));
-        var granular = await Send(client, new("Research granular matter.", "b", SessionId: general.SessionId));
-        var cells = await Send(client, new("Research cellular automata.", "c", SessionId: general.SessionId));
+        var general = await Send(client, new("Research matter simulation.", "a", Specialist: "Matter simulation"));
+        var granular = await Send(client, new("Research granular matter.", "b", SessionId: general.SessionId, Specialist: "Granular matter", Parent: Published(general).Id));
+        var cells = await Send(client, new("Research cellular automata.", "c", SessionId: general.SessionId, Specialist: "Cellular automata", Parent: Published(granular).Id));
         var deeper = await Send(client, new("Investigate GPU kernels more deeply.", "d", SessionId: general.SessionId));
         Assert.Equal(Published(general).Id, Published(granular).Revision.Parent);
         Assert.Equal(Published(granular).Id, Published(cells).Revision.Parent);
@@ -93,7 +90,7 @@ public sealed class SpecialistTests
     {
         var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
         string id, session, run;
-        using (var host = new IntegrationTestHost(directory))
+        using (var host = new AtlasFactory(directory))
         using (var client = host.CreateClient())
         {
             var library = host.Services.GetRequiredService<SpecialistLibrary>();
@@ -107,7 +104,7 @@ public sealed class SpecialistTests
             Assert.NotEqual(turns[0].SessionId, turns[1].SessionId);
             session = turns[0].SessionId;
             var follow = await Send(client, new("What did we learn?", "follow", SessionId: session));
-            Assert.False(engine.LastChat!.AllowWebSearch);
+            Assert.NotNull(engine.LastChat);
             Assert.Equal("Private A", engine.LastChat.History.First().Content);
             Assert.DoesNotContain("Private B", JsonSerializer.Serialize(engine.LastChat));
             Assert.Null(follow.Result!.Published);
@@ -115,13 +112,13 @@ public sealed class SpecialistTests
             Assert.Equal(id, Assert.Single(library.Heads()).Current);
             run = follow.Id;
         }
-        using (var host = new IntegrationTestHost(directory))
+        using (var host = new AtlasFactory(directory))
         using (var client = host.CreateClient())
         {
             var library = host.Services.GetRequiredService<SpecialistLibrary>();
             Assert.Equal("A known limitation", library.Inspect(id).Snapshot.Revision.Added.Text);
             Assert.Equal(run, library.Session(session).Last().Id);
-            var root = Path.Combine(directory, "provider", "specialists-v1");
+            var root = Path.Combine(directory, "library");
             var file = Path.Combine(root, "snapshots", id + ".json");
             var data = await File.ReadAllTextAsync(file);
             await File.WriteAllTextAsync(file, "{}");
@@ -133,7 +130,7 @@ public sealed class SpecialistTests
             json["answer"] = null;
             await File.WriteAllTextAsync(checkpoint, json.ToJsonString());
         }
-        using (var host = new IntegrationTestHost(directory))
+        using (var host = new AtlasFactory(directory))
         using (var client = host.CreateClient())
         {
             var retry = await Send(client, new("What did we learn?", "follow", SessionId: session));
@@ -162,7 +159,7 @@ public sealed class SpecialistTests
         Assert.True(package.Evidence.Length <= 512);
         foreach (var request in new TurnRequest[] {
             new("Recursive", "a", "learn", Depth: 1), new("Too long", "b", "learn", Seconds: 301),
-            new("secret " + GrantTokens.Create(), "c", "remember"), new("Research.", "d", Pins: [.. Enumerable.Repeat(head.Current, 5)]) })
+            new("secret " + Connections.Prefix + new string('q', 43), "c", "remember"), new("Research.", "d", Pins: [.. Enumerable.Repeat(head.Current, 5)]) })
             Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Url + "/turns", request)).StatusCode);
         Assert.Single(library.Heads());
     }
@@ -192,31 +189,6 @@ public sealed class SpecialistTests
     }
 
     [Fact]
-    public async Task Explicit_import_copies_original_ids_without_fabricating_chats_or_changing_export()
-    {
-        using var host = new AtlasFactory();
-        using var client = host.CreateClient();
-        var root = await host.SetupAsync(client);
-        using var scope = host.Services.CreateScope();
-        var db = scope.ServiceProvider.GetRequiredService<AtlasDb>();
-        var source = new Source { NodeId = root, Title = "Old article", Url = "https://example.org" };
-        var finding = new Finding { NodeId = root, Text = "Old observation", SourceIds = [source.Id] };
-        db.AddRange(source, finding);
-        await db.SaveChangesAsync();
-        var imported = (await (await client.PostAsJsonAsync(Url + "/import/" + root, new { })).Content.ReadFromJsonAsync<Snapshot>())!;
-        var library = scope.ServiceProvider.GetRequiredService<SpecialistLibrary>();
-        (await client.PostAsJsonAsync(Url + "/import/" + root, new { })).EnsureSuccessStatusCode();
-        Assert.Equal(1, Assert.Single(library.Heads()).Version);
-        Assert.Equal(source.Id, Assert.Single(imported.Revision.Added.Sources).OriginalId);
-        Assert.Equal(finding.Id, Assert.Single(imported.Revision.Added.Findings).OriginalId);
-        Assert.Equal("[]", await client.GetStringAsync(Url + "/activity"));
-        var backup = await client.GetStringAsync("/api/export");
-        Assert.Contains(finding.Id, backup);
-        Assert.DoesNotContain(imported.Id, backup);
-        Assert.Equal("Old observation", (await db.Findings.AsNoTracking().SingleAsync()).Text);
-    }
-
-    [Fact]
     public async Task Ambiguous_intent_and_historical_questions_are_read_only_even_when_research_is_mentioned()
     {
         using var host = new AtlasFactory();
@@ -239,13 +211,12 @@ public sealed class SpecialistTests
     [Fact]
     public async Task Removing_control_during_research_prevents_publication_and_other_grants_cannot_cancel()
     {
-        using var host = new IntegrationTestHost();
+        using var host = new AtlasFactory();
         using var owner = host.CreateClient();
-        var (_, root) = await host.SetupAsync(owner);
-        var grant = await host.GrantAsync(owner, root, "controlAtlas");
-        var second = await host.GrantAsync(owner, root, "controlAtlas");
-        using var agent = IntegrationTestHost.Agent(grant.Url, grant.Token);
-        using var other = IntegrationTestHost.Agent(second.Url, second.Token);
+        var id = Published(await Send(owner, new("Initial observation", "seed", "remember", Specialist: "Foams"))).Revision.SpecialistId;
+        var grant = await AtlasFactory.Grant(owner, id, true, true);
+        using var agent = AtlasFactory.Agent(grant);
+        using var other = AtlasFactory.Agent(await AtlasFactory.Grant(owner, id, true, true));
         var started = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var engine = (RecordingEngine)host.Services.GetRequiredService<IResearchEngine>();
@@ -253,19 +224,19 @@ public sealed class SpecialistTests
         {
             started.TrySetResult();
             await finish.Task.WaitAsync(ct);
-            return new("Simulated", [], [new("fixture", [], "low")], []);
+            return new("Simulated", [], [new("fixture", [], "low")]);
         };
         var receipt = await agent.PostAsJsonAsync(Agent + "learn", new { turn = new TurnRequest("Foams", "once") });
         receipt.EnsureSuccessStatusCode();
         var turn = (await receipt.Content.ReadFromJsonAsync<Execution>())!;
         await started.Task.WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(Agent + "cancel", new { turn.Id })).StatusCode);
-        (await owner.PatchAsJsonAsync("/api/integrations/grants/" + grant.Id, new { capabilities = new[] { "readSpecialists" } })).EnsureSuccessStatusCode();
+        (await owner.PostAsJsonAsync("/api/connections/" + grant.Grant.Id + "/revoke", new { })).EnsureSuccessStatusCode();
         finish.TrySetResult();
         var library = host.Services.GetRequiredService<SpecialistLibrary>();
         for (int i = 0; i < 200 && library.Status(turn.Id).Status == "running"; i++) await Task.Delay(25);
         Assert.Equal("failed", library.Status(turn.Id).Status);
-        Assert.Empty(library.Heads());
+        Assert.Equal(1, Assert.Single(library.Heads()).Version);
     }
 
     [Fact]
@@ -274,83 +245,38 @@ public sealed class SpecialistTests
         using var host = new AtlasFactory();
         using var client = host.CreateClient();
         host.Engine.InfoHandler = () => new("openai", "Fixture", true, "Offline", "test");
-        var token = GrantTokens.Create();
-        host.Engine.ResearchHandler = (_, _) => Task.FromResult(new ResearchOutput("Unsourced", [], [new("Guess", [], "low")], []));
+        var token = Connections.Prefix + new string('q', 43);
+        host.Engine.ResearchHandler = (_, _) => Task.FromResult(new ResearchOutput("Unsourced", [], [new("Guess", [], "low")]));
         Assert.Equal("failed", (await Send(client, new("Research algorithms", "bad"))).Status);
         host.Engine.ResearchHandler = (_, _) => Task.FromResult(new ResearchOutput("Sensitive",
-            [new("Source", "https://example.org", token)], [new("Claim", [0], "low")], []));
+            [new("Source", "https://example.org", token)], [new("Claim", [0], "low")]));
         var failed = await Send(client, new("Research algorithms", "secret"));
         Assert.Equal("failed", failed.Status);
         Assert.DoesNotContain(token, await client.GetStringAsync(Url + "/sessions/" + failed.SessionId));
         Assert.Empty(host.Services.GetRequiredService<SpecialistLibrary>().Heads());
         host.Engine.ResearchHandler = (_, _) => Task.FromResult(new ResearchOutput("Sourced fixture",
-            [new("Observed source", "https://example.org", "fixture")], [new("Claim", [0], "high"), new("Guess", [], "low")], [], new(100, 50, 1)));
-        var done = await Send(client, new("Research algorithms", "good"));
+            [new("Observed source", "https://example.org", "fixture")], [new("Claim", [0], "high"), new("Guess", [], "low")], new(100, 50, 1)));
+        var done = await Send(client, new("Research algorithms", "good", Specialist: "Algorithms"));
         Assert.Equal("Claim", Assert.Single(Published(done).Revision.Added.Findings).Text);
         Assert.Equal(100, done.Result!.Usage!.InputTokens);
     }
 
     [Fact]
-    public async Task Preview_and_chat_share_one_history_and_recover_published_work_after_a_missing_checkpoint()
+    public async Task Only_six_tools_over_stdio_with_scoped_reads_writes_retries_and_revocation()
     {
-        var directory = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString());
-        var request = new TurnRequest("Investigate chunk sizes", "same", "learn", Specialist: "Sparse grids");
-        string id;
-        using (var host = new IntegrationTestHost(directory))
-        using (var client = host.CreateClient())
-        {
-            var old = await client.PostAsJsonAsync("/api/specialists/remember", new ContributionRequest(
-                "original", "Sparse grids", "Controlled original v1 note", Provenance: "legacy fixture", Instructions: "Measure stalls separately."));
-            var first = (await old.Content.ReadFromJsonAsync<Publication>())!;
-            var library = host.Services.GetRequiredService<SpecialistLibrary>();
-            var evidence = library.Context(new("Sparse grids")).Evidence;
-            Assert.Contains("original v1 note", evidence);
-            Assert.Contains("Measure stalls separately.", evidence);
-            var completed = await Send(client, request);
-            var next = Published(completed);
-            id = next.Id;
-            Assert.Equal(first.SnapshotId, next.Revision.Previous);
-            var preview = await client.GetFromJsonAsync<SnapshotView>("/api/specialists/snapshot/" + next.Id);
-            Assert.Equal(first.SpecialistId, preview!.Snapshot.SpecialistId);
-            Assert.Equal(2, preview.Snapshot.Revision);
-
-            var file = Path.Combine(directory, "provider", "specialists-v1", "runs", completed.Id + ".json");
-            var run = JsonNode.Parse(await File.ReadAllTextAsync(file))!;
-            run["status"] = "running";
-            run["answer"] = null;
-            run["publication"] = null;
-            await File.WriteAllTextAsync(file, run.ToJsonString());
-        }
-        using (var host = new IntegrationTestHost(directory))
-        using (var client = host.CreateClient())
-        {
-            ((RecordingEngine)host.Services.GetRequiredService<IResearchEngine>()).ResearchHandler =
-                (_, _) => throw new InvalidOperationException("No automatic replay");
-            Assert.Equal(id, Published(await Send(client, request)).Id);
-            Assert.Equal(2, host.Services.GetRequiredService<SpecialistLibrary>().Inspect(id).History.Length);
-        }
-    }
-
-    [Fact]
-    public async Task Actual_compact_stdio_tools_and_library_read_grant_are_isolated_from_legacy_scope()
-    {
-        using var host = new IntegrationTestHost();
+        using var host = new AtlasFactory();
         using var owner = host.CreateClient();
-        var (_, root) = await host.SetupAsync(owner);
-        var legacy = await host.GrantAsync(owner, root, "read");
-        using var scoped = IntegrationTestHost.Agent(legacy.Url, legacy.Token);
-        Assert.Equal(HttpStatusCode.Forbidden, (await scoped.PostAsJsonAsync(Agent + "inspect", new { })).StatusCode);
-        var reader = await host.GrantAsync(owner, root, "readSpecialists");
-        using var read = IntegrationTestHost.Agent(reader.Url, reader.Token);
-        foreach (string action in new[] { "learn", "remember", "status", "cancel" })
+        var id = Published(await Send(owner, new("Baseline observation", "seed", "remember", Specialist: "Granular solver"))).Revision.SpecialistId;
+        using var read = AtlasFactory.Agent(await AtlasFactory.Grant(owner, id));
+        foreach (string action in new[] { "learn", "remember", "ask" })
             Assert.Equal(HttpStatusCode.Forbidden, (await read.PostAsJsonAsync(Agent + action, new { turn = new TurnRequest("try", "x") })).StatusCode);
-        var grant = await host.GrantAsync(owner, root, "controlAtlas");
+        var grant = await AtlasFactory.Grant(owner, id, true, true);
         var (command, arguments) = LocalAppHost.McpCommand();
         var transport = new StdioClientTransport(new()
         {
             Name = "Specialist tools", Command = command, Arguments = arguments,
             EnvironmentVariables = new Dictionary<string, string?> { ["ATLAS_AGENT_URL"] = grant.Url,
-                ["ATLAS_AGENT_TOKEN"] = grant.Token, ["ATLAS_SPECIALISTS_ONLY"] = "1",
+                ["ATLAS_AGENT_TOKEN"] = grant.Token,
                 ["DOTNET_ROOT"] = Environment.GetEnvironmentVariable("DOTNET_ROOT") }
         });
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
@@ -365,12 +291,12 @@ public sealed class SpecialistTests
             Assert.True(response.IsError != true, result);
             return JsonSerializer.Deserialize<JsonElement>(result);
         }
-        var data = new { text = "Simulated solver 12 ms", provenance = "mock bench", specialist = "Granular solver", idempotencyKey = "one" };
+        var data = new { text = "Simulated solver 12 ms", provenance = "mock bench", idempotencyKey = "one" };
         var receipt = await Call("atlas_remember", data);
         Assert.Equal(receipt.GetProperty("id").GetString(), (await Call("atlas_remember", data)).GetProperty("id").GetString());
         var context = await Call("atlas_context", new { task = "implement granular solver" });
         Assert.Contains("12 ms", context.GetProperty("evidence").GetString());
-        var artifactId = context.GetProperty("artifactIds")[0];
+        var artifactId = receipt.GetProperty("result").GetProperty("published").GetProperty("revision").GetProperty("artifactIds")[0];
         Assert.NotEqual(context.GetProperty("snapshotIds")[0].GetString(), artifactId.GetString());
         var record = await Call("atlas_inspect", new { id = artifactId });
         Assert.Equal(data.text, record.GetProperty("artifact").GetProperty("item").GetProperty("text").GetString());

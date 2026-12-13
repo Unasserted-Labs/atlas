@@ -28,10 +28,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Frontend build failed.' }
     --output $OutputDirectory
 if ($LASTEXITCODE -ne 0) { throw 'Standalone publish failed.' }
 
-$executable = if ($Runtime.StartsWith('win-')) { 'ResearchAtlas.exe' } else { 'ResearchAtlas' }
+$executable = if ($Runtime.StartsWith('win-')) { 'Atlas.exe' } else { 'Atlas' }
 $publishedExecutable = Join-Path $OutputDirectory $executable
 if (-not (Test-Path -LiteralPath $publishedExecutable -PathType Leaf)) {
     throw "Publish did not produce $publishedExecutable."
 }
 Write-Host "Standalone executable: $publishedExecutable"
-Write-Host 'Copy that executable to its own directory to run Atlas. Research is stored separately in your application-data directory.'
+Write-Host 'Copy that executable to its own directory to run Atlas. Knowledge is stored separately in your application-data directory.'

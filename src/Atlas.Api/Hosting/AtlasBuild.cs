@@ -9,5 +9,4 @@ public static class AtlasBuild
     public static string Version { get; } = typeof(AtlasBuild).Assembly
         .GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
         ?? typeof(AtlasBuild).Assembly.GetName().Version?.ToString() ?? "unknown";
-    public const string AgentProtocol = "instance-routing-v1";
 }
