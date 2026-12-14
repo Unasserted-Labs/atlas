@@ -86,7 +86,7 @@ public sealed partial class SpecialistStore
             Constraints = Check(item.Constraints, 6000, "Constraints", false) };
     }
 
-    internal Publication[] PublishMany(string key, string actor, string fingerprint, Delta[] changes, string? destination)
+    internal Publication[] PublishMany(string key, string actor, string fingerprint, Delta[] changes, string? destination, ChangeSummary? knowledge)
     {
         lock (gate)
         {
@@ -124,20 +124,31 @@ public sealed partial class SpecialistStore
                     previous?.Instructions ?? Check(c.Instructions, 2000, "Instructions", false),
                     head?.SnapshotId, previous?.Parents ?? c.Parents, [], (previous?.Revision ?? 0) + 1,
                     DateTime.UtcNow, c.Basis);
-                return (revision, items, c.Origin);
+                var entry = head?.Catalog ?? new CatalogEntry(name);
+                if (previous is null && c.GroupUnderParent && c.Parents.FirstOrDefault() is { } parent)
+                    entry = entry with { ParentId = Snapshot(parent).Snapshot.SpecialistId };
+                if (c.RelatedId is { } related)
+                {
+                    if (actor != "owner" || related == revision.SpecialistId ||
+                        !heads.Any(h => h.SpecialistId == related && h.Catalog?.Archived != true))
+                        throw AtlasProblem.Invalid("Choose an active related specialist.");
+                    var links = (entry.Related ?? []).Append(related).Distinct().ToArray();
+                    if (links.Length > 12) throw AtlasProblem.Conflict("Review existing catalog links.");
+                    entry = entry with { Related = links };
+                }
+                return (revision, items, c.Origin, entry);
             }).ToArray();
 
             List<Publication> results = [];
-            foreach (var (revision, items, origin) in prepared)
+            foreach (var (revision, items, origin, entry) in prepared)
             {
                 var artifacts = items.Select(item => Put("artifacts", new KnowledgeArtifact(revision.SpecialistId, item, origin, actor, revision.CreatedAt))).ToArray();
                 var snapshotId = Put("snapshots", revision with { Artifacts = artifacts });
                 manifest.Heads[revision.SpecialistId] = snapshotId;
-                if (revision.Previous is null && revision.Parents.FirstOrDefault() is { } parent)
-                    manifest.Catalog[revision.SpecialistId] = new(revision.Name, ParentId: Snapshot(parent).Snapshot.SpecialistId);
+                manifest.Catalog[revision.SpecialistId] = entry;
                 results.Add(new(snapshotId, revision.SpecialistId, revision.Revision));
             }
-            manifest.Receipts[receiptId] = new(fingerprint, results[0], [.. results]);
+            manifest.Receipts[receiptId] = new(fingerprint, results[0], [.. results], knowledge);
             Write(ManifestPath, manifest);
             return [.. results];
         }

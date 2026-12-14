@@ -21,7 +21,7 @@ export interface Snapshot {
     specialistId: string; name: string; version: number; previous: string | null; parent: string | null;
     basis: string[]; parents: string[]; created: string; scope: string; instructions: string; author: string;
     records: {artifactId: string; item: {text: string; kind: string; constraints: string; record?: {
-      evidenceStatus: string; supersedes?: string; contradicts?: string; version: number;
+      evidenceStatus: string; change?: string; supersedes?: string; contradicts?: string; version: number;
       code?: {repository: string; revision: string; tests: string; path?: string}
     }}}[];
     added: {
@@ -33,14 +33,23 @@ export interface Snapshot {
 }
 export interface Inspection {snapshot: Snapshot; specialist: Specialist; related: string[]; history: string[]; earlier: {id: string; version: number; kind: string; excerpt: string}[]}
 export interface Library { policy: Policy; concurrency: number; timeoutSeconds: number; specialists: Specialist[]; provider: ProviderInfo }
+interface Usage {inputTokens?: number; outputTokens?: number; searchCalls?: number}
+interface Knowledge {added: number; supported: number; refined: number; superseded: number; unchanged: number}
+interface ContextDiagnostics {
+  historyTokens: number; excerpted: boolean; earlierTurnsOmitted: number; evidenceTokens: number;
+  evidenceSnapshotIds: string[]; artifactIds: string[]; additionalRecords: number;
+  omittedCount: number; omitted: string[]; traversalLimited: boolean;
+}
 export interface Activity {
+  knowledge?: Knowledge; usage?: Usage;
   id: string; sessionId: string; actor: string; created: string; status: string;
   text: string; mode: string; decision?: string; changed?: number; snapshotId?: string; error?: string;
 }
 export interface Turn {
+  offerResearch?: boolean; context?: ContextDiagnostics; knowledge?: Knowledge; usage?: Usage;
   id: string; sessionId: string; actor: string; created: string; status: string;
   plan: { text: string; decision?: string; target?: string; mode: string; pins: string[]; basis: string[]; provider: string; model: string };
-  result?: {answer: string; published?: Snapshot; changes?: Snapshot[]; usage?: {inputTokens?: number; outputTokens?: number; searchCalls?: number}};
+  result?: {answer: string; published?: Snapshot; changes?: Snapshot[]; usage?: Usage};
   error?: string; progress?: string;
 }
 export interface Package { estimatedTokens: number; omitted: string[]; task: string; evidence: string; guidance: string; limitations: string; artifactIds: string[]; evidenceSnapshotIds: string[]; snapshotIds: string[]; truncated: boolean }

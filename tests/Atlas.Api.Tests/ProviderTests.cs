@@ -212,9 +212,15 @@ public sealed class ProviderTests
             using var body = JsonDocument.Parse(await request.Content!.ReadAsStringAsync());
             Assert.Contains("ATLAS researcher", body.RootElement.GetProperty("instructions").GetString());
             Assert.Equal("auto", body.RootElement.GetProperty("tool_choice").GetString());
+            var schema = body.RootElement.GetProperty("text").GetProperty("format").GetProperty("schema");
+            var properties = schema.GetProperty("properties");
+            Assert.True(properties.TryGetProperty("inheritSnapshot", out _));
+            var change = properties.GetProperty("findings").GetProperty("items").GetProperty("properties");
+            Assert.True(change.TryGetProperty("artifactId", out _));
+            Assert.Contains("unchanged", change.GetProperty("action").GetProperty("enum").EnumerateArray().Select(e => e.GetString()));
             Assert.Contains("Scoped context", body.RootElement.GetProperty("input")[0].GetProperty("content").GetString());
             var result = new ResearchOutput("A sourced summary", [new("A paper", "https://example.org/paper", "A paraphrase")],
-                [new("A supported observation", [0], "medium")]);
+                [new("A supported observation", [0], "medium") { Action = "refine", ArtifactId = "prior" }]) { ReuseSnapshot = "root" };
             return Sse(new { type = "response.output_text.delta", delta = JsonSerializer.Serialize(result) },
                 new { type = "response.output_item.done", item = new { type = "web_search_call", action = new { sources = new[] { new { url = "https://example.org/paper", title = "A paper" } } } } },
                 new { type = "response.completed", response = new { output = Array.Empty<object>() } });
@@ -224,7 +230,18 @@ public sealed class ProviderTests
         Assert.Equal(1, calls);
         Assert.Equal("A sourced summary", output.Summary);
         Assert.Single(output.Sources);
-        Assert.Single(output.Findings);
+        Assert.Equal("refine", Assert.Single(output.Findings).Action);
+        Assert.Equal("prior", output.Findings[0].ArtifactId);
+        Assert.Equal("root", output.ReuseSnapshot);
+    }
+
+    [Fact]
+    public void No_changes_require_no_filler_findings_and_do_not_retain_invented_sources()
+    {
+        var result = ResearchEngine.ValidateEvidence(new("No new findings.", [new("Unused", "https://example.org", "")], []),
+            new Dictionary<string, ObservedWebSource>());
+        Assert.Empty(result.Findings);
+        Assert.Empty(result.Sources);
     }
 
     [Fact]

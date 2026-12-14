@@ -106,7 +106,7 @@ export default function SpecialistBrowser({heads, selected, inspect, start, refr
           {revision.records.map(({item, artifactId}) => <div className="sp-record" key={artifactId}>
             <small>{item.kind} · {item.record?.evidenceStatus || added.kind} · {artifactId.slice(0, 10)}</small>
             {item.record?.code && <p>{item.record.code.repository} @ {item.record.code.revision} · {item.record.code.tests}</p>}
-            {item.record?.supersedes && <p>Corrects {item.record.supersedes.slice(0, 10)} · record version {item.record.version}</p>}
+            {item.record?.supersedes && <p> {item.record.change === 'support' ? 'Adds evidence to' : item.record.change === 'refine' ? 'Refines' : 'Supersedes'} {item.record.supersedes.slice(0, 10)} · record version {item.record.version}</p>}
             {item.record?.contradicts && <p>Conflicts with {item.record.contradicts.slice(0, 10)}</p>}
             {current && !current.catalog.archived && <details>
               <summary>Correct this record</summary>

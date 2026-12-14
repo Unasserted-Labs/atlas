@@ -167,13 +167,17 @@ export default function SpecialistHome() {
             {t.result && <div className="sp-answer"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml
               components={{img: () => null, a: ({href, children}) => <a href={href} target="_blank" rel="noreferrer">{children}</a>}}>{t.result.answer}</ReactMarkdown></div>}
             <div className="sp-actions">
+              {t.offerResearch && t === last && library?.policy.enabled && !agentSession &&
+                <button className="sp-chip" onClick={() => {
+                  setDraft(t.plan.text); setMode('learn'); setRetry(undefined); input.current?.focus();
+                }}>Review as a research request</button>}
               {t.plan.mode === 'remember' && !t.plan.target && t.result && !t.result.published && !agentSession &&
                 <button className="sp-chip" onClick={() => {setDraft(t.plan.text);setMode('remember');setRetry(undefined);input.current?.focus();}}>Choose a specialist</button>}
               {t.plan.basis.map(id => <button key={id} className="sp-chip" onClick={() => inspect(id)}>Used {library?.specialists.find(s => s.current === id)?.name || id.slice(0, 9)}</button>)}
               {(t.result?.changes ?? (t.result?.published ? [t.result.published] : [])).map(change =>
                 <button key={change.id} className="sp-chip saved" onClick={() => inspect(change.id)}>Saved {label(change)} <ChevronRight size={14}/></button>)}
             </div>
-            {t.result?.usage && <small>{t.plan.model} · {t.result.usage.inputTokens ?? '—'} input tokens · {t.result.usage.outputTokens ?? '—'} output · {t.result.usage.searchCalls ?? '—'} searches</small>}
+            <TurnDetails turn={t} inspect={inspect}/>
           </article>)}
           <div ref={bottom}/>
         </div></div>}
@@ -223,6 +227,7 @@ export default function SpecialistHome() {
           <button disabled={busy} onClick={() => void run(() => openSession(row.sessionId))}>
             <small>{new Date(row.created).toLocaleString()} · {row.mode} · {row.status} {row.decision && " · " + row.decision} {row.changed ? " · " + row.changed + " saved" : ""}</small>
             <strong>{row.text}</strong>{row.error && <small>{row.error}</small>}
+            {row.knowledge && <small>{knowledgeSummary(row.knowledge)}</small>}
           </button>
           {row.snapshotId && <button className="sp-chip" onClick={() => inspect(row.snapshotId!)}>View revision</button>}
           {active(row) && <button className="button secondary" onClick={() => cancel(row.id)}>Stop</button>}
@@ -236,4 +241,44 @@ export default function SpecialistHome() {
     {settings && library && <GlobalSettings library={library} connectChatGpt={connectChatGpt}
       onClose={() => {setSettings(false);setConnectChatGpt(false);}} onSaved={refresh}/>}
   </div>;
+}
+
+function knowledgeSummary(change: NonNullable<Turn['knowledge']>) {
+  const counts = [[change.added, 'added'], [change.supported, 'with new evidence'], [change.refined, 'refined'],
+    [change.superseded, 'superseded'], [change.unchanged, 'unchanged']];
+  return counts.filter(([count]) => count).map(([count,label]) => count + ' ' + label).join(' · ') || 'No knowledge changes';
+}
+
+function TurnDetails({turn, inspect}: {turn: Turn; inspect: (id: string) => void}) {
+  const {context, knowledge, plan} = turn;
+  const usage = turn.usage ?? turn.result?.usage;
+  if (!context && !usage && !knowledge) return null;
+  const activity = plan.mode === 'ask' ? 'Discussion' : plan.mode === 'remember' ? 'Observation' :
+    plan.provider === 'demo' ? 'Demo · no search' : usage?.searchCalls ? 'Web research' : 'Research request';
+  return <details className="sp-diagnostics">
+    <summary>{activity}{knowledge && ' · ' + knowledgeSummary(knowledge)} · Turn details</summary>
+    {context && <>
+      <p>Local context · {context.historyTokens} estimated conversation tokens · {context.evidenceTokens} estimated evidence tokens</p>
+      {context.excerpted && <p>The previous exchange was excerpted. The full answer remains in this chat.</p>}
+      {context.earlierTurnsOmitted > 0 && <p>{context.earlierTurnsOmitted} earlier turns omitted</p>}
+      <p>{plan.basis.length} selected snapshots · {context.artifactIds.length} records used
+        {context.additionalRecords > 0 && ' including ' + context.additionalRecords + ' retrieved in a second pass'}
+        {' · '}{context.omittedCount} records omitted{context.traversalLimited && ' · History scan limit reached'}</p>
+      {context.evidenceSnapshotIds.map(id => <button key={id} className="sp-chip" onClick={() => inspect(id)}>
+        View evidence · {id.slice(0, 10)}
+      </button>)}
+      {plan.basis.length > 0 && <details>
+        <summary>Snapshot and record IDs</summary>
+        <p>Selected snapshots</p><code>{plan.basis.join('\n')}</code>
+        <p>Evidence snapshots</p><code>{context.evidenceSnapshotIds.join('\n') || 'None'}</code>
+        <p>Selected records</p><code>{context.artifactIds.join('\n') || 'None'}</code>
+        {context.omitted.length > 0 && <><p>Omitted records · first {context.omitted.length}</p><code>{context.omitted.join('\n')}</code></>}
+      </details>}
+    </>}
+    {usage && <>
+      <p>{plan.model} · Provider reported {usage.inputTokens ?? 'unknown'} input tokens and {usage.outputTokens ?? 'unknown'} output tokens
+        {' · '}Observed web searches {usage.searchCalls ?? 'unknown'}</p>
+      <p>Local estimates cover history and saved evidence only. Provider totals can include instructions, tools and other input.</p>
+    </>}
+  </details>;
 }

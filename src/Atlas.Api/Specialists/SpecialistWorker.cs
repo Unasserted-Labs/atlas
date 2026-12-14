@@ -49,10 +49,10 @@ public sealed class SpecialistWorker(SpecialistLibrary library, IResearchEngine 
                 var plan = turn.Plan;
                 source.CancelAfter(TimeSpan.FromSeconds(Math.Min(plan.Seconds, runtime.TimeoutSeconds)));
                 if (!Authorized(turn, () => library.Start(turn.Id))) return;
-                var (answer, added, usage) = await InvokeAsync(turn, source.Token);
+                var (answer, added, usage, offerResearch) = await InvokeAsync(turn, source.Token);
                 Authorized(turn, () =>
                 {
-                    library.Complete(turn.Id, answer, added, usage, source.Token);
+                    library.Complete(turn.Id, answer, added, usage, offerResearch, source.Token);
                     return true;
                 });
             }
@@ -81,18 +81,21 @@ public sealed class SpecialistWorker(SpecialistLibrary library, IResearchEngine 
         turn.Actor == "owner" ? action() : connections.WithAccess(turn.Actor, turn.Plan.Mode, _ => action());
 
     // No provider read tools or delegation loop. Each authorization permits a single invocation.
-    private async Task<(string Answer, Contribution? Added, ResearchUsage? Usage)> InvokeAsync(Execution turn, CancellationToken ct)
+    private async Task<(string Answer, Contribution? Added, ResearchUsage? Usage, bool OfferResearch)> InvokeAsync(Execution turn, CancellationToken ct)
     {
         var plan = turn.Plan;
         var info = engine.Info;
         if (!info.Configured || (info.Mode, info.Model) != (plan.Provider, plan.Model))
             throw AtlasProblem.Conflict("The configured provider changed.");
         var policy = new ContextPolicy(configuration, engine);
-        var budget = policy.InputTokenBudget;
-        var (package, history) = library.Inputs(turn, budget);
+        var budget = Math.Min(policy.InputTokenBudget,
+            (policy.ModelContextTokens ?? int.MaxValue) - policy.OutputReserveTokens);
+        if (budget < 4096) throw AtlasProblem.Invalid("Insufficient model input allowance.");
+        var (package, history, selectedRoots) = library.Inputs(turn, budget);
         var instructions = package.Guidance + " " + package.Limitations;
         Task Progress(ChatProgress update, CancellationToken token)
         {
+            if (update is { Kind: "invocation", Usage: { } usage }) library.ReportUsage(turn.Id, usage);
             token.ThrowIfCancellationRequested();
             if (update.Kind is "activity" or "content" && update.Text is not null)
                 library.Report(turn.Id, update.Text);
@@ -105,25 +108,26 @@ public sealed class SpecialistWorker(SpecialistLibrary library, IResearchEngine 
                 Progress = Progress, ExpectedProvider = info,
                 InputTokenBudget = budget, OutputReserveTokens = policy.OutputReserveTokens, ModelContextTokens = policy.ModelContextTokens
             }, ct);
-            return (response.Content, null, response.Usage);
+            return (response.Content, null, response.Usage, response.OfferResearch);
         }
 
-        var context = package.Evidence + "\nRecent discussion for orientation only, unverified:\n" + Encode(history);
+        var context = "Selected roots: " + selectedRoots + "\n" + package.Evidence + "\nRecent discussion for orientation only, unverified:\n" + Encode(history);
         var output = await engine.ResearchAsync(new(plan.Target ?? "", plan.Text, instructions, context)
         {
-            InputTokenBudget = budget, OutputReserveTokens = policy.OutputReserveTokens,
+            ExplicitResearch = !plan.Automatic, InputTokenBudget = budget, OutputReserveTokens = policy.OutputReserveTokens,
             ModelContextTokens = policy.ModelContextTokens, ExpectedProvider = info, Progress = Progress
         }, ct);
         var demo = info.Mode == "demo";
-        if (demo && output.Findings.Count == 0) return (output.Summary, null, output.Usage);
-        var claims = output.Findings.Where(f => demo || (f.SourceIndexes.Length > 0 &&
+        if (output.Findings.Count == 0) return (output.Summary, null, output.Usage, false);
+        var claims = output.Findings.Where(f => demo || f.Action == "unchanged" || (f.SourceIndexes.Length > 0 &&
                 f.SourceIndexes.All(i => i >= 0 && i < output.Sources.Count)))
-            .Select(f => new Claim(f.Text, f.SourceIndexes, f.Confidence, Kind: f.Kind, Topic: f.Topic)).ToArray();
+            .Select(f => new Claim(f.Text, f.SourceIndexes, f.Confidence, Kind: f.Kind, Topic: f.Topic, Action: f.Action, ArtifactId: f.ArtifactId)).ToArray();
         if (claims.Length == 0) throw AtlasProblem.Invalid("No supported findings.");
         var added = new Contribution(demo ? "simulated research" : "research synthesis", output.Summary,
             $"{info.Mode} / {info.Model}", demo ? "Simulation only. No web or model calls." :
             "Source URLs were observed by the provider. Findings and summaries are interpretations. Check primary evidence.",
-            claims, output.Sources.Select(s => new Reference(s.Title, s.Url, s.Excerpt)).ToArray(), output.Subject);
-        return (output.Summary, added, output.Usage);
+            claims, output.Sources.Select(s => new Reference(s.Title, s.Url, s.Excerpt)).ToArray(), output.Subject,
+            output.ReuseSnapshot, output.RelatedSnapshot, output.InheritSnapshot);
+        return (output.Summary, added, output.Usage, false);
     }
 }
