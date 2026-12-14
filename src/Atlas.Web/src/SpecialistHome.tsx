@@ -173,7 +173,9 @@ export default function SpecialistHome() {
                 }}>Review as a research request</button>}
               {t.plan.mode === 'remember' && !t.plan.target && t.result && !t.result.published && !agentSession &&
                 <button className="sp-chip" onClick={() => {setDraft(t.plan.text);setMode('remember');setRetry(undefined);input.current?.focus();}}>Choose a specialist</button>}
-              {t.plan.basis.map(id => <button key={id} className="sp-chip" onClick={() => inspect(id)}>Used {library?.specialists.find(s => s.current === id)?.name || id.slice(0, 9)}</button>)}
+              {t.plan.basis.map(id => <button key={id} className="sp-chip" onClick={() => inspect(id)}>
+                {t.context?.evidenceSnapshotIds.includes(id) ? 'Used' : 'Selected'} {library?.specialists.find(s => s.current === id)?.name || id.slice(0, 9)}
+              </button>)}
               {(t.result?.changes ?? (t.result?.published ? [t.result.published] : [])).map(change =>
                 <button key={change.id} className="sp-chip saved" onClick={() => inspect(change.id)}>Saved {label(change)} <ChevronRight size={14}/></button>)}
             </div>
@@ -249,6 +251,10 @@ function knowledgeSummary(change: NonNullable<Turn['knowledge']>) {
   return counts.filter(([count]) => count).map(([count,label]) => count + ' ' + label).join(' · ') || 'No knowledge changes';
 }
 
+function countLabel(count: number, singular: string) {
+  return count + ' ' + singular + (count === 1 ? '' : 's');
+}
+
 function TurnDetails({turn, inspect}: {turn: Turn; inspect: (id: string) => void}) {
   const {context, knowledge, plan} = turn;
   const usage = turn.usage ?? turn.result?.usage;
@@ -258,12 +264,12 @@ function TurnDetails({turn, inspect}: {turn: Turn; inspect: (id: string) => void
   return <details className="sp-diagnostics">
     <summary>{activity}{knowledge && ' · ' + knowledgeSummary(knowledge)} · Turn details</summary>
     {context && <>
-      <p>Local context · {context.historyTokens} estimated conversation tokens · {context.evidenceTokens} estimated evidence tokens</p>
+      <p>Local context · {countLabel(context.historyTokens, 'estimated conversation token')} · {countLabel(context.evidenceTokens, 'estimated evidence token')}</p>
       {context.excerpted && <p>The previous exchange was excerpted. The full answer remains in this chat.</p>}
-      {context.earlierTurnsOmitted > 0 && <p>{context.earlierTurnsOmitted} earlier turns omitted</p>}
-      <p>{plan.basis.length} selected snapshots · {context.artifactIds.length} records used
+      {context.earlierTurnsOmitted > 0 && <p>{countLabel(context.earlierTurnsOmitted, 'earlier turn')} omitted</p>}
+      <p>{countLabel(plan.basis.length, 'selected snapshot')} · {countLabel(context.artifactIds.length, 'record')} used
         {context.additionalRecords > 0 && ' including ' + context.additionalRecords + ' retrieved in a second pass'}
-        {' · '}{context.omittedCount} records omitted{context.traversalLimited && ' · History scan limit reached'}</p>
+        {' · '}{countLabel(context.omittedCount, 'record')} omitted{context.traversalLimited && ' · History scan limit reached'}</p>
       {context.evidenceSnapshotIds.map(id => <button key={id} className="sp-chip" onClick={() => inspect(id)}>
         View evidence · {id.slice(0, 10)}
       </button>)}

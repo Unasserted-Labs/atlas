@@ -22,6 +22,7 @@ test('start from chat, distinguish demo research from evidence, reconnect and re
   await expect(page.locator('.sp-answer')).toContainText('trace identifiers');
   await page.getByText('Discussion · Turn details').click();
   await expect(page.locator('.sp-diagnostics')).toContainText('estimated evidence tokens');
+  await expect(page.locator('.sp-diagnostics')).toContainText('1 selected snapshot · 1 record used · 0 records omitted');
   await page.getByText('Snapshot and record IDs').click();
   await expect(page.locator('.sp-diagnostics code').last()).toHaveText(/^[a-f0-9]{64}$/);
   await button('Activity').click();
@@ -52,4 +53,19 @@ test('start from chat, distinguish demo research from evidence, reconnect and re
   await button('Settings').click();
   await button('Data').click();
   await page.getByLabel('Allow learning').check();
+});
+
+test('a selected snapshot without usable evidence is never labeled as used', async ({page}) => {
+  await page.goto('/');
+  await page.getByLabel('Message action').selectOption('remember');
+  await page.getByLabel('Specialist name').fill('Forecasting');
+  await page.getByLabel('Message Atlas').fill('Forecasting ' + '観測'.repeat(3000));
+  await page.getByLabel('Send message').click();
+  await page.getByText('Saved Forecasting · v1').click();
+  await page.getByText('Chat with v1').click();
+  await page.getByLabel('Message Atlas').fill('What did we learn?');
+  await page.getByLabel('Send message').click();
+  await page.getByText('Discussion · Turn details').click();
+  await expect(page.getByRole('button', {name: 'Selected Forecasting'})).toBeVisible();
+  await expect(page.locator('.sp-diagnostics')).toContainText('1 selected snapshot · 0 records used · 1 record omitted');
 });
