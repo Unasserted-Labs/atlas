@@ -48,6 +48,10 @@ public static class LocalAppHost
         Atlas --data-dir <directory>  Store ATLAS files under this directory.
         Atlas --mcp                   Run the MCP stdio adapter (Atlas must already be running).
 
+        Atlas --codex-hook            Capture one supported Codex event from stdin.
+        Atlas --project-mcp           Serve project recall over stdio.
+        Both project adapters use ATLAS_AGENT_URL and a separate ATLAS_PROJECT_TOKEN.
+
         Packaged mode listens only on 127.0.0.1. Agent connections are enabled in Settings;
         their separate loopback port defaults to 5189 (Integrations__AgentPort to override).
         MCP requires ATLAS_AGENT_URL and ATLAS_AGENT_TOKEN from the grant configuration.

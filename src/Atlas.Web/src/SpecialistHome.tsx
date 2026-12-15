@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Activity as Pulse, ArrowUp, ChevronRight, History, LoaderCircle, MessageCircle, Plus, Settings2, Square, Waypoints } from 'lucide-react';
+import { Activity as Pulse, ArrowUp, ChevronRight, FolderGit2, History, LoaderCircle, MessageCircle, Plus, Settings2, Square, Waypoints } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { errorMessage } from './api';
@@ -7,10 +7,11 @@ import { AtlasMark } from './Dialogs';
 import { GlobalSettings } from './GlobalSettings';
 import { active, label, libraryApi } from './specialistApi';
 import type { Activity, Library, Prompt, Snapshot, Turn } from './specialistApi';
+import ProjectTimeline from './ProjectTimeline';
 import SpecialistBrowser from './SpecialistBrowser';
 
-type View = 'Chat' | 'Specialists' | 'Activity';
-const navigation = [['Chat', MessageCircle], ['Specialists', Waypoints], ['Activity', Pulse]] as const;
+type View = 'Projects' | 'Chat' | 'Specialists' | 'Activity';
+const navigation = [['Chat', MessageCircle], ['Projects', FolderGit2], ['Specialists', Waypoints], ['Activity', Pulse]] as const;
 
 export default function SpecialistHome() {
   const [subject, setSubject] = useState('');
@@ -220,6 +221,7 @@ export default function SpecialistHome() {
             </div>}
           </div>}
       </div>}
+      {view === 'Projects' && <ProjectTimeline/>}
       {view === 'Specialists' && library && <SpecialistBrowser heads={library.specialists}
         selected={selected} inspect={inspect} start={start} refresh={refresh}/>}
       {view === 'Activity' && <div className="sp-scroll"><div className="sp-page">
