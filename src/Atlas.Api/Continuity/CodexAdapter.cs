@@ -59,14 +59,21 @@ public sealed class CodexAdapter : IDisposable
             var cwd = Field("cwd");
             var sessionId = Field("session_id");
             var turnId = Field("turn_id");
-            if (kind is not ("SessionStart" or "UserPromptSubmit" or "Stop" or "Interrupt") ||
+            if (kind is not ("SessionStart" or "UserPromptSubmit" or "PostToolUse" or "Stop" or "Interrupt") ||
                 string.IsNullOrWhiteSpace(cwd) || string.IsNullOrWhiteSpace(sessionId) ||
                 (kind != "SessionStart" && string.IsNullOrWhiteSpace(turnId))) return "{}";
 
             // Allowlist only the fields we need. Never read transcript_path or forward the full hook payload.
+            string[]? paths = null;
+            if (kind == "PostToolUse")
+            {
+                if (Field("tool_name") != "apply_patch") return "{}";
+                paths = ChangePaths.Reported(Field("tool_response"));
+                if (paths.Length == 0) return "{}";
+            }
             var payload = new ProjectEvent(kind, cwd, sessionId, turnId,
                 kind == "UserPromptSubmit" ? Field("prompt") : null,
-                kind == "Stop" ? Field("last_assistant_message") : null);
+                kind == "Stop" ? Field("last_assistant_message") : null, paths);
             using var response = await client.PostAsJsonAsync("agent/v1/project/event", payload, ct);
             if (kind != "UserPromptSubmit" || !response.IsSuccessStatusCode) return "{}";
             var result = await response.Content.ReadFromJsonAsync<HookReply>(ct);

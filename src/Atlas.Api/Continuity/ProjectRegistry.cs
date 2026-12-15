@@ -119,12 +119,12 @@ public sealed class ProjectRegistry(ProviderSettings settings)
         return store;
     }
 
-    public ProjectTurn[] Timeline(string id)
+    internal T Owner<T>(string id, Func<ExperienceStore, T> action)
     {
         lock (gate)
         {
             var project = List().SingleOrDefault(x => x.Id == id) ?? throw AtlasProblem.NotFound("Project");
-            return Store(project.Id).Timeline();
+            return action(Store(project.Id));
         }
     }
 

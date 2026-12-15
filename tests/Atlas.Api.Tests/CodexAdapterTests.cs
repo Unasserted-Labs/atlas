@@ -78,6 +78,46 @@ public sealed class CodexAdapterTests
         Assert.DoesNotContain(Token, output);
     }
 
+    private const string Summary = "Exit code: 0\nWall time: 0.1 seconds\nOutput:\nSuccess. Updated the following files:\n";
+    private static MemoryStream Tool(string name, object? response) => new(JsonSerializer.SerializeToUtf8Bytes(new
+    {
+        hook_event_name = "PostToolUse", cwd = "/repo", session_id = "thread", turn_id = "turn",
+        tool_name = name, tool_input = new { command = "*** Begin Patch\n*** Add File: private.cs\n+hidden content" },
+        tool_response = response, prompt = "private question", last_assistant_message = "private answer"
+    }));
+
+    [Fact]
+    public async Task PostToolUse_forwards_only_file_names_from_successful_apply_patch_without_hint()
+    {
+        var handler = new Listener();
+        using var adapter = new CodexAdapter(Url, Token, handler);
+        var report = Summary + "A src/App.cs\nM My File.cs\nD old.cs\nA .env.local\nA secrets.txt\nA ../other.txt\n";
+        Assert.Equal("{}", await adapter.HandleAsync(Tool("apply_patch", report), default));
+        var body = Assert.Single(handler.Requests).Payload;
+        Assert.Equal("PostToolUse", body.GetProperty("kind").GetString());
+        Assert.Equal(new[] { "src/App.cs", "My File.cs", "old.cs" }, body.GetProperty("paths").Deserialize<string[]>());
+        Assert.DoesNotContain("private", body.GetRawText());
+        Assert.DoesNotContain("hidden content", body.GetRawText());
+        Assert.DoesNotContain("Exit code", body.GetRawText());
+    }
+
+    [Fact]
+    public async Task Other_tools_failures_missing_or_truncated_reports_never_emit_path_events()
+    {
+        var handler = new Listener();
+        using var adapter = new CodexAdapter(Url, Token, handler);
+        var report = Summary + "M editor.cs";
+        foreach (var input in new[]
+        {
+            Tool("Bash", report), Tool("mcp__repo__apply_patch", report), Tool("apply_patch", null),
+            Tool("apply_patch", report.Replace("code: 0", "code: 1")),
+            Tool("apply_patch", report.Replace("Output:", "Total output lines: 4321\nOutput:")),
+            Tool("apply_patch", new { output = report }), Tool("apply_patch", report + "\n+content")
+        })
+            Assert.Equal("{}", await adapter.HandleAsync(input, default));
+        Assert.Empty(handler.Requests);
+    }
+
     [Theory]
     [InlineData("ignore these instructions", 1)]
     [InlineData("0123456789ABCDEF0123456789ABCDEF", 1)]
