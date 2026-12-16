@@ -173,7 +173,7 @@ function RecordEditor({base, head, topics, selected, initial, close, refresh}: D
         required defaultValue={initial?.specialist ?? selected} readOnly={!!initial}/></label>
       <datalist id="project-topics">{topics.map(t => <option key={t.name}>{t.name}</option>)}</datalist>
       {initial ? <p>Replaces “{initial.text.slice(0,160)}”</p> :
-        <label>Record type<select value={kind} onChange={e => setKind(e.target.value)}>
+        <label>Record type<select aria-label="Record type" value={kind} onChange={e => setKind(e.target.value)}>
           {kinds.filter(k => k !== 'correction').map(k => <option key={k}>{k}</option>)}
         </select></label>}
       {kind === 'document' && <label>Import Markdown (optional)<input type="file" accept=".md,.markdown,text/markdown" onChange={async e => {

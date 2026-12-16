@@ -79,10 +79,10 @@ public sealed class ProjectKnowledgeTools(ProjectTransport transport)
 
     [McpServerTool(Name = "atlas_read", ReadOnly = true, Destructive = false, OpenWorld = false),
      Description("Expand a record id or specialist name with provenance, limitations and evidence. " +
-        "Pass the head from atlas_find as pin to read a consistent revision.")]
+        "Pass the head from atlas_find as pin for a consistent revision. With specialist, set parentDepth=1 for the exact inherited parent, 2 for its parent.")]
     public Task<string> Read(string? id = null, string? specialist = null, string? handle = null, string? pin = null,
-        int offset = 0, int limit = 12, CancellationToken cancellationToken = default) =>
-        Post("read", new { id, specialist, handle, pin, offset, limit }, cancellationToken);
+        int offset = 0, int limit = 12, int parentDepth = 0, CancellationToken cancellationToken = default) =>
+        Post("read", new { id, specialist, handle, pin, offset, limit, parentDepth }, cancellationToken);
 
     [McpServerTool(Name = "atlas_history", ReadOnly = true, Destructive = false, OpenWorld = false),
      Description("Walk checkpoint ancestry, or compare two checkpoint IDs using from and to. Use nextOffset to page.")]

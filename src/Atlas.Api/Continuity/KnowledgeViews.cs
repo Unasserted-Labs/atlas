@@ -6,7 +6,7 @@ namespace Atlas.Api.Continuity;
 
 public sealed record KnowledgeQuery(string? Handle = null, string? Pin = null, int Offset = 0, int Limit = 12,
     string? Id = null, string? Query = null, string? Specialist = null, string? Kind = null,
-    string? Source = null, bool IncludeHistory = false, string? From = null, string? To = null);
+    string? Source = null, bool IncludeHistory = false, string? From = null, string? To = null, int ParentDepth = 0);
 
 internal sealed partial class KnowledgeRepository
 {
@@ -46,15 +46,33 @@ internal sealed partial class KnowledgeRepository
     {
         var index = Index(head);
         var page = index.Directory.Skip(q.Offset).Take(q.Limit).ToArray();
+        var writable = p.Writable && p.Pin == null && head == Head(p.Branch);
+        var checkpoint = At(head);
+        if (!owner)
+        {
+            // A small directory and handoff, independent of prompt matching. Keep large arrays and
+            // revision metadata behind explicit reads. Always include at least one topic per page.
+            var topics = new List<object>();
+            var bytes = 0;
+            foreach (var topic in page)
+            {
+                var entry = new { topic.Name, topic.Parent, topic.Count, Description = LibraryText.Clip(topic.Description, 80) };
+                bytes += Encoding.UTF8.GetByteCount(LibraryText.Encode(entry));
+                if (bytes > 700 && topics.Count > 0) break;
+                topics.Add(entry);
+            }
+            return new { Head = head, p.Branch, Writable = writable, Git = git, CheckpointRevision = checkpoint.Git.Revision,
+                Summary = LibraryText.Clip(checkpoint.Summary, 140), Specialists = topics,
+                Recent = index.Records.Where(r => r.Active).Take(q.Offset == 0 ? 3 : 0)
+                    .Select(r => new { r.Id, r.Specialist, r.Kind, Text = LibraryText.Clip(r.Text, 160) }),
+                NextOffset = Next(q.Offset, topics.Count, index.Directory.Length) };
+        }
         var recent = index.Records.Where(x => x.Active).Take(3).Select(r => new {
             r.Id, r.Specialist, r.Kind, Text = LibraryText.Clip(r.Text, 200), r.Revision, r.Created, r.Active, r.Supersedes
         });
-        var writable = p.Writable && p.Pin == null && head == Head(p.Branch);
         return new { Head = head, p.Branch, Writable = writable, Git = git, Health = health,
-            Branches = owner ? Branches() : null, Recent = recent,
-            Specialists = owner ? page : page.Select(t => t with {
-                Description = LibraryText.Clip(t.Description, 100), Paths = t.Paths.Take(1).ToArray(), Aliases = t.Aliases.Take(2).ToArray()
-            }).ToArray(), NextOffset = Next(q.Offset, page.Length, index.Directory.Length) };
+            Branches = Branches(), Recent = recent, Specialists = page,
+            NextOffset = Next(q.Offset, page.Length, index.Directory.Length) };
     }
 
     private static int? Next(int offset, int count, int total) => (long)offset + count < total ? offset + count : null;
@@ -62,6 +80,29 @@ internal sealed partial class KnowledgeRepository
     public object Search(string head, KnowledgeQuery q, bool expand)
     {
         var index = Index(head);
+        if (q.ParentDepth != 0)
+        {
+            // Follow only exact inheritance edges rooted in this authorized view. Never accept
+            // raw object hashes from callers, or fall back to the current parent on a missing link.
+            if (!expand || q.ParentDepth is < 1 or > 32 || q.Specialist == null)
+                throw AtlasProblem.Invalid("Use atlas_read with a specialist and parentDepth from 1 to 32.");
+            var selected = index.Directory.SingleOrDefault(t => Names.Equals(t.Name, q.Specialist))
+                ?? throw AtlasProblem.NotFound("Specialist");
+            var revision = selected.Revision;
+            for (var i = 0; i < q.ParentDepth; i++)
+                revision = Get<Topic>(revision).ParentRevision ?? throw AtlasProblem.NotFound("Inherited revision");
+            var inherited = Get<Topic>(revision);
+            var records = inherited.Records.Reverse().Select(id => Get<KnowledgeRecord>(id) with
+                { Id = id, Specialist = inherited.Name }).ToArray();
+            var replaced = records.Select(x => x.Supersedes).OfType<string>().ToHashSet();
+            var active = records.Where(r => !replaced.Contains(r.Id) && (q.Id == null || q.Id == r.Id)).ToArray();
+            if (q.Id != null && active.Length == 0) throw AtlasProblem.NotFound("Inherited record");
+            // Full evidence can include large documents. Expand one inherited record per page.
+            var page = active.Skip(q.Offset).Take(1).ToArray();
+            return new { Head = head, InheritedRevision = revision, Records = page,
+                Omitted = Math.Max(0, active.Length - q.Offset - page.Length),
+                NextOffset = Next(q.Offset, page.Length, active.Length) };
+        }
         var words = (q.Query ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (words.Length > 32 || q.Query?.Length > 1000) throw AtlasProblem.Invalid("Use at most 32 search terms.");
         // Walk replacement links within this exact view. Historical terms can locate the
@@ -108,7 +149,9 @@ internal sealed partial class KnowledgeRepository
             if (size > 48000 && results.Count > 0) break;
             results.Add(item);
         }
-        return new { Head = head, Records = results, Omitted = Math.Max(0, hits.Count - q.Offset - results.Count),
+        var topicDetails = expand && q.Specialist != null
+            ? index.Directory.SingleOrDefault(t => Names.Equals(t.Name, q.Specialist)) : null;
+        return new { Head = head, Specialist = topicDetails, Records = results, Omitted = Math.Max(0, hits.Count - q.Offset - results.Count),
             NextOffset = Next(q.Offset, results.Count, hits.Count) };
     }
 

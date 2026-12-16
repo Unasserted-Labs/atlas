@@ -181,6 +181,9 @@ trust_level="trusted"
     (repo / ".codex").mkdir()
     (repo / ".codex" / "config.toml").write_text(f"""
 [mcp_servers.atlas_project]
+# Require readiness for the scripted fixture only. Real work must continue through an outage.
+startup_timeout_sec=30
+required=true
 command={json.dumps(dotnet)}
 cwd={json.dumps(str(repo))}
 args={json.dumps([str(DLL), "--project-mcp"])}
@@ -192,10 +195,12 @@ env_vars=["ATLAS_PROJECT_TOKEN", "ATLAS_AGENT_URL"]
     try:
         for prompt in [FIRST, NEXT]:
             subprocess.run(["codex", "exec", "--json", "--sandbox", "read-only", prompt], env=env, cwd=repo,
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True, timeout=30)
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, check=True, timeout=75)
     finally:
         model.shutdown()
     assert next(model.steps, None) is None
+    health = api(f'/api/projects/{grant["project"]["id"]}/open', {"limit": 3})["health"]
+    assert health["lastHint"] and health["lastOpen"] and health["lastCheckpoint"]
     print("PASS: distinct hook handles, a project checkpoint and a fresh ATLAS brief over stdio.")
 
 

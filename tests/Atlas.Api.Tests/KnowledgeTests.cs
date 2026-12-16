@@ -45,6 +45,12 @@ public sealed partial class ProjectContinuityTests
         var topics = (await KnowledgeCall(owner, path + "/open", new {})).GetProperty("specialists").EnumerateArray().ToArray();
         Assert.NotEqual(topics.Single(t => t.GetProperty("name").GetString() == "Main").GetProperty("revision").GetString(),
             topics.Single(t => t.GetProperty("name").GetString() == "Child").GetProperty("parentRevision").GetString());
+        using var agent = Adapter(project);
+        var inherited = await KnowledgeCall(agent, "/agent/v1/project/read", new { specialist = "Child", parentDepth = 1 });
+        Assert.Contains("Important", inherited.GetRawText());
+        Assert.DoesNotContain("Fresh", inherited.GetRawText());
+        Assert.Equal(HttpStatusCode.NotFound, (await agent.PostAsJsonAsync("/agent/v1/project/read",
+            new { specialist = "Child", parentDepth = 2 })).StatusCode);
         var snapshot = await KnowledgeCall(owner, path + "/read", new { pin = head });
         Assert.DoesNotContain("Fresh", snapshot.GetRawText());
         Assert.Contains("Sub", snapshot.GetRawText());
