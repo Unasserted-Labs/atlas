@@ -1,32 +1,31 @@
 import { useEffect, useState } from 'react';
-import { ArrowUpRight, Copy, FileDown, GitBranch, MessageCircle, Search } from 'lucide-react';
-import { api, errorMessage, safeUrl } from './api';
+import { ArrowUpRight, Copy, Plus, GitBranch, MessageCircle, Search } from 'lucide-react';
+import { errorMessage, safeUrl } from './api';
 import { Modal } from './Dialogs';
-import type { ResearchNode, Workspace } from './types';
 import { libraryApi } from './specialistApi';
 import type { Inspection, Package, Snapshot, Specialist } from './specialistApi';
 
 interface Props {
-  project?: string; heads: Specialist[]; selected: string; workspaces: Workspace[]; activeId: string | null;
+  heads: Specialist[]; selected: string;
   inspect: (id: string) => void; start: (snapshot?: Snapshot) => void; refresh: () => Promise<void>;
 }
 
-export default function SpecialistBrowser({project, heads, selected, inspect, start, refresh, workspaces, activeId}: Props) {
+export default function SpecialistBrowser({heads, selected, inspect, start, refresh}: Props) {
   const [query, setQuery] = useState('');
   const [info, setInfo] = useState<Inspection>();
   const [task, setTask] = useState('');
   const [pack, setPack] = useState<Package>();
   const [copied, setCopied] = useState(false);
-  const [importing, setImporting] = useState(false);
+  const [adding, setAdding] = useState(false);
   const [error, setError] = useState('');
   const id = selected || heads[0]?.current;
   useEffect(() => {
     let alive = true;
     setPack(undefined); setCopied(false); setError(''); setInfo(undefined);
-    if (id) libraryApi.inspect(id, project).then(detail => { if (alive) setInfo(detail); })
+    if (id) libraryApi.inspect(id).then(detail => { if (alive) setInfo(detail); })
       .catch(e => { if (alive) setError(errorMessage(e)); });
     return () => {alive = false;};
-  }, [id, project, heads.length, heads[0]?.current]);
+  }, [id, heads.length, heads[0]?.current]);
   const snapshot = info?.snapshot;
   const revision = snapshot?.revision;
   const added = revision?.added;
@@ -44,38 +43,37 @@ export default function SpecialistBrowser({project, heads, selected, inspect, st
     <aside className="sp-index">
       <label><Search size={16}/><input type="search" aria-label="Find a specialist" value={query} placeholder="Find a specialist"
         onChange={e => setQuery(e.target.value)}/></label>
-      {project ? <small>Project and shared expertise</small> :
-        <button className="button secondary" onClick={() => setImporting(true)}><FileDown size={16}/>Import a topic</button>}
+      <button className="button secondary" onClick={() => setAdding(true)}><Plus size={16}/>Add knowledge</button>
       {matches.map(({item: s, depth}) => <button key={s.specialistId} style={{paddingLeft: 10 + Math.min(depth, 6) * 13}} className="sp-index-item" onClick={() => inspect(s.current)}
         aria-current={current?.specialistId === s.specialistId ? 'true' : undefined}>
-        <span>{s.parent && <GitBranch size={14}/>} {s.name}{s.catalog.archived && ' · Archived'}{project && !s.project && ' · Shared'}</span><small>v{s.version}</small>
+        <span>{s.parent && <GitBranch size={14}/>} {s.name}{s.catalog.archived && ' · Archived'}</span><small>v{s.version}</small>
       </button>)}
       {!matches.length && heads.length > 0 && <p>No matches</p>}
     </aside>
     <div className="sp-scroll" key={id}><div className="sp-page">
       {error && <p role="alert">{error}</p>}
-      {!heads.length && <><h1>Your specialist library</h1><p>Research a topic in Chat or import a topic from an existing workspace to start a history.</p>
+      {!heads.length && <><h1>Your specialist library</h1><p>Ask ATLAS to research a subject in Chat or add a first lesson here.</p>
         <button className="button primary" onClick={() => start()}>Start a chat</button></>}
       {info && snapshot && revision && added && <>
         <small>{current?.current === id ? 'CURRENT' : 'HISTORICAL'} · {new Date(revision.created).toLocaleString()}</small>
         <h1>{current?.name ?? revision.name}</h1>
         {current?.name !== revision.name && <small>Saved as {revision.name}</small>}
-        {current && (current.project ?? undefined) === project && <details className="sp-edit">
+        {current && <details className="sp-edit">
           <summary>Organize specialist</summary>
           <form className="form-fields" key={JSON.stringify(current.catalog)} onSubmit={async event => {
             event.preventDefault();
             const data = new FormData(event.currentTarget);
             try {
               await libraryApi.organize(current.specialistId, {name: String(data.get('name')), archived: data.has('archived'),
-                parentId: String(data.get('parentId')) || null, related: data.getAll('related').map(String)}, project);
+                parentId: String(data.get('parentId')) || null, related: data.getAll('related').map(String)});
               await refresh();
-              setInfo(await libraryApi.inspect(snapshot.id, project)); setError('');
+              setInfo(await libraryApi.inspect(snapshot.id)); setError('');
             } catch (e) {setError(errorMessage(e));}
           }}>
             <label>Display name<input name="name" required defaultValue={current.name} maxLength={160}/></label>
             <label>Group under<select name="parentId" defaultValue={current.catalog.parentId || ''}>
               <option value="">Top level</option>{heads.filter(h => h !== current).map(h =>
-                <option key={h.specialistId} value={h.specialistId}>{h.name}{project && !h.project && ' · Shared'}</option>)}
+                <option key={h.specialistId} value={h.specialistId}>{h.name}</option>)}
             </select></label>
             <label>Related specialists<select name="related" multiple defaultValue={current.catalog.related || []}>
               {heads.filter(h => h !== current).map(h => <option key={h.specialistId} value={h.specialistId}>{h.name}</option>)}
@@ -110,13 +108,13 @@ export default function SpecialistBrowser({project, heads, selected, inspect, st
             {item.record?.code && <p>{item.record.code.repository} @ {item.record.code.revision} · {item.record.code.tests}</p>}
             {item.record?.supersedes && <p>Corrects {item.record.supersedes.slice(0, 10)} · record version {item.record.version}</p>}
             {item.record?.contradicts && <p>Conflicts with {item.record.contradicts.slice(0, 10)}</p>}
-            {current && !current.catalog.archived && (current.project ?? undefined) === project && <details>
+            {current && !current.catalog.archived && <details>
               <summary>Correct this record</summary>
               <form className="sp-actions" onSubmit={async event => {
                 event.preventDefault();
                 const text = String(new FormData(event.currentTarget).get('correction'));
                 try {
-                  const response = await libraryApi.send({text, project, mode:'remember', pins:[snapshot.id], idempotencyKey:crypto.randomUUID(),
+                  const response = await libraryApi.send({text, mode:'remember', pins:[snapshot.id], idempotencyKey:crypto.randomUUID(),
                     lessons:[{kind:'correction', text, supersedes:artifactId}]});
                   if (!response.result?.published) throw Error(response.result?.answer || 'Unable to publish correction.');
                   await refresh(); inspect(response.result.published.id);
@@ -143,7 +141,7 @@ export default function SpecialistBrowser({project, heads, selected, inspect, st
           <p>Prepare a focused brief from this revision, earlier contributions and its pinned ancestors.</p>
           <form className="sp-actions" onSubmit={e => {
             e.preventDefault(); setCopied(false);
-            libraryApi.context(task, [snapshot.id], project).then(setPack).catch(e => setError(errorMessage(e)));
+            libraryApi.context(task, [snapshot.id]).then(setPack).catch(e => setError(errorMessage(e)));
           }}>
             <input aria-label="Implementation task" required maxLength={4000} placeholder="Describe a task for your agent" value={task} onChange={e => {setTask(e.target.value);setPack(undefined);}}/>
             <button className="button secondary" disabled={!task.trim()}>Prepare context</button>
@@ -157,43 +155,39 @@ export default function SpecialistBrowser({project, heads, selected, inspect, st
         <details><summary>Revision details</summary><pre>{JSON.stringify(snapshot, null, 2)}</pre></details>
       </>}
     </div></div>
-    {importing && <TopicImport workspaces={workspaces} activeId={activeId} close={() => setImporting(false)}
-      onSave={async item => {await refresh(); setImporting(false); inspect(item.id);}}/>}
+    {adding && <AddKnowledge heads={heads} close={() => setAdding(false)} onSave={async saved => {
+      await refresh();setAdding(false);inspect(saved.id);
+    }}/>}
   </div>;
 }
 
-function TopicImport({workspaces, activeId, close, onSave}: Pick<Props, 'workspaces'|'activeId'> &
-  {close: () => void; onSave: (item: Snapshot) => Promise<void>}) {
-  const [workspace, setWorkspace] = useState(activeId || workspaces[0]?.id || '');
-  const [nodes, setNodes] = useState<ResearchNode[]>([]);
-  const [id, setId] = useState('');
-  const [busy, setBusy] = useState(false);
+function AddKnowledge({heads, close, onSave}: {heads: Specialist[]; close: () => void; onSave: (item: Snapshot) => Promise<void>}) {
+  const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  useEffect(() => {
-    if (!workspace) return;
-    const controller = new AbortController();
-    setId(''); setNodes([]);
-    api.state(controller.signal, workspace).then(data => setNodes(data.nodes.filter(n => !n.archivedAt)))
-      .catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); });
-    return () => controller.abort();
-  }, [workspace]);
-  return <Modal title="Import a research topic" onClose={close}>
-    <div className="form-fields">
-      <p>Copy one topic’s summary, findings, sources and reported experiments into the shared library. Connections with library read access can see them. Matching names add a revision. The workspace stays unchanged.</p>
-      {workspaces.length ? <>
-        <label>Workspace<select value={workspace} disabled={busy} onChange={e => setWorkspace(e.target.value)}>
-          {workspaces.map(w => <option key={w.id} value={w.id}>{w.name}</option>)}
-        </select></label>
-        <label>Research topic<select value={id} disabled={busy} onChange={e => setId(e.target.value)}>
-          <option value="">Select a topic</option>
-          {nodes.map(n => <option key={n.id} value={n.id}>{n.title} · {n.findings.length} findings</option>)}
-        </select></label>
-        <button className="button primary" disabled={!id || busy} onClick={() => {
-          setBusy(true);
-          libraryApi.importTopic(id, workspace).then(onSave).catch(e => {setError(errorMessage(e)); setBusy(false);});
-        }}>Import into library</button>
-      </> : <a href="/research">Open research workspaces to restore a backup</a>}
+  const choices = heads.filter(h => !h.catalog.archived);
+  return <Modal title="Add knowledge" onClose={close}>
+    <form className="form-fields" onSubmit={async event => {
+      event.preventDefault();
+      const data = new FormData(event.currentTarget);
+      setSaving(true);setError('');
+      try {
+        const result = await libraryApi.send({mode:'remember', text:String(data.get('text')), specialist:String(data.get('name')),
+          provenance:String(data.get('source')) || undefined, parent:String(data.get('parent') ?? '') || undefined, idempotencyKey:crypto.randomUUID()});
+        if (!result.result?.published) throw Error(result.result?.answer || 'Could not save this lesson.');
+        await onSave(result.result.published);
+      } catch (reason) {setError(errorMessage(reason));} finally {setSaving(false);}
+    }}>
+      <label>Specialist name<input name="name" list="choices" placeholder="Existing or new specialist" required maxLength={160}/></label>
+      <datalist id="choices">{choices.map(h => <option key={h.specialistId} value={h.name}/>)}</datalist>
+      <label>Lesson<textarea name="text" required rows={4} maxLength={8000} placeholder="What did you learn? Include any conditions or limitations."/></label>
+      <label>Source or setup<input name="source" maxLength={500} placeholder="Optional"/></label>
+      {choices.length > 0 && <label>Inherit for a new specialist<select name="parent">
+        <option value="">No inherited knowledge</option>
+        {choices.map(h => <option key={h.current} value={h.current}>{h.name} · v{h.version}</option>)}
+      </select></label>}
+      <small>This saves an attributed observation. Inheritance stays pinned to the selected revision.</small>
       {error && <p role="alert">{error}</p>}
-    </div>
+      <button className="button primary" disabled={saving}>Save lesson</button>
+    </form>
   </Modal>;
 }

@@ -6,7 +6,7 @@ const { options, startHost, webUrl, browserLink } = require('./host.cjs');
 let window, host, quitting = false;
 
 function openBrowser(url) {
-  shell.openExternal(url).catch(() => dialog.showErrorBox('Research Atlas', 'Could not open your browser.'));
+  shell.openExternal(url).catch(() => dialog.showErrorBox('ATLAS', 'Could not open your browser.'));
 }
 
 function secureWindow(contents, origin) {
@@ -36,14 +36,14 @@ function secureWindow(contents, origin) {
 
 function fail(message) {
   if (quitting) return;
-  dialog.showErrorBox('Research Atlas', message);
+  dialog.showErrorBox('ATLAS', message);
   app.quit();
 }
 
 async function launch() {
   const { origin, args } = options(process.argv.slice(1));
   window = new BrowserWindow({
-    title: 'Research Atlas', icon: path.join(__dirname, 'atlas.png'),
+    title: 'ATLAS', icon: path.join(__dirname, 'atlas.png'),
     width: 1320, height: 900, minWidth: 800, minHeight: 560, autoHideMenuBar: true,
     webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false, webviewTag: false },
   });
@@ -53,7 +53,7 @@ async function launch() {
     .replace('atlas.png', 'data:image/png;base64,' + readFileSync(path.join(__dirname, 'atlas.png')).toString('base64'));
   await window.loadURL('data:text/html;charset=utf-8,' + encodeURIComponent(splash));
   if (quitting) return;
-  const executable = process.platform === 'win32' ? 'ResearchAtlas.exe' : 'ResearchAtlas';
+  const executable = process.platform === 'win32' ? 'Atlas.exe' : 'Atlas';
   host = startHost(path.join(process.resourcesPath, executable), args);
   await host.ready;
   if (quitting) return;
@@ -86,5 +86,5 @@ if (!app.requestSingleInstanceLock()) {
     if (host) host.stop().finally(() => app.exit());
   });
   app.whenReady().then(launch).catch(() =>
-    fail('Could not start Research Atlas. Close any other Atlas server using this data directory or port, then check the installation and launch options.'));
+    fail('Could not start ATLAS. Close any other Atlas server using this data directory or port, then check the installation and launch options.'));
 }

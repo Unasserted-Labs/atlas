@@ -3,22 +3,21 @@ using System.Threading.Channels;
 using Atlas.Api.Context;
 using Atlas.Api.Integrations;
 using Atlas.Api.Research;
-using Atlas.Api.Settings;
 using static Atlas.Api.Specialists.LibraryText;
 
 namespace Atlas.Api.Specialists;
 
-public sealed class SpecialistWorker(SpecialistLibrary library, SpecialistExecution preview, IResearchEngine engine, WorkRuntime runtime,
-    ResearchLimits limits, GlobalSettingsStore settings, IServiceScopeFactory scopes, IConfiguration configuration,
+public sealed class SpecialistWorker(SpecialistLibrary library, IResearchEngine engine, WorkRuntime runtime,
+    Connections connections, IConfiguration configuration,
     ILogger<SpecialistWorker> logger) : BackgroundService
 {
     private readonly Channel<Execution> queue = Channel.CreateBounded<Execution>(32);
     private readonly ConcurrentDictionary<string, CancellationTokenSource> running = new();
 
     // Caller identity comes exclusively from the authenticated listener or the owner route.
-    public Execution Submit(TurnRequest request, string actor = "owner")
+    public Execution Submit(TurnRequest request, string actor = "owner", string[]? scope = null, string? destination = null)
     {
-        var (turn, dispatch) = library.Accept(request, actor, engine.Info);
+        var (turn, dispatch) = library.Accept(request, actor, engine.Info, scope, destination);
         if (dispatch && !queue.Writer.TryWrite(turn))
             return library.End(turn.Id, "failed", "Queue unavailable. No model call was made.");
         return turn;
@@ -27,7 +26,6 @@ public sealed class SpecialistWorker(SpecialistLibrary library, SpecialistExecut
     public Execution Cancel(string id, string actor = "owner")
     {
         var turn = library.End(id, "cancelled", "Cancelled. Provider usage may have occurred.", actor);
-        if (turn.Status == "cancelled") preview.CancelActive(id);
         if (turn.Status == "cancelled" && running.TryGetValue(id, out var source))
         {
             try { source.Cancel(); } catch (ObjectDisposedException) { }
@@ -49,18 +47,14 @@ public sealed class SpecialistWorker(SpecialistLibrary library, SpecialistExecut
             try
             {
                 var plan = turn.Plan;
-                var preferences = settings.Current.Research;
-                var seconds = preferences.EnableDurationLimit
-                    ? Math.Min(plan.Seconds, preferences.MaxDurationMinutes * 60) : plan.Seconds;
-                limits.ApplyTimeout(source, seconds);
-                if (!await AuthorizedAsync(turn, () => library.Start(turn.Id), source.Token)) return;
-
+                source.CancelAfter(TimeSpan.FromSeconds(Math.Min(plan.Seconds, runtime.TimeoutSeconds)));
+                if (!Authorized(turn, () => library.Start(turn.Id))) return;
                 var (answer, added, usage) = await InvokeAsync(turn, source.Token);
-                await AuthorizedAsync(turn, () =>
+                Authorized(turn, () =>
                 {
                     library.Complete(turn.Id, answer, added, usage, source.Token);
                     return true;
-                }, source.Token);
+                });
             }
             finally { runtime.Executions.Release(); }
         }
@@ -83,19 +77,8 @@ public sealed class SpecialistWorker(SpecialistLibrary library, SpecialistExecut
         finally { running.TryRemove(turn.Id, out _); }
     }
 
-    private async Task<bool> AuthorizedAsync(Execution turn, Func<bool> action, CancellationToken ct)
-    {
-        if (turn.Actor == "owner") return action();
-        await runtime.Writes.WaitAsync(ct);
-        try
-        {
-            using var scope = scopes.CreateScope();
-            var auth = scope.ServiceProvider.GetRequiredService<GrantAuthorization>();
-            await auth.RequireActiveControlAsync(turn.Actor["agent:".Length..], ct, turn.Plan.Project);
-            return action();
-        }
-        finally { runtime.Writes.Release(); }
-    }
+    private bool Authorized(Execution turn, Func<bool> action) =>
+        turn.Actor == "owner" ? action() : connections.WithAccess(turn.Actor, turn.Plan.Mode, _ => action());
 
     // No provider read tools or delegation loop. Each authorization permits a single invocation.
     private async Task<(string Answer, Contribution? Added, ResearchUsage? Usage)> InvokeAsync(Execution turn, CancellationToken ct)
@@ -104,8 +87,8 @@ public sealed class SpecialistWorker(SpecialistLibrary library, SpecialistExecut
         var info = engine.Info;
         if (!info.Configured || (info.Mode, info.Model) != (plan.Provider, plan.Model))
             throw AtlasProblem.Conflict("The configured provider changed.");
-        var policy = new ContextPolicy(configuration, engine, settings);
-        var budget = Math.Min(settings.Current.Context.InputTokenLimit, 32768);
+        var policy = new ContextPolicy(configuration, engine);
+        var budget = policy.InputTokenBudget;
         var (package, history) = library.Inputs(turn, budget);
         var instructions = package.Guidance + " " + package.Limitations;
         Task Progress(ChatProgress update, CancellationToken token)
@@ -117,21 +100,22 @@ public sealed class SpecialistWorker(SpecialistLibrary library, SpecialistExecut
         }
         if (plan.Mode == "ask")
         {
-            var response = await engine.ChatAsync(new(plan.Text, instructions, package.Evidence, history, "ask")
+            var response = await engine.ChatAsync(new(plan.Text, instructions, package.Evidence, history)
             {
-                AllowWebSearch = false, Progress = Progress, ExpectedProvider = info,
+                Progress = Progress, ExpectedProvider = info,
                 InputTokenBudget = budget, OutputReserveTokens = policy.OutputReserveTokens, ModelContextTokens = policy.ModelContextTokens
             }, ct);
             return (response.Content, null, response.Usage);
         }
 
         var context = package.Evidence + "\nRecent discussion for orientation only, unverified:\n" + Encode(history);
-        var output = await engine.ResearchAsync(new(plan.Target!, plan.Text, instructions, context)
+        var output = await engine.ResearchAsync(new(plan.Target ?? "", plan.Text, instructions, context)
         {
-            Curate = true, InputTokenBudget = budget, OutputReserveTokens = policy.OutputReserveTokens,
+            InputTokenBudget = budget, OutputReserveTokens = policy.OutputReserveTokens,
             ModelContextTokens = policy.ModelContextTokens, ExpectedProvider = info, Progress = Progress
         }, ct);
         var demo = info.Mode == "demo";
+        if (demo && output.Findings.Count == 0) return (output.Summary, null, output.Usage);
         var claims = output.Findings.Where(f => demo || (f.SourceIndexes.Length > 0 &&
                 f.SourceIndexes.All(i => i >= 0 && i < output.Sources.Count)))
             .Select(f => new Claim(f.Text, f.SourceIndexes, f.Confidence, Kind: f.Kind, Topic: f.Topic)).ToArray();

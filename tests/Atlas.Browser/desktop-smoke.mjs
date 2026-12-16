@@ -27,7 +27,7 @@ test('packaged desktop starts its own Atlas, isolates links, retains knowledge a
       executablePath, timeout: 45_000,
       args: ['--user-data-dir=' + path.join(dir, 'profile'), '--data-dir', path.join(dir, 'data'), '--port', String(port),
         ...(process.platform === 'linux' && !process.env.DISPLAY ? ['--ozone-platform=headless', '--disable-gpu'] : [])],
-      env: { ...process.env, Research__Provider: 'demo', OpenAI__ApiKey: '', OPENAI_API_KEY: '', Omnigraph__Url: '' },
+      env: { ...process.env, Research__Provider: 'demo', OpenAI__ApiKey: '', OPENAI_API_KEY: '', Integrations__AgentPort: '0' },
     });
     try {
       const page = await client.firstWindow({ timeout: 30_000 });
@@ -52,9 +52,11 @@ test('packaged desktop starts its own Atlas, isolates links, retains knowledge a
   }
   await open(async (page, client) => {
     const input = page.getByRole('textbox', { name: 'Message Atlas' });
-    await input.fill('Research cellular automata.');
+    await page.getByLabel('Message action').selectOption('remember');
+    await page.getByLabel('Specialist name').fill('Cellular automata');
+    await input.fill('Synthetic example. Use double buffering for synchronous updates.');
     await input.press('Enter');
-    await expect(page.getByRole('button', { name: /Saved cellular automata · v1/ })).toBeVisible();
+    await expect(page.getByRole('button', { name: /Saved Cellular automata · v1/ })).toBeVisible();
     await client.evaluate(({ shell }) => {
       shell.openExternal = async url => { globalThis.openedUrl = url; };
     });
@@ -65,12 +67,12 @@ test('packaged desktop starts its own Atlas, isolates links, retains knowledge a
     assert.equal(client.windows().length, 1);
     assert.equal(page.url(), origin + '/');
     await page.getByRole('button', { name: 'Done', exact: true }).click();
-    await page.getByRole('link', { name: 'Research workspaces' }).click();
-    await page.waitForURL(origin + '/research');
+    await page.getByRole('button', { name: 'Activity', exact: true }).click();
+    await expect(page.getByText('View revision')).toBeVisible();
   });
   await open(async page => {
     await page.getByRole('button', { name: 'Specialists', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'cellular automata', exact: true })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Cellular automata', exact: true })).toBeVisible();
     await page.getByLabel('Implementation task').fill('Build a sparse solver');
     await page.getByRole('button', { name: 'Prepare context' }).click();
     await page.getByRole('button', { name: 'Copy context' }).click();

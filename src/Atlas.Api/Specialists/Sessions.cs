@@ -7,13 +7,12 @@ public sealed partial class SpecialistLibrary
 {
     private readonly Dictionary<string, string> progress = [];
 
-    private Execution Project(SpecialistRun run)
+    private Execution ToExecution(SpecialistRun run)
     {
-        var plan = run.Plan ?? new Plan(run.Question, run.Mode == "chat" ? "ask" : run.Mode,
-            run.SnapshotIds, run.SnapshotIds, null, null, null, null, "v1", "unknown", 120);
+        var plan = run.Plan;
         Result? result = run.Status == "completed" ? new(run.Answer ?? "",
-            run.Publication is null ? null : Resolve(run.Publication.SnapshotId, plan.Project), run.Usage,
-            run.Changes?.Select(c => Resolve(c.SnapshotId, plan.Project)).ToArray()) : null;
+            run.Publication is null ? null : Resolve(run.Publication.SnapshotId, plan.Readable), run.Usage,
+            run.Changes?.Select(c => Resolve(c.SnapshotId, plan.Readable)).ToArray()) : null;
         return new(run.Id, run.SessionId, run.Actor, run.CreatedAt, run.Status, plan, result, run.Error,
             progress.GetValueOrDefault(run.Id));
     }
@@ -27,23 +26,23 @@ public sealed partial class SpecialistLibrary
 
     public Execution Status(string id, string actor = "owner")
     {
-        lock (Gate) return Project(Require(id, actor));
+        lock (Gate) return ToExecution(Require(id, actor));
     }
 
-    public object Activity(int offset, string? project = null)
+    public object Activity(int offset)
     {
-        lock (Gate) return store.Runs().Where(r => r.Plan?.Project == project).OrderByDescending(r => r.CreatedAt).Skip(Math.Max(0, offset)).Take(50)
+        lock (Gate) return store.Runs().OrderByDescending(r => r.CreatedAt).Skip(Math.Max(0, offset)).Take(50)
             .Select(r => new { r.Id, r.SessionId, r.Actor, Created = r.CreatedAt,
-                r.Status, Text = Clip(r.Question, 100), r.Mode, r.Plan?.Decision, Changed = r.Changes?.Length, r.Usage, SnapshotId = r.Publication?.SnapshotId, r.Error }).ToArray();
+                r.Status, Text = Clip(r.Plan.Text, 100), r.Plan.Mode, r.Plan.Decision, Changed = r.Changes?.Length, r.Usage, SnapshotId = r.Publication?.SnapshotId, r.Error }).ToArray();
     }
 
     public Execution[] Session(string session, int offset = 0, int limit = 20)
     {
         lock (Gate) return store.Runs().Where(t => t.SessionId == session).OrderByDescending(t => t.CreatedAt)
-            .Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 20)).Reverse().Select(Project).ToArray();
+            .Skip(Math.Max(0, offset)).Take(Math.Clamp(limit, 1, 20)).Reverse().Select(ToExecution).ToArray();
     }
 
-    internal (Execution Turn, bool Dispatch) Accept(TurnRequest request, string actor, EngineInfo info)
+    internal (Execution Turn, bool Dispatch) Accept(TurnRequest request, string actor, EngineInfo info, string[]? scope, string? destination)
     {
         lock (Gate)
         {
@@ -52,7 +51,7 @@ public sealed partial class SpecialistLibrary
             if (store.FindRun(id) is { } saved)
             {
                 if (saved.Fingerprint != fingerprint) throw AtlasProblem.Conflict("Use this idempotency key only for an exact retry.");
-                return (Project(saved), false);
+                return (ToExecution(saved), false);
             }
 
             var session = request.SessionId ?? Guid.NewGuid().ToString();
@@ -63,15 +62,14 @@ public sealed partial class SpecialistLibrary
                 if (prior?.Actor != actor) throw AtlasProblem.NotFound("Session");
                 if (prior.Status is "queued" or "running") throw AtlasProblem.Conflict("Wait for the active turn or cancel it.");
             }
-            var plan = Prepare(request, prior, info);
+            var plan = Prepare(request, prior, info, scope, destination);
             if (plan.Mode != "remember" && store.Runs().Count(t => t.Status is "running" or "queued") >= 32)
                 throw AtlasProblem.Conflict("Atlas is busy. Retry the same request later.");
-            var run = new SpecialistRun(id, actor, fingerprint, session, plan.Mode, plan.Text, plan.Basis,
-                DateTime.UtcNow, "queued", Plan: plan);
+            var run = new SpecialistRun(id, actor, fingerprint, session, DateTime.UtcNow, "queued", plan);
             if (plan.Mode != "remember")
             {
                 store.SaveRun(run);
-                return (Project(run), true);
+                return (ToExecution(run), true);
             }
             var added = new Contribution(actor == "owner" ? "user report" : "external report", plan.Text,
                 plan.Provenance ?? "Reported in chat", plan.Limitations ?? "Self-reported. Not independently verified.", [], []);
@@ -84,7 +82,7 @@ public sealed partial class SpecialistLibrary
                 store.SaveRun(store.RecoverPublication(run) ?? run with { Status = "failed", Error = "Report validation or publication failed." });
                 throw;
             }
-            return (Project(completed), false);
+            return (ToExecution(completed), false);
         }
     }
 
@@ -94,7 +92,7 @@ public sealed partial class SpecialistLibrary
         {
             var run = Require(id);
             if (run.Status != "queued") return false;
-            if (run.Mode == "learn") store.RequireLearning(run.Plan?.Project, false);
+            if (run.Plan.Mode == "learn") store.RequireLearning();
             store.SaveRun(run with { Status = "running" });
             return true;
         }
@@ -132,12 +130,12 @@ public sealed partial class SpecialistLibrary
     private SpecialistRun Finish(SpecialistRun run, string answer, Contribution? added, ResearchUsage? usage)
     {
         Check(answer);
-        var plan = run.Plan!;
+        var plan = run.Plan;
         var deltas = added is null ? [] : Curate(run, added);
         Publication[] published = deltas.Length == 0 ? [] : store.PublishMany("learn:" + run.Id,
-            run.Actor, run.Fingerprint, deltas, plan.Project, plan.Routine);
+            run.Actor, run.Fingerprint, deltas, run.Actor == "owner" ? null : plan.TargetId ?? throw AtlasProblem.Conflict("Missing specialist destination."));
         if (published.Length == 0 && added is not null)
-            answer = (run.Mode == "learn" ? answer + "\n\n" : "") + "No distinct reusable lesson was saved.";
+            answer = (run.Plan.Mode == "learn" ? answer + "\n\n" : "") + "No distinct reusable lesson was saved.";
         var finished = run with { Status = "completed", Answer = answer, Publication = published.FirstOrDefault(),
             Changes = published, Usage = usage };
         store.SaveRun(finished);
@@ -150,7 +148,7 @@ public sealed partial class SpecialistLibrary
         foreach (var t in store.Runs().Where(t => t.SessionId == session && t.Status == "completed" && t.Answer is not null)
             .OrderByDescending(t => t.CreatedAt).Take(16))
         {
-            ChatTurn[] pair = [new("user", t.Question), new("assistant", t.Answer!)];
+            ChatTurn[] pair = [new("user", t.Plan.Text), new("assistant", t.Answer!)];
             var cost = Atlas.Api.Context.ContextPolicy.EstimateTokens(Encode(pair));
             if (cost > tokens) continue;
             history.InsertRange(0, pair);
@@ -164,7 +162,7 @@ public sealed partial class SpecialistLibrary
         lock (Gate)
         {
             var history = Recent(run.SessionId, Math.Min(4000, budget / 3));
-            return (Build(run.Plan.ResolvedTask ?? run.Plan.Text, run.Plan.Basis, run.Plan.Project, Math.Min(3000, budget / 3)), history);
+            return (Build(run.Plan.ResolvedTask ?? run.Plan.Text, run.Plan.Basis, run.Plan.Readable, Math.Min(3000, budget / 3)), history);
         }
     }
 }

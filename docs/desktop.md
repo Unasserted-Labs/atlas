@@ -1,49 +1,56 @@
-# Research Atlas Desktop
+# Running and building ATLAS
 
-Atlas Desktop gives the existing Atlas UI a dedicated Windows or Linux window. Electron supplies a consistent Chromium renderer for both platforms. The same self-contained .NET 10 executable serves the UI, data, providers and MCP. This keeps one implementation of the application and avoids separate native webview dependencies for Windows and Linux. Bundling Chromium increases the download and disk footprint. The [single executable](standalone.md) is still available for lighter installs and unattended use.
+Follow the [installation table](../README.md#install) for packaged builds. Windows and Linux x64 artifacts are unsigned development builds retained by Actions for 14 days. Linux desktop needs a graphical session and the system libraries required by Chromium. Run as an ordinary user. Use the standalone browser build on hosts without Electron support.
 
-## Install and launch
+ATLAS Desktop starts its own packaged `Atlas` service, waits for readiness over a private pipe and stops it on exit. The renderer uses a sandbox, context isolation and no Node integration. External links and ChatGPT authorization open in your system browser. Complete sign-in there, then return to Settings to choose a model and save. If you previously ran a standalone copy, close that process before launching the desktop app with the same data or port.
 
-1. Stop any existing Atlas server using the same data folder or port. Back up your data before trying an experimental build.
-2. In a successful **Standalone executable** GitHub Actions run, download the **AtlasDesktop** artifact for your system. Extract the ZIP into its own folder.
-   - **Windows x64** — Run `AtlasDesktop.exe`.
-   - **Linux x64** — Extract the inner archive with `tar -xzf AtlasDesktop-linux-x64.tar.gz`, then run `./AtlasDesktop-linux-x64/AtlasDesktop`. Use a graphical session with Chromium's system libraries and sandbox support.
-3. Keep the full folder together, including `resources`. The package includes the runtime. No SDK, Node installation, external database or separately started service is needed.
+## Local configuration
 
-These are unsigned, portable preview builds. There is no automatic updater. Close Atlas before replacing its application folder. Use a fresh directory for new builds. A second launch focuses the existing desktop window. Press Alt to reveal the menu, including **File → Open in browser**.
+- Both builds accept `--port 5188` and `--data-dir <parent>`. The service uses `<parent>/specialists-v2`. Choose a private local directory. The owner interface binds to loopback.
+- Run `Atlas --service` for browser-free operation. The MCP adapter uses `Atlas --mcp` with the running service. The separate loopback agent port defaults to 5189. To change it, set `Integrations__AgentPort` before launch and update the agent URL.
+- Demo is the initial provider. Set `OPENAI_API_KEY` in the launch environment for OpenAI API use. ChatGPT sign-in stores protected OAuth credentials locally. Protect the Data Protection key directory alongside them.
+- `Research__Concurrency` defaults to 2 and accepts 1–8. `Research__TimeoutSeconds` caps each call at 1–300 seconds. `Context__InputTokenLimit` defaults to 32768 estimated input tokens. A single request may include provider-managed searches. Cancellation and timeouts cannot reverse provider usage.
 
-## Storage and lifetime
+## Develop from source
 
-The desktop starts one local backend on `127.0.0.1:5188`. It waits for the child process to report that it has successfully started. An unrelated listener on that port will never be adopted. Closing the last window or quitting stops the owned service, including the MCP listener. Finish active work first. Interrupted requests can still incur provider charges. Use the [standalone service](standalone.md) for long-running background work.
+Install the .NET 10 SDK and Node 22 with npm. From the repository root, start the API and UI in separate terminals.
 
-Desktop uses the existing standalone data directory by default. SQLite, providers, grants and [specialist history](specialists.md#storage-privacy-and-recovery) stay there. Electron has a separate local browser profile for browser preferences and drafts. Browser-only preferences and unsent drafts do not migrate. To reuse a custom folder or port, pass the same arguments as before.
-
-```powershell
-.\AtlasDesktop.exe --data-dir "C:\AtlasData" --port 5288
+```sh
+dotnet restore Atlas.slnx --locked-mode
+dotnet run --project src/Atlas.Api --no-launch-profile --urls http://127.0.0.1:5188
 ```
 
 ```sh
-./AtlasDesktop --data-dir "$HOME/atlas-data" --port 5288
+npm --prefix src/Atlas.Web ci
+npm --prefix src/Atlas.Web run dev
 ```
 
-## Sign-in and agents
+Open http://127.0.0.1:5173. To isolate development data set `Research__DataPath` to a new private folder before starting the API. This development override specifies the exact service folder. For packaged apps use `--data-dir`.
 
-For ChatGPT, select **Settings → AI provider → ChatGPT subscription → Continue in browser**. In the browser choose **Sign in with ChatGPT**. Return to the desktop window after signing in and choose the model. This keeps the OAuth state cookie and callback in one browser. External source links also open in your system browser.
+## Verify and package
 
-For [Codex or Claude Code](specialist-mcp.md), keep Atlas running and use the command shown in **Settings → Connections**. It points to the bundled `resources/ResearchAtlas[.exe]` with `--mcp`. If you move the package, update the path in your client configuration. Existing grants remain in the data directory.
-
-## Build and verify
-
-Build on the target platform with .NET 10 and Node 22.17+ or 24. From the repository root, first run `./scripts/publish-standalone.ps1 -Runtime win-x64` on Windows or `./scripts/publish-standalone.sh linux-x64` on Linux. Then run the following commands.
+Stop development servers before the browser tests. Install Python 3.12 for the standalone checks.
 
 ```sh
+dotnet test tests/Atlas.Api.Tests --configuration Release
+dotnet build src/Atlas.Api
+npm --prefix src/Atlas.Web run build
+cd tests/Atlas.Browser
+npm ci
+npx playwright install --with-deps chromium
+npm test
+cd ../..
+```
+
+Run `./scripts/publish-standalone.sh linux-x64` on Linux or `./scripts/publish-standalone.ps1 -Runtime win-x64` in PowerShell on Windows. For Windows substitute `artifacts/standalone/win-x64/Atlas.exe` in the verification commands.
+
+```sh
+python3 scripts/smoke-standalone.py artifacts/standalone/linux-x64/Atlas
+python3 scripts/evaluate-expertise.py artifacts/standalone/linux-x64/Atlas
 npm --prefix src/Atlas.Desktop ci --ignore-scripts
 npm --prefix src/Atlas.Desktop test
 npm --prefix src/Atlas.Desktop run package
-npm --prefix tests/Atlas.Browser ci --ignore-scripts
 node --test tests/Atlas.Browser/desktop-smoke.mjs
 ```
 
-Packaging downloads the pinned Electron distribution and places the app under `artifacts/desktop/AtlasDesktop-win32-x64` or `artifacts/desktop/AtlasDesktop-linux-x64`. The smoke test starts the packaged window twice with temporary data and a simulated provider. It checks research, the browser sign-in handoff, legacy navigation, persisted knowledge, context copying and shutdown. It intercepts the browser launch and makes no real login or inference request.
-
-The renderer has context isolation and sandboxing enabled in production, with no Node integration or preload bridge. The main process restricts navigation to the local app and denies new renderer windows. It only forwards HTTP(S) links to the browser. Local account access to Atlas files and the loopback owner interface has the same trust model as the standalone build.
+The desktop package appears under `artifacts/desktop/`. CI verifies standalone restart, embedded assets, legacy file preservation, real MCP stdio, desktop startup, isolation and shutdown on both platforms. Linux also runs the offline retrieval fixture. The fixture uses synthetic observations and explicitly named specialists. Backend tests simulate structured research across several subjects. These checks do not measure live model effectiveness or billing.

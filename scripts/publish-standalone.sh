@@ -30,11 +30,11 @@ dotnet publish "$repo_root/src/Atlas.Api/Atlas.Api.csproj" \
   -p:RestoreLockedMode=true -p:UseSharedCompilation=false -m:1 \
   --output "$publish_dir"
 
-executable=ResearchAtlas
-[[ "$runtime_id" == win-* ]] && executable=ResearchAtlas.exe
+executable=Atlas
+[[ "$runtime_id" == win-* ]] && executable=Atlas.exe
 if [[ ! -f "$publish_dir/$executable" ]]; then
   echo "Publish did not produce $publish_dir/$executable." >&2
   exit 1
 fi
 echo "Standalone executable: $publish_dir/$executable"
-echo 'Copy that executable to its own directory to run Atlas. Research is stored separately in your application-data directory.'
+echo 'Copy that executable to its own directory to run Atlas. Knowledge is stored separately in your application-data directory.'

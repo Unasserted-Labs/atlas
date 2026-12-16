@@ -3,10 +3,10 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UserSecretsId>research-atlas-api-v0</UserSecretsId>
+    <UserSecretsId>atlas-api</UserSecretsId>
   </PropertyGroup>
   <PropertyGroup Condition="'$(AtlasStandalone)' == 'true'">
-    <AssemblyName>ResearchAtlas</AssemblyName>
+    <AssemblyName>Atlas</AssemblyName>
     <PublishSingleFile>true</PublishSingleFile>
     <SelfContained>true</SelfContained>
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
@@ -22,13 +22,10 @@
     <Error Condition="!Exists('../Atlas.Web/dist/index.html')" Text="Build src/Atlas.Web before publishing the standalone executable." />
   </Target>
   <ItemGroup>
-    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="10.0.16" />
-    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="10.0.4" />
     <PackageReference Include="Microsoft.Agents.AI" Version="1.28.0" />
     <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.0" />
     <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.15.0" />
     <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.15.0" />
     <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
-    <ProjectReference Include="../Atlas.ServiceDefaults/Atlas.ServiceDefaults.csproj" />
   </ItemGroup>
 </Project>

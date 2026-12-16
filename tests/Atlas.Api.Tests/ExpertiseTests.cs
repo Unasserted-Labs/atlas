@@ -37,12 +37,11 @@ public sealed class ExpertiseTests
         var calls = 0;
         string? context = null;
         host.Engine.ChatHandler = (_, _) => Task.FromResult(new ChatOutput("Compare " + new string('x', 1650) +
-            "\nRigid bodies, structural bonds, beam lattices, FEM, cellular automata and MPM.", []));
+            "\nRigid bodies, structural bonds, beam lattices, FEM, cellular automata and MPM."));
         host.Engine.ResearchHandler = (input, _) =>
         {
             calls++;
             context = input.Context;
-            Assert.True(input.Curate);
             EvidenceFinding Claim(string topic, string text) => new(text, [0], "low") { Kind = "procedure", Topic = topic };
             return Task.FromResult(new ResearchOutput("Synthetic report for discussion only",
                 [new("Synthetic evidence", "https://example.org", "fixture")], calls switch
@@ -52,7 +51,7 @@ public sealed class ExpertiseTests
                     2 => [Claim("cellular automata", "Cellular automata halo exchange")],
                     _ => [Claim("cellular automata", "Cellular automata boundary test"),
                         Claim("rigid body dynamics", "Rigid body restitution"), Claim("rigid body dynamics", "Rigid body inertia")]
-                }, []) { Subject = calls == 1 ? "each of those approaches" : input.Title });
+                }) { Subject = calls == 1 ? "matter simulation" : "cellular automata" });
         };
         var first = await Turn(owner, new("What approaches could simulate fully destructible 3D matter?", "start"));
         var second = await Turn(owner, new("Research each of those approaches.", "refer", SessionId: first.SessionId));
@@ -61,7 +60,7 @@ public sealed class ExpertiseTests
         var general = second.Result!.Published!;
         Assert.Equal(3, general.Revision.ArtifactIds.Length);
         Assert.DoesNotContain("report for discussion", JsonSerializer.Serialize(library.Export()));
-        var deep = await Turn(owner, new("Could you look into sparse cellular automata in 3D?", "deep"));
+        var deep = await Turn(owner, new("Could you look into sparse cellular automata in 3D?", "deep", Parent: general.Id));
         Assert.Equal(general.Id, deep.Result!.Published!.Revision.Parent);
         var repeated = await Turn(owner, new("Please investigate cellular automata.", "again"));
         Assert.Equal(2, repeated.Result!.Changes!.Length);
@@ -69,6 +68,35 @@ public sealed class ExpertiseTests
         Assert.Equal(2, library.Heads().Single(h => h.Name == "cellular automata").Version);
         Assert.Equal("ask", (await Turn(owner, new("Research this", "unresolved"))).Plan.Mode);
         Assert.Equal(3, calls);
+    }
+
+    [Theory]
+    [InlineData("Could you look into a fair way to price renewals?", "Subscription pricing")]
+    [InlineData("Investigate how to make message handlers safe to retry.", "Idempotent consumers")]
+    [InlineData("Please research efficient garden watering.", "Drip irrigation")]
+    public async Task Research_uses_a_supported_subject_without_assuming_the_previous_subject_is_a_parent(string prompt, string subject)
+    {
+        using var host = new AtlasFactory();
+        using var owner = host.CreateClient();
+        var first = await Turn(owner, new("Document the shipping lanes.", "start", "remember", Specialist: "Logistics"));
+        var proposed = subject;
+        var count = 0;
+        host.Engine.ResearchHandler = (_, _) => Task.FromResult(new ResearchOutput("Synthetic summary",
+            [new("Fixture", "https://example.org", "Synthetic source")],
+            [new($"Synthetic finding {++count}", [0], "low")]) { Subject = proposed });
+        var second = await Turn(owner, new(prompt, "research", SessionId: first.SessionId));
+        var saved = second.Result!.Published!;
+        Assert.Equal(subject, saved.Revision.Name);
+        Assert.Null(saved.Revision.Parent);
+        proposed = subject.ToUpperInvariant();
+        var further = await Turn(owner, new("Investigate those options more deeply.", "follow", SessionId: first.SessionId));
+        Assert.Equal(saved.Id, further.Result!.Published!.Revision.Previous);
+        proposed = "each of those approaches";
+        var invalid = await Turn(owner, new(prompt, "fragment"));
+        Assert.Null(invalid.Result!.Published);
+        var library = host.Services.GetRequiredService<SpecialistLibrary>();
+        Assert.Equal(2, library.Heads().Length);
+        Assert.Equal(2, library.Heads().Single(x => x.Name == subject).Version);
     }
 
     [Fact]
@@ -111,41 +139,40 @@ public sealed class ExpertiseTests
     }
 
     [Fact]
-    public async Task Scoped_report_cannot_cross_project_or_spend_and_policy_revocation_is_effective()
+    public async Task Restricted_connection_cannot_access_inherited_knowledge_or_redirect_contributions()
     {
-        using var host = new IntegrationTestHost();
+        using var host = new AtlasFactory();
         using var owner = host.CreateClient();
-        var (project, root) = await host.SetupAsync(owner);
-        var grant = await host.GrantAsync(owner, root, "readProject", "contributeProject");
-        using var connection = IntegrationTestHost.Agent(grant.Url, grant.Token);
-        var turn = new TurnRequest("Implement a chunked solver", "benchmark", Provenance: "Synthetic test",
-            Lessons: [new("Private halo procedure", "procedure", "Sparse grids")], Code: new("sample", "abc123", "Synthetic only"));
-        var body = new { turn, project };
-        Task<HttpResponseMessage> Call(string method, object data) => connection.PostAsJsonAsync(Tools + method, data);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call("remember", body)).StatusCode);
-        var url = Library + "/policy?project=" + project;
-        (await owner.PostAsJsonAsync(url, new LearningPolicy(true, true))).EnsureSuccessStatusCode();
-        var write = await Call("remember", body);
-        write.EnsureSuccessStatusCode();
-        var saved = (await write.Content.ReadFromJsonAsync<Execution>())!.Result!.Published!;
-        var retry = await Call("remember", body);
-        Assert.Equal(saved.Id, (await retry.Content.ReadFromJsonAsync<Execution>())!.Result!.Published!.Id);
-        var library = host.Services.GetRequiredService<SpecialistLibrary>();
-        Assert.Empty(library.Heads());
-        Assert.Empty(library.Heads("unrelated"));
-        Assert.DoesNotContain("Private", JsonSerializer.Serialize(library.Export()));
-        var record = saved.Revision.ArtifactIds.Single();
-        Assert.Contains("abc123", library.Context(new("Sparse grids", Project: project)).Evidence);
-        Assert.Throws<AtlasProblem>(() => library.Context(new("Grid", [saved.Id], Project: "unrelated")));
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync("/api/specialists/artifact/" + record)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync("/api/specialists/snapshot/" + saved.Id)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call("inspect", new { project = "unrelated", id = record })).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call("learn", body)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call("ask", body)).StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call("remember", new { turn })).StatusCode);
-        (await owner.PostAsJsonAsync(url, new LearningPolicy(false))).EnsureSuccessStatusCode();
-        Assert.Equal(HttpStatusCode.Forbidden, (await Call("remember", new { project, turn = turn with { IdempotencyKey = "another" } })).StatusCode);
-        Assert.Contains("Private halo", await (await Call("inspect", new { id = record, project })).Content.ReadAsStringAsync());
+        var hidden = (await Turn(owner, new("Confidential assessment", "a", "remember", Specialist: "Market strategy"))).Result!.Published!;
+        var visible = (await Turn(owner, new("Retention formula", "b", "remember", Specialist: "Pricing", Parent: hidden.Id))).Result!.Published!;
+        var grant = await AtlasFactory.Grant(owner, visible.Revision.SpecialistId, true);
+        using var agent = AtlasFactory.Agent(grant);
+        Task<HttpResponseMessage> Call(string op, object body) => agent.PostAsJsonAsync(Tools + op, body);
+        foreach (var id in new[] { hidden.Id, hidden.Revision.SpecialistId, hidden.Revision.ArtifactIds[0] })
+            Assert.Equal(HttpStatusCode.NotFound, (await Call("inspect", new { id })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await Call("context", new { lookup = new Lookup("Pricing", [hidden.Id]) })).StatusCode);
+        var brief = await (await Call("context", new { lookup = new Lookup("Pricing") })).Content.ReadAsStringAsync();
+        Assert.Contains("Retention formula", brief);
+        Assert.DoesNotContain("Confidential", brief);
+        Assert.DoesNotContain(hidden.Id, await (await Call("inspect", new { id = visible.Id })).Content.ReadAsStringAsync());
+        Assert.DoesNotContain("Market strategy", await (await Call("inspect", new { })).Content.ReadAsStringAsync());
+        var turn = new TurnRequest("Fix price rounding", "code", Provenance: "Fixture",
+            Lessons: [new("Round once at the boundary", "procedure")], Code: new("example/store", "abc123", "Mock tests", "billing.cs"));
+        var response = await Call("remember", new { turn });
+        response.EnsureSuccessStatusCode();
+        var saved = (await response.Content.ReadFromJsonAsync<Execution>())!.Result!.Published!;
+        Assert.Equal(visible.Id, saved.Revision.Previous);
+        Assert.Equal("billing.cs", saved.Revision.Records!.Single().Item.Record!.Code!.Path);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call("remember", new {turn = turn with { IdempotencyKey = "denied",
+            Lessons = [new("Different evidence", Topic: "Market strategy")] }})).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call("learn", new {turn})).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call("ask", new {turn})).StatusCode);
+        (await owner.PostAsJsonAsync(Library + "/policy", new LearningPolicy(false))).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Forbidden, (await Call("remember", new {turn = turn with { IdempotencyKey = "new" }})).StatusCode);
+        (await owner.PostAsJsonAsync("/api/connections/" + grant.Grant.Id + "/revoke", new {})).EnsureSuccessStatusCode();
+        Assert.Equal(HttpStatusCode.Unauthorized, (await Call("inspect", new {})).StatusCode);
+        Assert.DoesNotContain(grant.Token, File.ReadAllText(Path.Combine(host.Root,"connections.json")));
+        Assert.Single(host.Services.GetRequiredService<SpecialistLibrary>().Inspect(hidden.Id).History);
     }
 
     [Fact]
@@ -155,19 +182,19 @@ public sealed class ExpertiseTests
         var request = new TurnRequest("Comparison fixture", "atomic", "remember", Lessons:
             [new("Use fixed timesteps", Topic: "Numerical integration"), new("Profile transfers", Topic: "GPU computing")]);
         string[] ids;
-        using (var host = new IntegrationTestHost(directory))
+        using (var host = new AtlasFactory(directory))
         using (var owner = host.CreateClient())
         {
             var run = await Turn(owner, request);
             ids = run.Result!.Changes!.Select(s => s.Id).ToArray();
             Assert.Equal(2, ids.Length);
-            var file = Path.Combine(directory, "provider", "specialists-v1", "runs", run.Id + ".json");
+            var file = Path.Combine(directory, "library", "runs", run.Id + ".json");
             var interrupted = JsonNode.Parse(await File.ReadAllTextAsync(file))!;
             interrupted["status"] = "queued";
             interrupted["publication"] = interrupted["changes"] = interrupted["answer"] = null;
             await File.WriteAllTextAsync(file, interrupted.ToJsonString());
         }
-        using (var host = new IntegrationTestHost(directory))
+        using (var host = new AtlasFactory(directory))
         using (var owner = host.CreateClient())
         {
             Assert.Equal(ids, (await Turn(owner, request)).Result!.Changes!.Select(s => s.Id));

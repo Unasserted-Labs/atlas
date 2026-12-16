@@ -43,7 +43,6 @@ public sealed class ResponsesChatClient : IChatClient
         _sessionCancellation = sessionCancellation;
     }
 
-    public ReadOnlyKnowledgeSession? ReadTools { get; set; }
     public Func<ChatProgress, CancellationToken, Task>? Progress { get; set; }
     public int? InputTokenBudget { get; set; }
     public int? ModelContextTokens { get; set; }
@@ -81,119 +80,67 @@ public sealed class ResponsesChatClient : IChatClient
         var input = messageList.Where(x => x.Role == ChatRole.User || x.Role == ChatRole.Assistant)
             .Select(x => (object)new { role = x.Role == ChatRole.Assistant ? "assistant" : "user", content = x.Text }).ToList();
         if (input.Count == 0) throw new ProviderException("The model request contains no user context.", 400);
-        var maximum = ReadTools?.MaximumModelRequests ?? 1;
-        for (var ordinal = 0; ordinal < maximum; ordinal++)
+        var body = new Dictionary<string, object>
         {
-            var body = new Dictionary<string, object>
-            {
-                ["model"] = _model, ["instructions"] = instructions, ["input"] = input,
-                ["store"] = false, ["stream"] = true,
-                ["text"] = new { format = new { type = "json_schema", name = _webSearch ? "research_result" : "scoped_answer", strict = true, schema = _schema } }
-            };
-            var tools = new List<object>();
-            if (_webSearch) tools.Add(new { type = "web_search", search_context_size = "medium" });
-            if (ReadTools is not null && ordinal < maximum - 1)
-            {
-                // Namespaced function tools are supported by both the API and the ChatGPT plan route.
-                tools.Add(new { type = "namespace", name = "atlas_knowledge",
-                    description = "Read saved knowledge inside the already selected scope. These tools never start research, refresh summaries, approve work, fetch URLs, or execute code.",
-                    tools = ReadOnlyKnowledgeSession.Definitions.Select(d => new { type = "function", name = d.Name,
-                        description = d.Description, parameters = d.Parameters, strict = true }).ToArray() });
-            }
-            if (tools.Count > 0) body["tools"] = tools;
-            // Hosted web search must be allowed to finish with a structured answer.
-            // A generic required tool choice can force another tool instead of that
-            // answer (and can select a local read rather than web search).
-            // ResearchEngine separately requires observed source-backed findings.
-            if (_webSearch) body["tool_choice"] = "auto";
-            else if (ReadTools is not null && ordinal == maximum - 1) body["tool_choice"] = "none";
-            var include = new List<string>();
-            if (_webSearch) include.Add("web_search_call.action.sources");
-            if (ReadTools is not null) include.Add("reasoning.encrypted_content");
-            if (include.Count > 0) body["include"] = include;
-            var serialized = JsonSerializer.Serialize(body, Atlas.Api.Context.ContextPolicy.PromptJson);
-            var estimate = checked((int)Math.Ceiling(Encoding.UTF8.GetByteCount(serialized) / 3d));
-            var limit = InputTokenBudget ?? int.MaxValue;
-            if (ModelContextTokens is { } capacity) limit = Math.Min(limit, Math.Max(0, capacity - OutputReserveTokens));
-            if (estimate > limit)
-                throw new ProviderException("This complete request exceeds the selected context allowance after including instructions, schemas, and retrieved detail. No text was silently removed. Choose a larger context profile, attach the document, or ask a narrower question.", 413);
-            // A continuation is a new billable model call, not a free tool read or an automatic retry.
-            if (ordinal > 0) await ReadTools!.ReserveContinuationAsync(cancellationToken);
-            EstimatedInputTokens = Math.Max(EstimatedInputTokens, estimate);
-            ModelRequests++;
-            responseUsage = new(SearchCalls: _webSearch ? null : 0);
-            responseIdentity = null;
-            await ObserveInvocationAsync(new(ModelRequests, "running"), cancellationToken);
-            StreamResult result;
-            var outcome = "failed";
-            try
-            {
-                result = await SendResponseAsync(serialized, cancellationToken);
-                var functionCalls = result.Items.Count(i => i.TryGetProperty("type", out var type) && type.GetString() == "function_call");
-                string? failure = result.Refused
-                    ? "[answerAssembly] The provider returned a refusal instead of a usable answer."
-                    : functionCalls == 0 && string.IsNullOrWhiteSpace(result.Text)
-                        ? "[answerAssembly] The provider completed without a usable answer."
-                        : functionCalls > 0 && (ReadTools is null || ordinal >= maximum - 1 || functionCalls > 12)
-                            ? "[localLookup] The model exceeded the bounded local-lookup workflow."
-                            : null;
-                if (failure is not null)
-                {
-                    var searchCount = result.Usage.SearchCalls?.ToString() ?? "unknown";
-                    throw new ProviderException($"{failure} Web enabled: {_webSearch}; output items: {result.Items.Length}; web lifecycle events: {result.WebEvents}; observed search calls: {searchCount}; observed sources across this request: {_observed.Count}. No partial findings were stored or automatic retry made.");
-                }
-                outcome = "completed";
-            }
-            catch (OperationCanceledException)
-            {
-                outcome = "cancelled";
-                throw;
-            }
-            finally
-            {
-                // Account for dispatches even when the caller stops, the connection ends,
-                // or the provider terminal event cannot be used as a complete answer.
-                await ObserveInvocationAsync(new(ModelRequests, outcome, responseUsage, responseIdentity), CancellationToken.None);
-            }
-            var calls = result.Items.Where(i => i.TryGetProperty("type", out var type) && type.GetString() == "function_call").ToArray();
-            if (calls.Length == 0)
-                return new ChatResponse(new ChatMessage(ChatRole.Assistant, result.Text)) { ResponseId = result.Id, ModelId = _model };
-            // Stateless continuation replays every completed item, including encrypted reasoning,
-            // tool calls, and any message items. Never use previous_response_id with plan credentials.
-            input.AddRange(result.Items.Select(i => (object)i));
-            foreach (var call in calls)
-            {
-                if (!call.TryGetProperty("call_id", out var callId) || callId.ValueKind != JsonValueKind.String ||
-                    !call.TryGetProperty("name", out var name) || name.ValueKind != JsonValueKind.String ||
-                    !call.TryGetProperty("arguments", out var arguments) || arguments.ValueKind != JsonValueKind.String ||
-                    arguments.GetString()!.Length > 16000)
-                    throw new ProviderException("[localLookup] The model returned an invalid local read request.");
-                var toolName = name.GetString()!;
-                if (call.TryGetProperty("namespace", out var ns) && ns.ValueKind != JsonValueKind.Null && ns.GetString() != "atlas_knowledge")
-                    throw new ProviderException("[localLookup] The model requested an unrecognized tool namespace.");
-                if (toolName.StartsWith("atlas_knowledge.", StringComparison.Ordinal)) toolName = toolName["atlas_knowledge.".Length..];
-                string output;
-                try
-                {
-                    using var args = JsonDocument.Parse(arguments.GetString()!);
-                    await ReportAsync(new("activity", ModelRequests, "Reading saved research", result.Id), cancellationToken);
-                    output = await ReadTools!.ExecuteAsync(toolName, args.RootElement, cancellationToken);
-                    await ReportAsync(new("activity", ModelRequests, "Saved research read", result.Id), cancellationToken);
-                }
-                catch (JsonException) { output = "{\"error\":\"Invalid local read arguments. No operation was executed.\"}"; }
-                input.Add(new { type = "function_call_output", call_id = callId.GetString(), output });
-            }
-            if (ordinal == maximum - 2)
-                input.Add(new { role = "developer", content = "The local lookup round allowance is now complete. Answer from the evidence already supplied. State any remaining uncertainty or coverage limitation; do not request more local tools." });
+            ["model"] = _model, ["instructions"] = instructions, ["input"] = input,
+            ["store"] = false, ["stream"] = true,
+            ["text"] = new { format = new { type = "json_schema", name = _webSearch ? "research_result" : "scoped_answer", strict = true, schema = _schema } }
+        };
+        if (_webSearch)
+        {
+            body["tools"] = new[] { new { type = "web_search", search_context_size = "medium" } };
+            body["tool_choice"] = "auto";
+            body["include"] = new[] { "web_search_call.action.sources" };
         }
-        throw new ProviderException("The bounded model workflow ended without a usable answer.");
+        var serialized = JsonSerializer.Serialize(body, Atlas.Api.Context.ContextPolicy.PromptJson);
+        var estimate = checked((int)Math.Ceiling(Encoding.UTF8.GetByteCount(serialized) / 3d));
+        var limit = InputTokenBudget ?? int.MaxValue;
+        if (ModelContextTokens is { } capacity) limit = Math.Min(limit, Math.Max(0, capacity - OutputReserveTokens));
+        if (estimate > limit)
+            throw new ProviderException("This complete request exceeds the selected context allowance after including instructions, schemas, and retrieved detail. No text was silently removed. Choose a larger context profile, attach the document, or ask a narrower question.", 413);
+        EstimatedInputTokens = Math.Max(EstimatedInputTokens, estimate);
+        ModelRequests++;
+        responseUsage = new(SearchCalls: _webSearch ? null : 0);
+        responseIdentity = null;
+        await ObserveInvocationAsync(new(ModelRequests, "running"), cancellationToken);
+        StreamResult result;
+        var outcome = "failed";
+        try
+        {
+            result = await SendResponseAsync(serialized, cancellationToken);
+            var functionCalls = result.Items.Count(i => i.TryGetProperty("type", out var type) && type.GetString() == "function_call");
+            string? failure = result.Refused
+                ? "[answerAssembly] The provider returned a refusal instead of a usable answer."
+                : functionCalls == 0 && string.IsNullOrWhiteSpace(result.Text)
+                    ? "[answerAssembly] The provider completed without a usable answer."
+                    : functionCalls > 0
+                        ? "[localLookup] Unexpected function call."
+                        : null;
+            if (failure is not null)
+            {
+                var searchCount = result.Usage.SearchCalls?.ToString() ?? "unknown";
+                throw new ProviderException($"{failure} Web enabled: {_webSearch}; output items: {result.Items.Length}; web lifecycle events: {result.WebEvents}; observed search calls: {searchCount}; observed sources across this request: {_observed.Count}. No partial findings were stored or automatic retry made.");
+            }
+            outcome = "completed";
+        }
+        catch (OperationCanceledException)
+        {
+            outcome = "cancelled";
+            throw;
+        }
+        finally
+        {
+            // Account for dispatches even when the caller stops, the connection ends,
+            // or the provider terminal event cannot be used as a complete answer.
+            await ObserveInvocationAsync(new(ModelRequests, outcome, responseUsage, responseIdentity), CancellationToken.None);
+        }
+        return new ChatResponse(new ChatMessage(ChatRole.Assistant, result.Text)) { ResponseId = result.Id, ModelId = _model };
     }
 
     private Task ReportAsync(ChatProgress progress, CancellationToken ct) => Progress?.Invoke(progress, ct) ?? Task.CompletedTask;
 
     private async Task ObserveInvocationAsync(ResearchInvocationObservation observation, CancellationToken ct)
     {
-        if (ReadTools is not null) await ReadTools.ObserveInvocationAsync(observation, ct);
         await ReportAsync(new("invocation", observation.Ordinal, ResponseId: observation.ResponseId,
             Usage: observation.Usage, Outcome: observation.Outcome), ct);
     }
@@ -278,7 +225,7 @@ public sealed class ResponsesChatClient : IChatClient
         {
             totalBytes += line.Length;
             if (totalBytes > 8_000_000 || eventData.Length > 2_000_000)
-                throw new ProviderException("The model response exceeded V0's bounded response size. Narrow the topic and retry.");
+                throw new ProviderException("The model response exceeded the response size limit. Narrow the topic and retry.");
             if (line.StartsWith("data:", StringComparison.Ordinal))
             {
                 if (eventData.Length > 0) eventData.Append('\n');
@@ -323,7 +270,7 @@ public sealed class ResponsesChatClient : IChatClient
                         var contentIndex = item.TryGetProperty("content_index", out var ci) && ci.TryGetInt32(out var c) ? c : 0;
                         await PublishDraftAsync(fragment, (outputIndex, contentIndex), append: true);
                     }
-                    if (text.Length > 200_000) throw new ProviderException("The model answer exceeded the V0 size limit.");
+                    if (text.Length > 200_000) throw new ProviderException("The model answer exceeded the response size limit.");
                     break;
                 case "response.output_text.done":
                     if (item.TryGetProperty("text", out var doneText) && doneText.ValueKind == JsonValueKind.String)
@@ -398,7 +345,7 @@ public sealed class ResponsesChatClient : IChatClient
         if (string.IsNullOrWhiteSpace(answer)) answer = ExtractMessageText(completedItems);
         if (string.IsNullOrWhiteSpace(answer)) answer = string.Concat(completedText.Values);
         if (string.IsNullOrWhiteSpace(answer)) answer = text.ToString();
-        if (answer.Length > 200_000) throw new ProviderException("[answerAssembly] The model answer exceeded the V0 size limit.");
+        if (answer.Length > 200_000) throw new ProviderException("[answerAssembly] The model answer exceeded the response size limit.");
         await PublishDraftAsync(answer, (-1, 0), append: false);
         searchUsageComplete &= responseSearchesKnown && searchMetadataComplete;
         return new(answer, responseId, items, responseUsage ?? new(), refused || ContainsRefusal(items) || ContainsRefusal(completedItems), webEvents);

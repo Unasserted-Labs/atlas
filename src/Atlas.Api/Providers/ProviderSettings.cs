@@ -12,7 +12,7 @@ public sealed class ProviderException(string message, int statusCode = 502) : At
     public int StatusCode { get; } = statusCode;
 }
 
-/// <summary>Non-secret preferences are independent of the research database and credential vault.</summary>
+/// <summary>Non-secret preferences are independent of the credential vault.</summary>
 public sealed class ProviderSettings
 {
     private readonly object _sync = new();
@@ -22,12 +22,12 @@ public sealed class ProviderSettings
     public ProviderSettings(IConfiguration configuration)
     {
         DataDirectory = Path.GetFullPath(configuration["Research:DataPath"]
-            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ResearchAtlas"));
+            ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ATLAS", "specialists-v2"));
         Directory.CreateDirectory(DataDirectory);
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(DataDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
         _path = Path.Combine(DataDirectory, "provider-settings.json");
-        _current = new(configuration["Research:Provider"] ?? "demo", configuration["Research:Model"] ?? "gpt-6.1-sol");
+        _current = new(configuration["Research:Provider"] ?? "demo", configuration["Research:Model"] ?? "gpt-5.4-mini");
         if (File.Exists(_path))
         {
             _current = JsonSerializer.Deserialize<ProviderSelection>(File.ReadAllText(_path))

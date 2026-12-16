@@ -1,35 +1,43 @@
-import { expect, test } from '@playwright/test';
+import { test, expect } from '@playwright/test';
 
-test('scope learning, correct a record and reorganize without changing its old snapshot', async ({page, request}) => {
-  const project = await (await request.post('/api/workspaces', {
-    data: {name: 'Expertise fixture', seedExample: false}
-  })).json();
+test('create, specialize, correct and reopen an independent historical chat', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Expertise scope').selectOption(project.id);
-  await page.getByRole('button', {name: 'Settings', exact: true}).click();
-  await page.getByRole('button', {name: 'Data', exact: true}).click();
-  await expect(page.getByText(project.id, {exact:true})).toBeVisible();
-  const policy = page.getByRole('checkbox', {name:/Allow routine reports/});
-  await policy.check();
-  await expect.poll(async () => (await (await request.get('/api/library?project=' + project.id)).json()).policy.routineReports).toBe(true);
-  await page.getByRole('button', {name: 'Done', exact:true}).click();
-  const input = page.getByRole('textbox', {name:'Message Atlas'});
-  await input.fill('Could you look into computational matter simulation?');
-  await input.press('Enter');
-  await page.getByRole('button', {name:/Saved computational matter simulation · v1/}).click();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Specialists').click();
+  async function add(name: string, text: string, parent?: string) {
+    await button('Add knowledge').click();
+    await page.getByLabel('Specialist name').fill(name);
+    await page.getByLabel('Lesson', { exact: true }).fill(text);
+    await page.getByLabel('Source or setup').fill('Controlled example');
+    if (parent) await page.getByLabel('Inherit for a new specialist').selectOption({label: parent});
+    await button('Save lesson').click();
+    await expect(page.getByRole('heading', { name, exact: true })).toBeVisible();
+    await expect(page.locator("main").getByText(text, {exact:true})).toBeVisible();
+  }
+  await add('Retail operations', 'Our shops use regional stock tables.');
+  await add('Inventory audits', 'Count stock every six weeks.', 'Retail operations · v1');
+  await expect(button('Pinned parent · Retail operations v1')).toBeVisible();
   await page.getByText('Correct this record').click();
-  await page.getByLabel('Correction', {exact:true}).fill('Synthetic fixture correction for the local solver.');
-  await page.getByRole('button', {name:'Save correction'}).click();
-  await expect(page.getByRole('heading', {name:'Added in v2'})).toBeVisible();
-  await page.getByText('Organize specialist').click();
-  await page.getByLabel('Display name').fill('Local simulation fixture');
-  await page.getByRole('button', {name:'Save organization'}).click();
-  await expect(page.getByRole('heading', {name:'Local simulation fixture'})).toBeVisible();
+  await page.getByLabel('Correction', {exact:true}).fill('Count stock every two weeks.');
+  await button('Save correction').click();
+  await expect(button('Chat with v2')).toBeVisible();
+  await page.getByLabel('Implementation task').fill('Prepare an inventory audit');
+  await button('Prepare context').click();
+  await expect(page.locator('pre:visible')).toContainText('two weeks');
+  await expect(page.locator('pre:visible')).toContainText('regional stock');
+  await expect(page.locator('pre:visible')).not.toContainText('six weeks');
   await page.getByLabel('Revision', {exact:true}).selectOption({label:'v1'});
-  await expect(page.getByRole('heading', {name:'Added in v1'})).toBeVisible();
-  await expect(page.getByText(/Saved as computational matter simulation/)).toBeVisible();
-  await expect(page.locator('.sp-page')).not.toContainText('Synthetic fixture correction');
-  await page.getByLabel('Expertise scope').selectOption('');
-  expect((await (await request.get('/api/library')).json()).specialists.map((s: {name:string}) => s.name))
-    .not.toContain('Local simulation fixture');
+  await button('Chat with v1').click();
+  await page.getByLabel('Message Atlas').fill('How frequently should we count stock?');
+  await button('Send message').click();
+  await expect(page.locator('.sp-meta')).toContainText('ask · completed');
+  await expect(page.locator('.sp-answer')).toContainText('six weeks');
+  await expect(page.locator('.sp-answer')).not.toContainText('two weeks');
+  await button('Pinned · Inventory audits · v1').click();
+  await button('Latest · v2').click();
+  await page.getByText('Organize specialist').click();
+  await page.getByLabel('Display name').fill('Stock auditing');
+  await button('Save organization').click();
+  await expect(page.getByRole('heading', {name: 'Stock auditing'})).toBeVisible();
+  await expect(button('Chat with v2')).toBeVisible();
 });

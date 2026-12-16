@@ -9,7 +9,7 @@ if ((!windows && process.platform !== 'linux') || process.arch !== 'x64') {
 }
 const runtime = windows ? 'win-x64' : 'linux-x64';
 const artifacts = path.resolve(import.meta.dirname, '../../artifacts');
-const backend = path.join(artifacts, 'standalone', runtime, windows ? 'ResearchAtlas.exe' : 'ResearchAtlas');
+const backend = path.join(artifacts, 'standalone', runtime, windows ? 'Atlas.exe' : 'Atlas');
 await access(backend);
 if (!windows) await chmod(backend, 0o755);
 
@@ -20,7 +20,7 @@ const [directory] = await packager({
   out: path.join(artifacts, 'desktop'),
   electronVersion: '45.7.0',
   icon: windows ? path.join(import.meta.dirname, 'atlas.ico') : undefined,
-  win32metadata: { ProductName: 'Research Atlas', FileDescription: 'Research Atlas Desktop' },
+  win32metadata: { ProductName: 'ATLAS', FileDescription: 'ATLAS Desktop' },
   asar: true,
   prune: false,
   overwrite: true,

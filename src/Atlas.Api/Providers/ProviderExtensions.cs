@@ -1,5 +1,4 @@
 using Atlas.Api.Research;
-using Atlas.Api.Ingestion;
 using Microsoft.AspNetCore.DataProtection;
 
 namespace Atlas.Api.Providers;
@@ -14,7 +13,7 @@ public static class ProviderExtensions
         Directory.CreateDirectory(keyDirectory);
         if (!OperatingSystem.IsWindows())
             File.SetUnixFileMode(keyDirectory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        services.AddDataProtection().SetApplicationName("ResearchAtlas.V0").PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
+        services.AddDataProtection().SetApplicationName("ATLAS").PersistKeysToFileSystem(new DirectoryInfo(keyDirectory));
         services.AddHttpClient("provider-auth", http => http.Timeout = TimeSpan.FromSeconds(45))
             .ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler { AllowAutoRedirect = false });
         services.AddHttpClient("provider-responses", http => http.Timeout = Timeout.InfiniteTimeSpan)
@@ -22,7 +21,6 @@ public static class ProviderExtensions
         services.AddSingleton<ChatGptAuthService>();
         services.AddSingleton<IResearchEngine, ResearchEngine>();
         services.AddScoped<ProviderControl>();
-        services.AddSingleton<IImportPlanner, ImportPlanner>();
         return services;
     }
 
