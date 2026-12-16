@@ -50,6 +50,7 @@ test('project history, corrections, read-only pins and branches are usable with 
     await button('Pin for Codex').click();
     await expect(button('Unpin and return to branch')).toBeVisible();
     await page.reload();
+    await button('Solver').click();
     await expect(page.getByText(original)).toBeVisible();
     await expect(button('Add lesson')).toHaveCount(0);
     await button('Unpin and return to branch').click();
@@ -109,5 +110,31 @@ test('project history, corrections, read-only pins and branches are usable with 
   } finally {
     if (url) await request.post(url + '/delete', {data: {}});
     rmSync(cwd, {recursive: true, force: true});
+  }
+});
+
+test('a child stays underneath its parent across directory pages', async ({page, request}) => {
+  const root = mkdtempSync(join(tmpdir(), 'atlas-tree-'));
+  let base: string | undefined;
+  try {
+    execFileSync('git', ['init', '--quiet', root]);
+    const setup = await request.post('/api/projects', {data: {name: 'Hierarchy', root}});
+    expect(setup.ok()).toBeTruthy();
+    base = '/api/projects/' + (await setup.json()).project.id;
+    const changes = Array.from({length: 14}, (_, i) => ({
+      specialist: 'Subject ' + i.toString().padStart(2, '0'), kind: 'decision', text: 'Lesson ' + i,
+      parent: i === 13 ? 'Subject 00' : undefined
+    }));
+    const saved = await request.post(base + '/checkpoint', {data: {expectedHead: 'empty', retryKey: 'tree', changes}});
+    expect(saved.ok()).toBeTruthy();
+    await page.goto('/');
+    await page.getByRole('button', {name: 'Hierarchy', exact: true}).click();
+    const parent = page.getByRole('button', {name: /^Subject 00/}).locator('..');
+    await parent.getByRole('button', {name: /^Subject 13/}).click();
+    await expect(page.getByRole('article')).toHaveCount(1);
+    await expect(page.getByRole('article')).toContainText('Lesson 13');
+  } finally {
+    if (base) await request.post(base + '/delete', {data: {}});
+    rmSync(root, {recursive: true, force: true});
   }
 });

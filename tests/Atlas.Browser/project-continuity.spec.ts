@@ -7,6 +7,7 @@ import { join } from 'node:path';
 test('Codex diagnostics separate hints, fetched briefs and saved checkpoints while grants can be paused, rotated or deleted', async ({page, request}) => {
   const cwd = mkdtempSync(join(tmpdir(), 'atlas-checkout-'));
   const button = (name: string) => page.getByRole('button', {name, exact: true});
+  let url: string | undefined;
   try {
     execFileSync('git', ['init', '--quiet', '--initial-branch=editor', cwd]);
     await page.goto('/');
@@ -17,7 +18,8 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await page.getByRole('checkbox', {name: /Let Codex save/}).check();
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
     await button('Connect project').click();
-    const {agentUrl} = await (await created).json();
+    const {agentUrl, project} = await (await created).json();
+    url = '/api/projects/' + project.id;
     const token = await page.getByLabel('ATLAS_PROJECT_TOKEN').inputValue();
     expect(token).toMatch(/^atlas_project_/);
     await expect(page.locator('pre')).toContainText('--project-mcp');
@@ -48,7 +50,7 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await expect(button('Resume access')).toBeVisible();
     expect((await call('open', {})).status()).toBe(401);
     await page.reload();
-    await button('Simulation').click();
+    await page.getByRole('button', {name: /^Simulation/}).click();
     await expect(button('Resume access')).toBeVisible();
     await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toHaveCount(0);
     await expect(page.getByText('Compare the frame times.')).toBeVisible();
@@ -67,7 +69,9 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await button('Delete project').click();
     await button('Delete project data').click();
     await expect(button('Simulation')).toHaveCount(0);
+    url = undefined;
   } finally {
+    if (url) await request.post(url + '/delete', {data: {}});
     rmSync(cwd, {recursive: true, force: true});
   }
 });

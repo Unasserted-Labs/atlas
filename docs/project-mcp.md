@@ -10,7 +10,7 @@ The ATLAS owner controls the binding, branch, write access and historical pin. A
 | --- | --- |
 | `atlas_open` | Start with the project brief. Inspect `head`, `writable`, `git`, current specialists and recent records. Compare the current checkout against `checkpointRevision`. The first head is `empty`. |
 | `atlas_find` | Supply `query` terms from the task, file names or aliases. Filter by `specialist`, `source` or `kind`. A match on superseded wording can lead to the active correction. Add `includeHistory: true` for the earlier evidence. |
-| `atlas_read` | Supply an exact record `id` from search, or a `specialist` name. Check provenance and limitations. With a specialist, pass `parentDepth: 1` to inspect the parent at that same expertise commit. Higher values follow the subject hierarchy, one record per page. |
+| `atlas_read` | Supply an exact record `id` from search, or a `specialist` name. Check provenance and limitations. With a specialist, pass `parentDepth: 1` to inspect the parent at that same expertise commit. Higher values follow the subject hierarchy at that pin. |
 | `atlas_history` | Follow the ancestry of a checkpoint. Include `from` and `to` checkpoint IDs to compare changes. |
 
 These tools take a zero-based `offset` and a `limit` of 1–50. Use the returned `nextOffset` to continue. Send the same `pin` on each request for a consistent view. For example, reuse the `head` returned by a search when expanding its matches. A per-request pin previews a revision. For a read-only historical **session**, pin the binding in the ATLAS UI and start a fresh thread. A previously opened thread may still have later evidence in its own context.

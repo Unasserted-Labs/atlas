@@ -6,7 +6,7 @@ export interface Project extends Options { id: string; name: string; root: strin
 export interface ProjectSetup { project: Project; token: string; agentUrl: string }
 export interface GitState { branch?: string; revision?: string; dirty?: boolean }
 export interface Specialist {
-  id: string; name: string; description?: string; aliases: string[]; paths: string[]; parent?: string; revision: string; count: number;
+  id: string; name: string; description?: string; parent?: string; count: number;
 }
 export interface Entry {
   id: string; specialist: string; kind: string; text: string; basis?: string; limitations?: string;
@@ -16,7 +16,7 @@ export interface Entry {
 }
 export interface Page { head: string; nextOffset?: number | null }
 export interface Overview extends Page {
-  branch: string; writable: boolean; specialists: Specialist[]; recent: Entry[]; git: GitState; branches: Record<string,string>;
+  branch: string; writable: boolean; specialists: Specialist[]; git: GitState; branches: Record<string,string>;
   repositoryPath: string;
   health: { lastEvent?: string; lastHint?: string; lastOpen?: string; lastCheckpoint?: string; pending: number; replayed: number };
 }

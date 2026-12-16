@@ -15,26 +15,26 @@ function Pager({offset, next, step, move}: {offset: number; next?: number | null
   </div>;
 }
 
-function Directory({base, data, selected, select}: {
-  base: string; data: Overview; selected: string; select: (name: string) => void;
+function Directory({topics, selected, select}: {
+  topics: Specialist[]; selected: string; select: (name: string) => void;
 }) {
-  const [offset, setOffset] = useState(0);
-  const {data: page, error} = useQuery<Overview>(base + '/open', {pin: data.head, offset, limit: 12});
-  const topics = page?.specialists ?? [];
-  const children = (name?: string): React.ReactNode => topics.filter(t => name ? t.parent === name :
-    !t.parent || !topics.some(p => p.name === t.parent)).map(t =>
+  const groups = new Map<string, Specialist[]>();
+  for (const topic of topics) {
+    const parent = topic.parent ?? '';
+    if (!groups.has(parent)) groups.set(parent, []);
+    groups.get(parent)!.push(topic);
+  }
+  const children = (name = ''): React.ReactNode => groups.get(name)?.map(t =>
     <li key={t.id}>
       <button aria-pressed={selected === t.name} onClick={() => select(t.name)} title={t.description}>
-        <span>{!name && t.parent && <small>{t.parent} / </small>}{t.name}</span><small>{t.count}</small>
+        <span>{t.name}</span><small>{t.count}</small>
       </button>
-      {topics.some(child => child.parent === t.name) && <ul>{children(t.name)}</ul>}
+      {groups.has(t.name) && <ul>{children(t.name)}</ul>}
     </li>);
   return <aside className="project-directory" aria-label="Specialist directory">
     <h2 className="kicker">Specialists</h2>
     <button aria-pressed={!selected} onClick={() => select('')}><span>All lessons</span></button>
-    {error && <p role="alert">{error}</p>}
     <ul>{children()}</ul>
-    <Pager offset={offset} next={page?.nextOffset} step={12} move={setOffset}/>
   </aside>;
 }
 
@@ -57,7 +57,7 @@ export function Knowledge({base, data, locked, refresh, setup}: Workspace & {set
       <button className="button secondary" onClick={setup}>Check connection</button>
     </div> :
       <div className="knowledge-layout">
-        <Directory {...{base, data, selected: specialist, select}}/>
+        <Directory topics={data.specialists} selected={specialist} select={select}/>
         <div>
           <div className="sp-actions section-heading">
             <h2>{specialist || 'All lessons'}</h2>
@@ -92,7 +92,7 @@ export function Knowledge({base, data, locked, refresh, setup}: Workspace & {set
             </>}
         </div>
       </div>}
-    {checking && <Evidence base={base} pin={data.head} id={checking.id} close={() => setChecking(undefined)}
+    {checking && <Evidence base={base} pin={data.head} specialist={checking.specialist} id={checking.id} close={() => setChecking(undefined)}
       correct={locked ? undefined : entry => {setChecking(undefined); setEditing(entry);}}/>}
     {editing && <RecordEditor base={base} initial={editing === 'new' ? undefined : editing} topics={data.specialists}
       selected={specialist} head={data.head} close={() => setEditing(undefined)} refresh={refresh}/>}
@@ -101,11 +101,11 @@ export function Knowledge({base, data, locked, refresh, setup}: Workspace & {set
   </>;
 }
 
-function Evidence({base, pin, id, close, correct}: {
-  base: string; pin: string; id: string; close: () => void; correct?: (entry: Entry) => void;
+function Evidence({base, pin, id, specialist, close, correct}: {
+  base: string; pin: string; id: string; specialist: string; close: () => void; correct?: (entry: Entry) => void;
 }) {
   const [selected, setSelected] = useState(id);
-  const {data, error} = useQuery<Records>(base + '/read', {pin, id: selected});
+  const {data, error} = useQuery<Records>(base + '/read', {pin, id: selected, specialist: selected === id ? specialist : undefined});
   const record = data?.records.find(r => r.id === selected);
   return <Modal title="Lesson evidence" onClose={close}>
     <div className="form-fields">

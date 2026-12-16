@@ -103,7 +103,7 @@ export default function Projects() {
               {projects.length > 0 && <button type="button" className="button secondary" disabled={busy}
                 onClick={() => select(projects[0].id)}>Cancel</button>}</div>
           </form> :
-          <Workspace {...{project, tab, setTab, connect, remove, update, agentUrl}}/>}
+          <Workspace key={project.id} {...{project, tab, setTab, connect, remove, update, agentUrl}}/>}
       </div>
     </main>
     {token && <Modal title="Save your project token now" onClose={() => {if (window.confirm('Close the token without confirming you saved it?')) setToken('');}}>

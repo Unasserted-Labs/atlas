@@ -10,7 +10,7 @@ public sealed record KnowledgeQuery(string? Handle = null, string? Pin = null, i
 internal sealed partial class KnowledgeRepository
 {
     // One disposable projection per repository. A pin change rebuilds from that exact manifest.
-    private sealed record View(string Head, KnowledgeTopic[] Directory, KnowledgeRecord[] Records,
+    private sealed record View(string Head, Checkpoint Info, KnowledgeTopic[] Directory, KnowledgeRecord[] Records,
         Dictionary<string,string> Search, Dictionary<string,string> Topics);
     private View? cached;
     private View Index(string head)
@@ -35,10 +35,8 @@ internal sealed partial class KnowledgeRepository
                 records.Add(item with { Active = !replaced.Contains(item.Id) });
             }
         }
-        return cached = new(head, [..directory], records.AsEnumerable().Reverse().OrderByDescending(r => r.Created).ToArray(), search, metadata);
+        return cached = new(head, snapshot.Info, [..directory], records.AsEnumerable().Reverse().OrderByDescending(r => r.Created).ToArray(), search, metadata);
     }
-    public KnowledgeRecord[] Records(string head) => Index(head).Records;
-    public KnowledgeTopic[] DirectoryAt(string head) => Index(head).Directory;
     public string? Revision(string head) => At(head).Info.Git.Revision;
 
     public object Open(string head, Project p, GitState git, KnowledgeQuery q, object? health, bool owner)
@@ -46,7 +44,7 @@ internal sealed partial class KnowledgeRepository
         var index = Index(head);
         var page = index.Directory.Skip(q.Offset).Take(q.Limit).ToArray();
         var writable = p.Writable && p.Pin == null && head == Head(p.Branch);
-        var checkpoint = At(head).Info;
+        var checkpoint = index.Info;
         if (!owner)
         {
             // A small directory and handoff, independent of prompt matching. Keep large arrays and
@@ -62,16 +60,15 @@ internal sealed partial class KnowledgeRepository
             }
             return new { Head = head, p.Branch, Writable = writable, Git = git, CheckpointRevision = checkpoint.Git.Revision,
                 Summary = LibraryText.Clip(checkpoint.Summary, 140), Specialists = topics,
-                Recent = index.Records.Where(r => r.Active).Take(q.Offset == 0 ? 3 : 0)
+                Recent = index.Records.Where(r => r.Active).DistinctBy(r => r.Id).Take(q.Offset == 0 ? 3 : 0)
                     .Select(r => new { r.Id, r.Specialist, r.Kind, Text = LibraryText.Clip(r.Text, 160) }),
                 NextOffset = Next(q.Offset, topics.Count, index.Directory.Length) };
         }
-        var recent = index.Records.Where(x => x.Active).Take(3).Select(r => new {
-            r.Id, r.Specialist, r.Kind, Text = LibraryText.Clip(r.Text, 200), r.Revision, r.Created, r.Active, r.Supersedes
-        });
+        // Keep the owner tree connected even when a parent and its child straddle an MCP page.
+        // The agent directory above is still budgeted. Full records only travel on demand.
+        var outline = index.Directory.Select(t => new { t.Id, t.Name, t.Parent, t.Count, t.Description });
         return new { Head = head, p.Branch, Writable = writable, Git = git, Health = health, RepositoryPath,
-            Branches = Branches(), Recent = recent, Specialists = page,
-            NextOffset = Next(q.Offset, page.Length, index.Directory.Length) };
+            Branches = Branches(), Specialists = outline };
     }
 
     private static int? Next(int offset, int count, int total) => (long)offset + count < total ? offset + count : null;
