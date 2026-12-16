@@ -5,15 +5,17 @@ using Atlas.Api.Specialists;
 
 namespace Atlas.Api.Continuity;
 
-public sealed record RecallReceipt(string[] Ids, int Omitted, int Tokens, string Reason, DateTime? FetchedAt = null);
+public sealed record RecallReceipt(string[] Ids, int Omitted, int Tokens, string Reason, DateTime? FetchedAt = null,
+    Dictionary<string, string>? Cautions = null, int Version = 1, string[]? Conflicts = null);
 public sealed record ProjectTurn(string Id, string SessionId, string TurnId, DateTime Created, string? Prompt,
     string? Answer, string Status, string? Branch, string? Revision, bool? Dirty, RecallReceipt? Recall,
-    bool Conflict = false);
+    bool Conflict = false, string[]? Paths = null, string? Supersedes = null, string? Contradicts = null);
 
 /// <summary>Simple per-checkout journal. The registry serializes mutations. Indexes are rebuilt from atomic turn files.</summary>
 internal sealed class ExperienceStore
 {
     private sealed record Entry(ProjectTurn Turn, bool Stopped, string? Receipt);
+    public ProjectTree Tree { get; }
     private readonly ProjectRecall index = new();
     private readonly string directory;
     private readonly Dictionary<(string Session, string Turn), Entry> events = [];
@@ -23,6 +25,7 @@ internal sealed class ExperienceStore
     public ExperienceStore(string directory)
     {
         this.directory = directory;
+        Tree = new ProjectTree(directory);
         Directory.CreateDirectory(directory);
         foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
         {
@@ -37,6 +40,7 @@ internal sealed class ExperienceStore
     {
         var turn = entry.Turn;
         index.Index(turn);
+        Tree.Index(turn);
         turns[turn.Id] = turn;
         events[(turn.SessionId, turn.TurnId)] = entry;
         if (entry.Receipt is { } receipt) receipts[receipt] = entry;
@@ -48,7 +52,9 @@ internal sealed class ExperienceStore
         Index(entry);
     }
 
-    public ProjectTurn[] Timeline() => turns.Values.OrderByDescending(t => t.Created).Take(100).ToArray();
+    public ProjectTurn Find(string id) => Tree.Describe(turns.GetValueOrDefault(id) ?? throw AtlasProblem.NotFound("Turn"));
+
+    public ProjectTurn[] Timeline() => turns.Values.OrderByDescending(t => t.Created).Take(100).Select(Tree.Describe).ToArray();
 
     private static string Identity(string? value)
     {
@@ -90,10 +96,16 @@ internal sealed class ExperienceStore
                 else
                 {
                     var match = prompt == Withheld || stopped || interrupted ? null
-                        : index.Select(session, prompt);
+                        : index.Select(session, prompt, Tree, git.Revision);
                     if (match?.Ids.Length > 0) receipt = Guid.NewGuid().ToString("N");
                     turn = turn with { Prompt = prompt, Recall = match };
                 }
+                break;
+            case "PostToolUse":
+                // Record only validated relative paths on the matching in-flight turn.
+                if (stopped || interrupted || turn.Prompt is null or Withheld) return new();
+                var paths = (turn.Paths ?? []).Union(input.Paths ?? []).Take(32).Order(StringComparer.Ordinal).ToArray();
+                if (paths.Length > (turn.Paths?.Length ?? 0)) turn = turn with { Paths = paths };
                 break;
             case "Stop":
                 var answer = Filter(input.Answer);
@@ -128,7 +140,12 @@ internal sealed class ExperienceStore
             throw AtlasProblem.NotFound("Receipt");
         var sources = recall.Ids.Select(id => turns.GetValueOrDefault(id)).ToArray();
         if (sources.Any(t => t is not { Status: "completed", Conflict: false })) throw AtlasProblem.NotFound("Source turn");
-        var package = ProjectRecall.Package(sources.Select(t => t!).ToArray(), entry.Turn.Prompt!);
+        var replacements = Tree.Replacements();
+        var conflicts = Tree.Conflicts(replacements);
+        if (recall.Ids.Any(id => replacements.ContainsKey(id) || conflicts.Contains(id) &&
+            recall.Conflicts?.Contains(id) != true))
+            throw AtlasProblem.Conflict("Project evidence changed after selection. Ask again for current evidence.");
+        var package = ProjectRecall.Package(sources.Select(t => t!).ToArray(), entry.Turn.Prompt!, recall.Cautions, legacy: recall.Version < 2);
         if (recall.FetchedAt is null)
             Save(entry with { Turn = entry.Turn with { Recall = recall with { FetchedAt = DateTime.UtcNow } } });
         return package;

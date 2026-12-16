@@ -8,7 +8,7 @@ using Microsoft.Extensions.DependencyInjection;
 
 namespace Atlas.Api.Tests;
 
-public sealed class ProjectContinuityTests : IDisposable
+public sealed partial class ProjectContinuityTests : IDisposable
 {
     private readonly string directory = Path.Combine(Path.GetTempPath(), "atlas-projects-" + Guid.NewGuid());
     private string Data => Path.Combine(directory, "atlas");
