@@ -96,7 +96,10 @@ public sealed partial class ProjectContinuityTests
             using var client = Adapter(setup);
             using var adapter = new CodexAdapter(setup.AgentUrl, setup.Token);
             var start = await adapter.HandleAsync(Fixture(0), default);
-            handle = Regex.Match(start, "[a-f0-9]{32}").Value;
+            using var startup = JsonDocument.Parse(start);
+            var context = startup.RootElement.GetProperty("hookSpecificOutput")
+                .GetProperty("additionalContext").GetString()!;
+            handle = Regex.Match(context, "ATLAS handle \"([a-f0-9]{32})\"").Groups[1].Value;
             Assert.NotEmpty(handle);
             Assert.Contains("atlas_open", start);
             (await client.PostAsJsonAsync(Route + "open", new { handle })).EnsureSuccessStatusCode();
@@ -104,8 +107,11 @@ public sealed partial class ProjectContinuityTests
             await adapter.HandleAsync(Fixture(2), default);
             Assert.Contains(handle, await adapter.HandleAsync(Fixture(3), default));
             var result = await adapter.HandleAsync(Fixture(4), default);
-            Assert.Contains("atlas_checkpoint", result);
-            Assert.Contains("block", result);
+            using var stop = JsonDocument.Parse(result);
+            Assert.Equal("block", stop.RootElement.GetProperty("decision").GetString());
+            var reason = stop.RootElement.GetProperty("reason").GetString();
+            Assert.Contains("atlas_checkpoint", reason);
+            Assert.Contains(handle, reason);
             Assert.DoesNotContain("Fixed overlapping", result);
             var turn = Assert.Single(await Timeline(owner, setup));
             Assert.Equal("completed", turn.Status);
