@@ -1,77 +1,152 @@
 import { useEffect, useState } from 'react';
-import { Archive, Brain, Check, CheckCircle2, Cpu, Database, Download, ExternalLink, FileUp, Gauge, GitBranch, KeyRound, Link2, LoaderCircle, LogOut, Monitor, Moon, Palette, Settings2, Sparkles, Sun } from 'lucide-react';
+import { ExternalLink } from 'lucide-react';
+import { errorMessage, post, request } from './api';
 import { Modal } from './Dialogs';
-import { errorMessage, request, serverDate } from './api';
-import type { ProviderInfo, ResearchNode, Workspace } from './types';
-import type { AgentSubmission } from './integrationsApi';
-import AgentConnections from './AgentConnections';
+import { libraryApi } from './specialistApi';
+import type { Library, Specialist } from './specialistApi';
 import { applyTheme, readTheme } from './theme';
 import type { ThemeMode } from './theme';
-import { settingsApi } from './settingsApi';
-import type { GlobalSettings as SettingsValue, GlobalUsage } from './settingsApi';
-import { OptionalResearchCeilings, ResearchProgressSettings } from './ResearchSettings';
 
-export type SettingsTab = 'model' | 'research' | 'memory' | 'usage' | 'agents' | 'appearance' | 'data';
-interface AuthStatus { connected: boolean; email?: string | null; planEnabled: boolean; detail: string }
-interface GraphStatus { enabled: boolean; status: string; nodeCount: number; detail: string }
-const tabs = [
-  ['model', 'AI provider', Cpu], ['research', 'Research', Sparkles], ['memory', 'Memory & knowledge', Brain],
-  ['usage', 'Usage & limits', Gauge], ['agents', 'Connections', Link2], ['appearance', 'Appearance', Palette], ['data', 'Data', Database],
-] as const;
+interface Auth {connected: boolean; email?: string; detail: string; planEnabled: boolean}
+interface Permissions {name: string; specialists: string[]; readAll: boolean; contributeTo?: string; inference: boolean}
+interface Grant {id: string; permissions: Permissions}
+interface Setup {token: string; command: string; arguments: string[]; url: string}
+const desktop = navigator.userAgent.includes('AtlasDesktop/');
 
-export function GlobalSettings({ workspace, nodes, selectedId, provider, initialTab = 'research', agentRequestsInitially = false, onClose, onSaved, onOpenRequest, onDataAction }: {
-  workspace: Workspace; nodes: ResearchNode[]; selectedId: string; provider: ProviderInfo; initialTab?: SettingsTab; agentRequestsInitially?: boolean;
-  onClose: () => void; onSaved: () => void; onOpenRequest: (submission: AgentSubmission) => void;
-  onDataAction: (action: 'instructions' | 'import' | 'imports' | 'export' | 'restore' | 'manage' | 'organization') => void;
+export function GlobalSettings({library, connectChatGpt, onClose, onSaved}: {
+  library: Library; connectChatGpt: boolean; onClose: () => void; onSaved: () => Promise<void>
 }) {
-  const [tab, setTab] = useState<SettingsTab>(initialTab), [value, setValue] = useState<SettingsValue | null>(null), [usage, setUsage] = useState<GlobalUsage | null>(null);
-  const [busy, setBusy] = useState(false), [error, setError] = useState(''), [saved, setSaved] = useState(''), [refresh, setRefresh] = useState(0);
-  const [theme, setTheme] = useState<ThemeMode>(readTheme);
-  const [mode, setMode] = useState(provider.mode), [model, setModel] = useState(provider.mode === 'demo' ? '' : provider.model || '');
-  const [models, setModels] = useState<{ id: string; label: string }[]>([]), [auth, setAuth] = useState<AuthStatus | null>(null), [graph, setGraph] = useState<GraphStatus | null>(null);
+  const {provider} = library;
+  const [tab, setTab] = useState('Provider');
+  const [mode, setMode] = useState(connectChatGpt ? 'chatgpt' : provider.mode);
+  const [model, setModel] = useState(provider.mode === 'demo' ? '' : provider.model);
+  const [auth, setAuth] = useState<Auth>();
+  const [models, setModels] = useState<{id: string; label: string}[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  async function run(action: () => Promise<void>) {
+    setBusy(true); setError(''); setNotice('');
+    try {await action(); await onSaved();} catch (e) {setError(errorMessage(e));} finally {setBusy(false);}
+  }
   useEffect(() => {
-    const controller = new AbortController();
-    settingsApi.read(controller.signal).then(setValue).catch(reason => { if (!controller.signal.aborted) setError(errorMessage(reason)); });
-    settingsApi.usage(controller.signal).then(setUsage).catch(() => {});
-    request<AuthStatus>('/provider/auth/status', { signal: controller.signal }).then(setAuth).catch(() => {});
-    request<GraphStatus>('/graph/status', { signal: controller.signal }).then(setGraph).catch(() => {});
-    return () => controller.abort();
-  }, [refresh]);
+    if (mode !== 'chatgpt') return;
+    const update = () => request<Auth>('/provider/auth/status').then(setAuth).catch(e => setError(errorMessage(e)));
+    void update(); window.addEventListener('focus', update);
+    return () => window.removeEventListener('focus', update);
+  }, [mode]);
   useEffect(() => {
     if (mode !== 'chatgpt' || !auth?.connected) return;
-    request<{ models: { id: string; label: string }[] }>('/provider/models').then(result => setModels(result.models)).catch(reason => setError(errorMessage(reason)));
+    request<{models: typeof models}>('/provider/models').then(result => {
+      setModels(result.models);
+      setModel(old => result.models.some(m => m.id === old) ? old : result.models[0]?.id || '');
+    }).catch(e => setError(errorMessage(e)));
   }, [mode, auth?.connected]);
-  async function save() {
-    setBusy(true); setError(''); setSaved('');
-    try {
-      if (tab === 'model') {
-        const result = await request<ProviderInfo>('/provider/config', { method: 'POST', body: JSON.stringify({ mode, model: model.trim() || undefined }) });
-        setMode(result.mode); setModel(result.mode === 'demo' ? '' : result.model);
-      } else if (value) setValue(await settingsApi.update(value));
-      onSaved(); setSaved('Global settings saved. These defaults apply across workspaces.');
-    } catch (reason) { setError(errorMessage(reason)); }
-    finally { setBusy(false); }
-  }
-  function number(section: 'research' | 'memory' | 'context', key: string, next: number | null) {
-    setValue(old => old ? { ...old, [section]: { ...old[section], [key]: next, ...(section === 'context' && key === 'modelContextTokens' ? { modelContextModel: next === null ? null : provider.model } : {}) } } : old);
-  }
-  const operational = tab === 'research' || tab === 'memory' || tab === 'usage';
-  return <Modal title="Settings" subtitle="One configuration for Atlas. Changes apply across all your workspaces." onClose={() => { if (!busy) onClose(); }} wide>
-    <div className="global-settings-layout">
-      <nav className="global-settings-nav" aria-label="Settings sections">{tabs.map(([id, label, Icon]) => <button key={id} className={tab === id ? 'active' : ''} aria-current={tab === id ? 'page' : undefined} disabled={busy} onClick={() => { setTab(id); setError(''); setSaved(''); }}><Icon size={17}/><span>{label}</span></button>)}</nav>
-      <div className="global-settings-content">
-        {error && <div className="inline-error" role="alert">{error}{!value && <button className="text-button" onClick={() => setRefresh(key => key + 1)}>Retry settings</button>}</div>}
-        {saved && <div className="inline-success" role="status"><Check size={15}/>{saved}</div>}
-        {operational && !value ? <div className="chat-loading"><LoaderCircle size={19} className="spin"/>Loading global settings…</div> : null}
-        {tab === 'research' && value && <div className="form-fields"><h3>Let Atlas follow the question.</h3><p>Within an approved research area, Atlas can look up sources, investigate related questions, and delegate useful work. New directions come back to you for approval.</p><div className="note-card"><Sparkles size={19}/><p>Research stops when the question is answered, further reading stops helping, or a concrete experiment is needed. Pause or redirect it from the conversation at any time.</p></div><label>Researchers working at once<input aria-label="Concurrent researchers" type="number" min={1} max={8} value={value.research.concurrentAgents} onChange={event => number('research', 'concurrentAgents', Number(event.target.value))}/><span className="field-hint">A simple question can use one researcher. Parallel work is available when useful.</span></label><ResearchProgressSettings value={value} onChange={setValue}/><p className="field-hint">Optional owner ceilings live under Usage & limits. You do not need to configure a budget for each chat or approve every routine lookup.</p></div>}
-        {tab === 'memory' && value && <div className="form-fields"><h3>Keep the research understandable.</h3><label className="settings-toggle"><input type="checkbox" checked={value.memory.automaticSummaries} onChange={event => setValue({ ...value, memory: { ...value.memory, automaticSummaries: event.target.checked } })}/><span><strong>Maintain research summaries automatically</strong><small>Update affected topics and their parents as evidence changes. Original findings and sources stay authoritative.</small></span></label><label className="settings-toggle"><input type="checkbox" checked={value.memory.automaticCompaction} onChange={event => setValue({ ...value, memory: { ...value.memory, automaticCompaction: event.target.checked } })}/><span><strong>Maintain conversation memory automatically</strong><small>Retain goals, constraints, and decisions as a chat grows. The full original transcript remains available.</small></span></label><label className="settings-toggle"><input type="checkbox" checked={value.context.adaptive} onChange={event => setValue({ ...value, context: { ...value.context, adaptive: event.target.checked } })}/><span><strong>Allocate context automatically</strong><small>Use summaries and relevant evidence first, then retrieve supporting details as needed.</small></span></label><p className="field-hint">These settings apply to every workspace. Chat documents stay in their conversation; importing them makes the knowledge reusable throughout the workspace.</p></div>}
-        {tab === 'usage' && value && <div className="form-fields"><h3>Usage & limits</h3>{usage && <><div className="global-usage-grid"><div><strong>{usage.modelCallsToday.toLocaleString()}</strong><span>model requests today</span></div><div><strong>{usage.summaryCallsToday.toLocaleString()}</strong><span>summary requests today</span></div><div><strong>{usage.inputTokens?.toLocaleString() ?? 'Unknown'}</strong><span>reported input tokens</span></div><div><strong>{usage.outputTokens?.toLocaleString() ?? 'Unknown'}</strong><span>reported output tokens</span></div></div><p className="field-hint">{usage.notice}{!usage.usageComplete ? ' Some provider usage is not reported.' : ''}</p></>}<OptionalResearchCeilings value={value} onChange={setValue}/><details className="global-advanced-settings"><summary>Memory maintenance limits</summary><div className="settings-number-grid"><label>Summary requests per day<input type="number" min={1} max={5000} value={value.memory.summaryDailyCallLimit} onChange={event => number('memory', 'summaryDailyCallLimit', Number(event.target.value))}/></label><label>Conversation memory threshold<input type="number" min={2000} max={262144} value={value.memory.compactionThresholdTokens} onChange={event => number('memory', 'compactionThresholdTokens', Number(event.target.value))}/></label></div></details><details className="global-advanced-settings"><summary>Model context configuration</summary><p>Context estimates are approximate. Configure a verified model capacity when known; Atlas otherwise uses the fallback input allowance below.</p><div className="settings-number-grid"><label>Model context capacity<input aria-label="Model context capacity" type="number" min={16384} max={2000000} placeholder="Unknown" value={value.context.modelContextTokens ?? ''} onChange={event => number('context', 'modelContextTokens', event.target.value ? Number(event.target.value) : null)}/><span className="field-hint">{value.context.modelContextModel ? `Saved capacity for ${value.context.modelContextModel}. ` : ''}Editing binds this capacity to {provider.model || 'the selected model'}.</span></label><label>Fallback input allowance<input type="number" min={12288} max={262144} value={value.context.inputTokenLimit} onChange={event => number('context', 'inputTokenLimit', Number(event.target.value))}/></label><label>Output reserve<input type="number" min={1024} max={32768} value={value.context.outputReserveTokens} onChange={event => number('context', 'outputReserveTokens', Number(event.target.value))}/></label></div></details>{!!usage?.recentSummaryRuns.length && <details className="global-advanced-settings"><summary>Recent summary activity</summary><ul className="global-summary-history">{usage.recentSummaryRuns.map(run => <li key={run.id}><strong>{nodes.find(node => node.id === run.nodeId)?.title || 'Research topic'}</strong><span>{run.status} · {serverDate(run.createdAt).toLocaleString()}</span>{run.error && <p>{run.error}</p>}</li>)}</ul></details>}</div>}
-        {tab === 'model' && <div className="form-fields"><h3>AI provider</h3><label>Model provider<select value={mode} onChange={event => setMode(event.target.value as ProviderInfo['mode'])}><option value="demo">Demo · no live model</option><option value="chatgpt">ChatGPT subscription</option><option value="openai">OpenAI API</option></select></label>{mode === 'demo' && <p>Demo responses illustrate the workflow. No model credentials, live research, or subscription allowance is used.</p>}{mode === 'chatgpt' && <div className="auth-card"><strong>{auth?.connected ? 'ChatGPT connected' : 'Connect ChatGPT'}</strong>{auth?.email && <p>{auth.email}</p>}<p>{auth?.detail || 'Sign in to check account eligibility and available models.'}</p>{auth?.connected ? <button type="button" className="button secondary" disabled={busy} onClick={async () => { setBusy(true); try { await request('/provider/auth/logout', { method: 'POST', body: '{}' }); setAuth({ connected: false, planEnabled: false, detail: 'Disconnected.' }); onSaved(); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}><LogOut size={15}/>Disconnect</button> : <button type="button" className="button primary" disabled={busy} onClick={async () => { setBusy(true); setError(''); try { const result = await request<{ authorizationUrl: string }>('/provider/auth/start', { method: 'POST', body: '{}' }); const destination = new URL(result.authorizationUrl); if (destination.protocol !== 'https:' || destination.hostname !== 'auth.openai.com') throw new Error('The sign-in URL is not an official OpenAI endpoint.'); window.location.assign(destination.href); } catch (reason) { setError(errorMessage(reason)); setBusy(false); } }}><ExternalLink size={15}/>Sign in with ChatGPT</button>}</div>}{mode === 'openai' && <div className="note-card"><KeyRound size={19}/><p>Uses the API key configured on your .NET server. API usage is billed separately from ChatGPT; the key stays out of the browser.</p></div>}{mode !== 'demo' && <label>Model{mode === 'chatgpt' && models.length ? <select value={model} onChange={event => setModel(event.target.value)}>{models.map(item => <option key={item.id} value={item.id}>{item.label || item.id}</option>)}</select> : <input value={model} onChange={event => setModel(event.target.value)} maxLength={150} placeholder="Available model ID"/>}</label>}<p className="field-hint">Currently using {provider.label} · {provider.model}. Your selected provider is used across workspaces. Resuming research or retrying an investigation uses this selection for its next execution; earlier call records retain their original model.</p></div>}
-        {tab === 'agents' && <><h3>Connections for this Atlas instance</h3><AgentConnections initialView={agentRequestsInitially ? 'submissions' : 'connections'} workspace={workspace} nodes={nodes} selectedId={selectedId} onBusy={setBusy} onChanged={onSaved} onOpenRequest={onOpenRequest}/></>}
-        {tab === 'appearance' && <div className="appearance-settings"><h3>Make yourself at home.</h3><p>Your display preference applies to every workspace on this device.</p><div className="theme-options" role="group" aria-label="Color theme">{(['light', 'dark', 'system'] as ThemeMode[]).map(option => <button type="button" key={option} className={theme === option ? 'active' : ''} aria-pressed={theme === option} onClick={() => { setTheme(option); applyTheme(option); }}>{option === 'light' ? <Sun size={23}/> : option === 'dark' ? <Moon size={23}/> : <Monitor size={23}/>}<strong>{option[0].toUpperCase() + option.slice(1)}</strong><small>{option === 'system' ? 'Follow your device' : option === 'light' ? 'White canvas, dark ink' : 'Dark canvas, soft white'}</small>{theme === option && <CheckCircle2 size={16}/>}</button>)}</div></div>}
-        {tab === 'data' && <div className="form-fields"><h3>Research data</h3><p>These actions apply to <strong>{workspace.name}</strong>. Workspace instructions describe this project; operational settings above apply everywhere.</p><div className="settings-data-actions"><button className="button secondary" onClick={() => onDataAction('instructions')}><Settings2 size={16}/>Workspace instructions</button><button className="button secondary" onClick={() => onDataAction('import')}><FileUp size={16}/>Import research</button><button className="button secondary" onClick={() => onDataAction('imports')}><Archive size={16}/>Imported documents</button><button className="button secondary" onClick={() => onDataAction('export')}><Download size={16}/>Export workspace</button><button className="button secondary" onClick={() => onDataAction('restore')}><Database size={16}/>Restore backup</button><button className="button secondary" onClick={() => onDataAction('manage')}><Archive size={16}/>Manage saved research</button><button className="button secondary" onClick={() => onDataAction('organization')}><GitBranch size={16}/>Organize the map</button></div>{graph && <details className="global-advanced-settings"><summary>Graph connection · {graph.status}</summary><p>{graph.detail}</p>{graph.enabled && <button className="button secondary small" disabled={busy} onClick={async () => { setBusy(true); try { await request('/graph/sync', { method: 'POST', body: '{}' }); setSaved('Graph sync requested.'); } catch (reason) { setError(errorMessage(reason)); } finally { setBusy(false); } }}>Sync graph</button>}</details>}</div>}
-      </div>
-    </div>
-    <footer className="modal-footer"><button className="button subtle-button" disabled={busy} onClick={onClose}>Done</button>{(operational || tab === 'model') && <button className="button primary" disabled={busy || (operational && !value)} onClick={() => void save()}>{busy ? <LoaderCircle className="spin" size={16}/> : <Check size={16}/>}Save settings</button>}</footer>
+  return <Modal title="Settings" onClose={onClose}>
+    <nav className="settings-tabs" aria-label="Settings sections">{['Provider','Connections','Data'].map(section =>
+      <button aria-current={tab === section} key={section} disabled={busy}
+        onClick={() => {setTab(section);setError('');setNotice('');}}>{section}</button>)}</nav>
+    {tab === 'Provider' && <div className="form-fields">
+      <label>Model provider<select value={mode} onChange={e => setMode(e.target.value as typeof mode)}>
+        <option value="demo">Demo · local only</option><option value="openai">OpenAI API</option><option value="chatgpt">ChatGPT subscription</option>
+      </select></label>
+      {mode === 'demo' && <p>View saved knowledge and record observations offline. Generated answers and web research require a provider.</p>}
+      {mode === 'openai' && <p>Set OPENAI_API_KEY in the environment that launches ATLAS. API usage is billed separately.</p>}
+      {mode === 'chatgpt' && <>
+        <p>{auth?.email} {auth?.detail}</p>
+        {auth?.connected ? <button className="button secondary" disabled={busy} onClick={() => void run(async () => {
+          await post('/provider/auth/logout'); setAuth(await request<Auth>('/provider/auth/status')); setModels([]);
+        })}>Disconnect ChatGPT</button> : desktop ?
+          <a className="button secondary" href="/?connect=chatgpt" target="_blank" rel="noreferrer"><ExternalLink size={15}/>Continue in browser</a> :
+          <button className="button secondary" disabled={busy} onClick={() => void run(async () => {
+            const {authorizationUrl} = await post<{authorizationUrl: string}>('/provider/auth/start');
+            const url = new URL(authorizationUrl);
+            if (url.protocol !== 'https:' || url.hostname !== 'auth.openai.com') throw Error('Unexpected sign-in address.');
+            location.assign(url.href);
+          })}>Sign in with ChatGPT</button>}
+      </>}
+      {mode !== 'demo' && <label>Model{mode === 'chatgpt' && models.length > 0 ?
+        <select value={model} onChange={e => setModel(e.target.value)}>{models.map(m => <option key={m.id} value={m.id}>{m.label || m.id}</option>)}</select> :
+        <input maxLength={150} value={model} onChange={e => setModel(e.target.value)} placeholder="Model ID"/>}</label>}
+      <button className="button primary" disabled={busy || (mode === 'chatgpt' && !auth?.planEnabled)}
+        onClick={() => void run(async () => {await post('/provider/config', {mode, model:model.trim() || undefined}); setNotice('Provider saved.');})}>Save provider</button>
+      <small>{provider.label} · {provider.detail}</small>
+      <label>Appearance<select defaultValue={readTheme()} onChange={e => applyTheme(e.target.value as ThemeMode)}>
+        <option value="system">System</option><option value="light">Light</option><option value="dark">Dark</option>
+      </select></label>
+    </div>}
+    {tab === 'Connections' && <Connections heads={library.specialists}/>}
+    {tab === 'Data' && <div className="form-fields">
+      <label className="checkbox-field"><input type="checkbox" disabled={busy} defaultChecked={library.policy.enabled}
+        onChange={event => {const button = event.currentTarget; const enabled = button.checked; void run(async () => {
+          try {await libraryApi.policy({enabled});} catch (e) {button.checked = !enabled; throw e;}
+        });}}/>Allow learning</label>
+      <p>Turning learning off blocks new research and knowledge updates, including pending publications. Session history remains available.</p>
+      <small>Up to {library.concurrency} concurrent calls · {library.timeoutSeconds} seconds maximum per call</small>
+      <a className="button secondary" href="/api/library/export" download>Download knowledge as JSON</a>
+      <p>The export contains all revisions and evidence. For a complete backup, quit ATLAS and privately copy the specialists-v2 directory, including sessions and credentials.</p>
+    </div>}
+    {error && <p role="alert">{error}</p>}{notice && <p role="status">{notice}</p>}
+    <footer><button className="button secondary" onClick={onClose}>Done</button></footer>
   </Modal>;
+}
+
+function Connections({heads}: {heads: Specialist[]}) {
+  const [grants, setGrants] = useState<Grant[]>([]);
+  const [setup, setSetup] = useState<Setup>();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [all, setAll] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const active = heads.filter(h => !h.catalog.archived);
+  const label = (id: string) => heads.find(h => h.specialistId === id)?.name ?? 'Unavailable';
+  async function refresh() {
+    const data = await request<{connections: Grant[]; error?: string}>('/connections');
+    setGrants(data.connections); setError(data.error || '');
+  }
+  useEffect(() => {void refresh().catch(e => setError(errorMessage(e)));}, []);
+  if (setup) return <div className="form-fields">
+    <h3>Connect your agent</h3>
+    <p>Save the token in your secret manager now. ATLAS shows it once. Pass it to the agent as ATLAS_AGENT_TOKEN.</p>
+    <label>Access token<input type="password" readOnly value={setup.token} onFocus={e => e.target.select()}/></label>
+    <button className="button secondary" onClick={() => navigator.clipboard.writeText(setup.token).catch(e => setError(errorMessage(e)))}>Copy token</button>
+    <label>Codex configuration<textarea rows={8} readOnly value={'[mcp_servers.atlas]\ncommand = ' + JSON.stringify(setup.command) +
+      '\nargs = ' + JSON.stringify(setup.arguments) + '\nenv_vars = ["ATLAS_AGENT_TOKEN"]\n\n[mcp_servers.atlas.env]\nATLAS_AGENT_URL = "' + setup.url + '"'}/></label>
+    {error && <p role="alert">{error}</p>}
+    <button className="button primary" onClick={() => setSetup(undefined)}>I’ve saved the connection</button>
+  </div>;
+  return <div className="form-fields">
+    {grants.map(({id, permissions:g}) => <div className="connection" key={id}>
+      <div><strong>{g.name}</strong><small>{g.readAll ? 'All specialists' : g.specialists.map(label).join(', ')} · {g.contributeTo ? 'Contribute to ' + label(g.contributeTo) : 'Read only'}{g.inference && ' · Inference'}</small></div>
+      <button className="button secondary" onClick={() => void post('/connections/' + id + '/revoke').then(refresh).catch(e => setError(errorMessage(e)))}>Revoke</button>
+    </div>)}
+    <form className="form-fields" onSubmit={async e => {
+      e.preventDefault();setBusy(true);setError('');
+      const data = new FormData(e.currentTarget);
+      try {
+        const result = await post<Setup>('/connections', {name:data.get('name'), specialists:all ? [] : selected, readAll:all,
+          contributeTo:data.get('target') || null, inference:data.has('inference')});
+        setSetup(result);setSelected([]);setAll(false);await refresh();
+      } catch(e) {setError(errorMessage(e));} finally {setBusy(false);}
+    }}>
+      <h3>New connection</h3>
+      <label>Connection name<input name="name" required maxLength={100} placeholder="e.g. Codex"/></label>
+      <fieldset><legend>Readable specialists</legend>
+        <label className="checkbox-field"><input type="checkbox" checked={all} onChange={e => setAll(e.target.checked)}/>All current and future specialists</label>
+        {!all && active.map(h => <label key={h.specialistId} className="checkbox-field">
+          <input type="checkbox" checked={selected.includes(h.specialistId)}
+            onChange={e => setSelected(e.target.checked ? [...selected,h.specialistId] : selected.filter(v => v !== h.specialistId))}/>{h.name}
+        </label>)}
+        {!active.length && <small>Add a lesson in Specialists to choose individual access.</small>}
+      </fieldset>
+      <small>Access includes each selected specialist’s full history and evidence. Archiving keeps existing access. Revoke to remove access.</small>
+      <label>Allow contributions to<select name="target"><option value="">No contributions</option>
+        {active.filter(h => all || selected.includes(h.specialistId)).map(h => <option key={h.specialistId} value={h.specialistId}>{h.name}</option>)}
+      </select></label>
+      <label className="checkbox-field"><input type="checkbox" name="inference"/>Allow paid answers and research</label>
+      <small>Research also requires a contribution destination. Local context and inspection use no model.</small>
+      <button className="button primary" disabled={busy || (!all && !selected.length)}>Create connection</button>
+      {error && <p role="alert">{error}</p>}
+    </form>
+  </div>;
 }

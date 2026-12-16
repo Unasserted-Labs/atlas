@@ -23,15 +23,13 @@ def free_port():
         return listener.getsockname()[1]
 
 
-def request(base, path, *, data=None, workspace=None):
+def request(base, path, *, data=None, method=None):
     headers = {}
-    if workspace:
-        headers["X-Atlas-Workspace"] = workspace
     body = None
     if data is not None:
         body = json.dumps(data).encode("utf-8")
         headers["Content-Type"] = "application/json"
-    with urllib.request.urlopen(urllib.request.Request(base + path, body, headers), timeout=10) as response:
+    with urllib.request.urlopen(urllib.request.Request(base + path, body, headers, method=method), timeout=10) as response:
         return response.read(), response.headers.get("Content-Type", "")
 
 
@@ -41,7 +39,7 @@ def wait_ready(process, base):
         if process.poll() is not None:
             raise RuntimeError(f"Standalone executable exited with code {process.returncode} before becoming ready.")
         try:
-            payload, _ = request(base, "/api/workspaces")
+            payload, _ = request(base, "/api/library")
             json.loads(payload)
             return
         except (OSError, ValueError, urllib.error.URLError):
@@ -60,10 +58,9 @@ def stop(process):
         process.wait(timeout=10)
 
 
-def check_mcp(executable, environment, grant, workspace, base, output):
+def check_mcp(executable, environment, grant, base, output):
     """Use the published stdio server and real loopback grant surface."""
-    configured = grant["configuration"]["mcpServers"]["researchAtlas"]
-    environment = {**environment, **configured["env"]}
+    environment = {**environment, "ATLAS_AGENT_URL": grant["url"], "ATLAS_AGENT_TOKEN": grant["token"]}
     process = subprocess.Popen([str(executable), "--mcp"], env=environment,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=output,
                                text=True, encoding="utf-8", bufsize=1)
@@ -99,21 +96,19 @@ def check_mcp(executable, environment, grant, workspace, base, output):
     try:
         initialized = call(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
             "clientInfo": {"name": "atlas-packaged-smoke", "version": "1.0"}})
-        assert initialized["serverInfo"]["name"] == "research-atlas"
+        assert initialized["serverInfo"]["name"] == "atlas"
         send({"jsonrpc": "2.0", "method": "notifications/initialized"})
         tools = call(2, "tools/list", {})["tools"]
         names = {tool["name"] for tool in tools}
-        assert {"get_research", "get_citation", "request_investigation", "get_request"} <= names
-        assert not any("approve" in name or "provider" in name or "grant" in name for name in names)
-        research = call(3, "tools/call", {"name": "get_research", "arguments": {}})
-        assert not research.get("isError") and workspace["rootNodeId"] in json.dumps(research)
-        denied = call(4, "tools/call", {"name": "request_investigation", "arguments": {
-            "idempotencyKey": "packaged-read-only", "title": "Evidence quality",
-            "question": "How should source provenance be recorded?", "rationale": "Exercise the read-only grant boundary."}})
-        assert denied.get("isError"), "A read-only MCP grant submitted research."
-        request(base, f'/api/integrations/grants/{grant["grant"]["id"]}/revoke', data={}, workspace=workspace["id"])
-        revoked = call(5, "tools/call", {"name": "get_research", "arguments": {}})
-        assert revoked.get("isError"), "The MCP adapter used a revoked grant."
+        assert names == {"atlas_consult", "atlas_context", "atlas_inspect", "atlas_learn", "atlas_remember", "atlas_execution"}
+        context = {"name": "atlas_context", "arguments": {"task": "chunked solver"}}
+        result = call(3, "tools/call", context)
+        assert not result.get("isError") and "synthetic benchmark" in json.dumps(result)
+        denied = call(4, "tools/call", {"name": "atlas_learn", "arguments": {
+            "task": "Investigate chunk boundaries", "idempotencyKey": "read-only"}})
+        assert denied.get("isError"), "A read-only connection started research."
+        request(base, f'/api/connections/{grant["grant"]["id"]}/revoke', data={})
+        assert call(5, "tools/call", context).get("isError"), "The MCP adapter used a revoked connection."
     finally:
         process.stdin.close()
         try:
@@ -136,7 +131,13 @@ def main():
         executable = install / source.name
         shutil.copy2(source, executable)
         executable.chmod(executable.stat().st_mode | 0o100)
-        data_dir = directory / "research"
+        data_dir = directory / "data"
+        data_dir.mkdir()
+        original = data_dir / "atlas.db"
+        original.write_bytes(b"untouched")
+        older = data_dir / "specialists-v1"
+        older.mkdir()
+        (older / "keep.json").write_text("{}")
         log = directory / "host.log"
         port = free_port()
         agent_port = free_port()
@@ -155,7 +156,6 @@ def main():
             "Research__DataPath": str(data_dir / "provider"),
             "OpenAI__ApiKey": "",
             "OPENAI_API_KEY": "",
-            "Omnigraph__Url": "",
             "Integrations__AgentPort": str(agent_port),
         })
 
@@ -178,24 +178,36 @@ def main():
                     assert asset, "The document does not reference an embedded JavaScript asset."
                     javascript, asset_type = request(base, asset.group(1))
                     assert javascript and "javascript" in asset_type, "The embedded JavaScript asset was not served."
-                    payload, _ = request(base, "/api/workspaces", data={"name": "Standalone verification", "seedExample": False})
-                    workspace = json.loads(payload)
-                    state, _ = request(base, "/api/state", workspace=workspace["id"])
-                    assert json.loads(state)["workspace"]["name"] == "Standalone verification"
-                    payload, _ = request(base, "/api/integrations/grants", workspace=workspace["id"], data={
-                        "name": "Packaged MCP verification", "scopeNodeId": workspace["rootNodeId"], "capabilities": ["read"]})
-                    grant = json.loads(payload)
-                    check_mcp(executable, environment, grant, workspace, base, output)
+                    report = {"text": "synthetic benchmark for a chunked solver", "mode": "remember",
+                              "specialist": "Chunked solver", "idempotencyKey": "packaged-report"}
+                    saved, _ = request(base, "/api/library/turns", data=report)
+                    snapshot = json.loads(saved)["result"]["published"]["id"]
+                    owner = json.loads(saved)["result"]["published"]["revision"]["specialistId"]
+                    payload, _ = request(base, "/api/connections", data={
+                        "name": "Packaged MCP verification", "specialists": [owner]})
+                    check_mcp(executable, environment, json.loads(payload), base, output)
+                    assert json.loads(request(base, "/api/connections")[0])["connections"] == []
+                    for retired in ("/api/workspaces", "/research"):
+                        try:
+                            request(base, retired)
+                            raise AssertionError(f"Unexpected route {retired}")
+                        except urllib.error.HTTPError as e:
+                            assert e.code == 404
                 finally:
                     stop(process)
 
-            # A second start with the same data directory must retain accepted research.
+            # A second start with the same data directory must retain the original snapshot.
             with log.open("ab") as output:
                 process = start(output)
                 try:
                     wait_ready(process, base)
-                    state, _ = request(base, "/api/state", workspace=workspace["id"])
-                    assert json.loads(state)["workspace"]["rootNodeId"] == workspace["rootNodeId"]
+                    assert original.read_bytes() == b"untouched" and (older / "keep.json").read_text() == "{}"
+                    assert (data_dir / "specialists-v2" / "library").is_dir()
+                    assert list(data_dir.rglob("*.db")) == [original]
+                    repeated, _ = request(base, "/api/library/turns", data=report)
+                    assert json.loads(repeated)["result"]["published"]["id"] == snapshot
+                    history, _ = request(base, "/api/library/snapshot/" + snapshot)
+                    assert json.loads(history)["history"] == [snapshot]
                 finally:
                     stop(process)
         except BaseException:
@@ -204,7 +216,7 @@ def main():
             raise
 
         assert list(install.iterdir()) == [executable], "The app wrote runtime data beside its executable."
-        print("PASS: isolated executable serves embedded UI/API, preserves a workspace across restarts, and runs MCP stdio with enforced read-only and revocation checks, without SDK or Node on PATH.")
+        print("PASS: isolated executable serves embedded UI/API, preserves old files and specialist history across restarts, and runs MCP stdio with enforced read-only and revocation checks, without SDK or Node on PATH.")
 
 
 if __name__ == "__main__":
