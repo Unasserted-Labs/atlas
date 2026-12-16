@@ -24,6 +24,7 @@ test('project history, corrections, read-only pins and branches are usable witho
     await page.getByRole('textbox', {name: 'Record text', exact: true}).fill(original);
     await field('Checkpoint summary').fill('Initial experiment');
     await button('Save checkpoint').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(original, {exact: true})).toBeVisible();
     await button('View evidence').click();
     await button('Correct record').click();
@@ -31,6 +32,7 @@ test('project history, corrections, read-only pins and branches are usable witho
     await field('Basis').fill('Water tank regression');
     await field('Checkpoint summary').fill('Correct the solver decision');
     await button('Save checkpoint').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(revised, {exact: true})).toBeVisible();
     await expect(page.getByText(original)).toHaveCount(0);
     await button('History').click();
@@ -58,15 +60,16 @@ test('project history, corrections, read-only pins and branches are usable witho
     });
     await expect(page.getByRole('textbox', {name: 'Record text', exact: true})).toHaveValue('# Verify conservation');
     await button('Save checkpoint').click();
-    await expect(page.getByText('# Verify conservation')).toBeVisible();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(page.getByRole('article').getByText('# Verify conservation', {exact: true})).toBeVisible();
     await field('Knowledge branch').selectOption('main');
     await button('Switch branch').click();
     await expect(field('Knowledge branch')).toHaveValue('main');
     await expect(page.getByText(revised)).toBeVisible();
-    await expect(page.getByText('# Verify conservation')).toHaveCount(0);
+    await expect(page.getByRole('article').getByText('# Verify conservation', {exact: true})).toHaveCount(0);
     await button('Merge').click();
     await button('Merge branch').click();
-    await expect(page.getByText('# Verify conservation')).toBeVisible();
+    await expect(page.getByRole('article').getByText('# Verify conservation', {exact: true})).toBeVisible();
     await button('History').click();
     await page.getByRole('article').first().getByText('View changes').click();
     await expect(page.getByRole('dialog')).toContainText('Verification');
