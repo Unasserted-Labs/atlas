@@ -12,7 +12,8 @@ public sealed partial class SpecialistLibrary
         var plan = run.Plan ?? new Plan(run.Question, run.Mode == "chat" ? "ask" : run.Mode,
             run.SnapshotIds, run.SnapshotIds, null, null, null, null, "v1", "unknown", 120);
         Result? result = run.Status == "completed" ? new(run.Answer ?? "",
-            run.Publication is null ? null : Resolve(run.Publication.SnapshotId), run.Usage) : null;
+            run.Publication is null ? null : Resolve(run.Publication.SnapshotId, plan.Project), run.Usage,
+            run.Changes?.Select(c => Resolve(c.SnapshotId, plan.Project)).ToArray()) : null;
         return new(run.Id, run.SessionId, run.Actor, run.CreatedAt, run.Status, plan, result, run.Error,
             progress.GetValueOrDefault(run.Id));
     }
@@ -29,11 +30,11 @@ public sealed partial class SpecialistLibrary
         lock (Gate) return Project(Require(id, actor));
     }
 
-    public object Activity(int offset)
+    public object Activity(int offset, string? project = null)
     {
-        lock (Gate) return store.Runs().OrderByDescending(r => r.CreatedAt).Skip(Math.Max(0, offset)).Take(50)
+        lock (Gate) return store.Runs().Where(r => r.Plan?.Project == project).OrderByDescending(r => r.CreatedAt).Skip(Math.Max(0, offset)).Take(50)
             .Select(r => new { r.Id, r.SessionId, r.Actor, Created = r.CreatedAt,
-                r.Status, Text = Clip(r.Question, 100), r.Mode, SnapshotId = r.Publication?.SnapshotId, r.Error }).ToArray();
+                r.Status, Text = Clip(r.Question, 100), r.Mode, r.Plan?.Decision, Changed = r.Changes?.Length, r.Usage, SnapshotId = r.Publication?.SnapshotId, r.Error }).ToArray();
     }
 
     public Execution[] Session(string session, int offset = 0, int limit = 20)
@@ -74,7 +75,15 @@ public sealed partial class SpecialistLibrary
             }
             var added = new Contribution(actor == "owner" ? "user report" : "external report", plan.Text,
                 plan.Provenance ?? "Reported in chat", plan.Limitations ?? "Self-reported. Not independently verified.", [], []);
-            var completed = Finish(run, "Recorded as an observation.", added, null);
+            // Persist a reservation so a crash after manifest replacement can recover this exact batch.
+            store.SaveRun(run);
+            SpecialistRun completed;
+            try { completed = Finish(run, "Recorded as an unverified report.", added, null); }
+            catch
+            {
+                store.SaveRun(store.RecoverPublication(run) ?? run with { Status = "failed", Error = "Report validation or publication failed." });
+                throw;
+            }
             return (Project(completed), false);
         }
     }
@@ -85,6 +94,7 @@ public sealed partial class SpecialistLibrary
         {
             var run = Require(id);
             if (run.Status != "queued") return false;
+            if (run.Mode == "learn") store.RequireLearning(run.Plan?.Project, false);
             store.SaveRun(run with { Status = "running" });
             return true;
         }
@@ -122,26 +132,39 @@ public sealed partial class SpecialistLibrary
     private SpecialistRun Finish(SpecialistRun run, string answer, Contribution? added, ResearchUsage? usage)
     {
         Check(answer);
-        Publication? published = null;
-        if (added is not null)
-        {
-            var plan = run.Plan!;
-            var snapshot = Append("learn:" + run.Id, run.Fingerprint, plan.Target!, plan.Parent, plan.Basis, run.Actor, added);
-            published = new(snapshot.Id, snapshot.Revision.SpecialistId, snapshot.Revision.Version);
-        }
-        var finished = run with { Status = "completed", Answer = answer, Publication = published, Usage = usage };
+        var plan = run.Plan!;
+        var deltas = added is null ? [] : Curate(run, added);
+        Publication[] published = deltas.Length == 0 ? [] : store.PublishMany("learn:" + run.Id,
+            run.Actor, run.Fingerprint, deltas, plan.Project, plan.Routine);
+        if (published.Length == 0 && added is not null)
+            answer = (run.Mode == "learn" ? answer + "\n\n" : "") + "No distinct reusable lesson was saved.";
+        var finished = run with { Status = "completed", Answer = answer, Publication = published.FirstOrDefault(),
+            Changes = published, Usage = usage };
         store.SaveRun(finished);
         return finished;
     }
 
-    internal (Package Context, ChatTurn[] History) Inputs(Execution run)
+    private ChatTurn[] Recent(string session, int tokens)
+    {
+        List<ChatTurn> history = [];
+        foreach (var t in store.Runs().Where(t => t.SessionId == session && t.Status == "completed" && t.Answer is not null)
+            .OrderByDescending(t => t.CreatedAt).Take(16))
+        {
+            ChatTurn[] pair = [new("user", t.Question), new("assistant", t.Answer!)];
+            var cost = Atlas.Api.Context.ContextPolicy.EstimateTokens(Encode(pair));
+            if (cost > tokens) continue;
+            history.InsertRange(0, pair);
+            tokens -= cost;
+        }
+        return [.. history];
+    }
+
+    internal (Package Context, ChatTurn[] History) Inputs(Execution run, int budget)
     {
         lock (Gate)
         {
-            var history = Session(run.SessionId, limit: 5).Where(t => t.Status == "completed")
-                .SelectMany(t => new[] { new ChatTurn("user", Clip(t.Plan.Text, 750)),
-                    new ChatTurn("assistant", Clip(t.Result!.Answer, 1250)) }).ToArray();
-            return (Build(run.Plan.Text, run.Plan.Basis, 8000), history);
+            var history = Recent(run.SessionId, Math.Min(4000, budget / 3));
+            return (Build(run.Plan.ResolvedTask ?? run.Plan.Text, run.Plan.Basis, run.Plan.Project, Math.Min(3000, budget / 3)), history);
         }
     }
 }

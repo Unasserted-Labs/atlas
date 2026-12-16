@@ -1,4 +1,6 @@
-# Persistent specialists · experimental design
+# Persistent specialists · original preview design
+
+For the current implementation see [ATLAS V1](expertise-v1-design.md). The scope and permission rules below describe the earlier preview.
 
 A default local library spans projects. Chat starts without a workspace. An instance owns one session, whose turns record exactly which revisions were selected. Discussion can use a model but has no search, delegation or publication authority. Explicit research authorizes one bounded investigation and a supported contribution. Remember records a report with attribution. The calling agent still owns the engineering objective.
 

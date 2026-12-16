@@ -91,7 +91,7 @@ public sealed class SpecialistWorker(SpecialistLibrary library, SpecialistExecut
         {
             using var scope = scopes.CreateScope();
             var auth = scope.ServiceProvider.GetRequiredService<GrantAuthorization>();
-            await auth.RequireActiveControlAsync(turn.Actor["agent:".Length..], ct);
+            await auth.RequireActiveControlAsync(turn.Actor["agent:".Length..], ct, turn.Plan.Project);
             return action();
         }
         finally { runtime.Writes.Release(); }
@@ -106,7 +106,7 @@ public sealed class SpecialistWorker(SpecialistLibrary library, SpecialistExecut
             throw AtlasProblem.Conflict("The configured provider changed.");
         var policy = new ContextPolicy(configuration, engine, settings);
         var budget = Math.Min(settings.Current.Context.InputTokenLimit, 32768);
-        var (package, history) = library.Inputs(turn);
+        var (package, history) = library.Inputs(turn, budget);
         var instructions = package.Guidance + " " + package.Limitations;
         Task Progress(ChatProgress update, CancellationToken token)
         {
@@ -128,18 +128,18 @@ public sealed class SpecialistWorker(SpecialistLibrary library, SpecialistExecut
         var context = package.Evidence + "\nRecent discussion for orientation only, unverified:\n" + Encode(history);
         var output = await engine.ResearchAsync(new(plan.Target!, plan.Text, instructions, context)
         {
-            InputTokenBudget = budget, OutputReserveTokens = policy.OutputReserveTokens,
+            Curate = true, InputTokenBudget = budget, OutputReserveTokens = policy.OutputReserveTokens,
             ModelContextTokens = policy.ModelContextTokens, ExpectedProvider = info, Progress = Progress
         }, ct);
         var demo = info.Mode == "demo";
         var claims = output.Findings.Where(f => demo || (f.SourceIndexes.Length > 0 &&
                 f.SourceIndexes.All(i => i >= 0 && i < output.Sources.Count)))
-            .Select(f => new Claim(f.Text, f.SourceIndexes, f.Confidence)).ToArray();
+            .Select(f => new Claim(f.Text, f.SourceIndexes, f.Confidence, Kind: f.Kind, Topic: f.Topic)).ToArray();
         if (claims.Length == 0) throw AtlasProblem.Invalid("No supported findings.");
         var added = new Contribution(demo ? "simulated research" : "research synthesis", output.Summary,
             $"{info.Mode} / {info.Model}", demo ? "Simulation only. No web or model calls." :
             "Source URLs were observed by the provider. Findings and summaries are interpretations. Check primary evidence.",
-            claims, output.Sources.Select(s => new Reference(s.Title, s.Url, s.Excerpt)).ToArray());
+            claims, output.Sources.Select(s => new Reference(s.Title, s.Url, s.Excerpt)).ToArray(), output.Subject);
         return (output.Summary, added, output.Usage);
     }
 }

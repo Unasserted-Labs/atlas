@@ -1,11 +1,16 @@
 namespace Atlas.Api.Research;
 
 public record EvidenceSource(string Title, string Url, string Excerpt);
-public record EvidenceFinding(string Text, int[] SourceIndexes, string Confidence);
+public record EvidenceFinding(string Text, int[] SourceIndexes, string Confidence)
+{
+    public string? Topic { get; init; }
+    public string? Kind { get; init; }
+}
 public record SuggestedTopic(string Title, string Question, string Rationale, string TopicExplanation = "",
     string ParentRelevance = "", string ExpectedOutcome = "", string EvidenceGap = "", int Priority = 3, string? ParentNodeId = null);
 public record ResearchInput(string Title, string Question, string Instructions, string Context)
 {
+    public bool Curate { get; init; }
     public EngineInfo? ExpectedProvider { get; init; }
     public ReadOnlyKnowledgeSession? Knowledge { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
@@ -19,7 +24,10 @@ public record ResearchUsage(long? InputTokens = null, long? OutputTokens = null,
 /// Content is not validated evidence until ChatAsync completes. Never contains raw reasoning or tool arguments.</summary>
 public record ChatProgress(string Kind, int Ordinal, string? Text = null, string? ResponseId = null,
     ResearchUsage? Usage = null, string? Outcome = null);
-public record ResearchOutput(string Summary, IReadOnlyList<EvidenceSource> Sources, IReadOnlyList<EvidenceFinding> Findings, IReadOnlyList<SuggestedTopic> Proposals, ResearchUsage? Usage = null);
+public record ResearchOutput(string Summary, IReadOnlyList<EvidenceSource> Sources, IReadOnlyList<EvidenceFinding> Findings, IReadOnlyList<SuggestedTopic> Proposals, ResearchUsage? Usage = null)
+{
+    public string? Subject { get; init; }
+}
 public record ChatInput(string Question, string Instructions, string Context, IReadOnlyList<ChatTurn> History, string Mode = "research")
 {
     public bool Unified { get; init; }

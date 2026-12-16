@@ -15,6 +15,12 @@ const navigation = [['Chat', MessageCircle], ['Specialists', Waypoints], ['Activ
 const examples = ['Explain cellular automata.', 'Research granular matter simulation.', 'What did we previously learn about sparse chunks?'];
 
 export default function SpecialistHome({workspaces, activeId}: {workspaces: Workspace[]; activeId: string | null}) {
+  const [project, setProject] = useState<string>();
+  return <LibraryHome key={project || 'domain'} {...{workspaces, activeId, project, setProject}}/>;
+}
+
+function LibraryHome({workspaces, activeId, project, setProject}: {workspaces: Workspace[]; activeId: string | null;
+  project?: string; setProject: (value?: string) => void}) {
   const [library, setLibrary] = useState<Library>();
   const [view, setView] = useState<View>('Chat');
   const [selected, setSelected] = useState('');
@@ -28,7 +34,6 @@ export default function SpecialistHome({workspaces, activeId}: {workspaces: Work
   const [pin, setPin] = useState<Snapshot>();
   const [draft, setDraft] = useState('');
   const [mode, setMode] = useState('auto');
-  const [target, setTarget] = useState('');
   const [busy, setBusy] = useState(false);
   const [retry, setRetry] = useState<Prompt>();
   const [hasOlder, setHasOlder] = useState(false);
@@ -38,10 +43,10 @@ export default function SpecialistHome({workspaces, activeId}: {workspaces: Work
   const waiting = active(last);
   const agentSession = last && last.actor !== 'owner';
   const refresh = useCallback(async () => {
-    const [data, events] = await Promise.all([libraryApi.read(), libraryApi.activity(offset)]);
+    const [data, events] = await Promise.all([libraryApi.read(project), libraryApi.activity(offset, project)]);
     setLibrary(data);
     setActivity(events);
-  }, [offset]);
+  }, [offset, project]);
   useEffect(() => {
     void refresh().catch(e => setError(errorMessage(e)));
     const timer = setInterval(() => {
@@ -68,7 +73,7 @@ export default function SpecialistHome({workspaces, activeId}: {workspaces: Work
   useEffect(() => { bottom.current?.scrollIntoView({block: 'nearest'}); }, [last?.id, last?.status, view]);
 
   function start(snapshot?: Snapshot) {
-    setPin(snapshot); setTurns([]); setHasOlder(false); setDraft(''); setTarget('');
+    setPin(snapshot); setTurns([]); setHasOlder(false); setDraft('');
     setMode(snapshot ? 'ask' : 'auto'); setError(''); setRetry(undefined); setView('Chat');
     requestAnimationFrame(() => input.current?.focus());
   }
@@ -80,24 +85,24 @@ export default function SpecialistHome({workspaces, activeId}: {workspaces: Work
   async function openSession(id: string) {
     const page = await libraryApi.session(id);
     const pinned = page[0]?.plan.pins[0];
-    start(pinned ? (await libraryApi.inspect(pinned)).snapshot : undefined);
+    start(pinned ? (await libraryApi.inspect(pinned, project)).snapshot : undefined);
     setTurns(page); setHasOlder(page.length === 20);
   }
   function send() {
     if (!draft.trim() || waiting || busy || agentSession) return;
     const request: Prompt = {text: draft.trim(), mode, idempotencyKey: retry?.idempotencyKey ?? crypto.randomUUID(),
       sessionId: last?.sessionId, pins: !last && pin ? [pin.id] : undefined,
-      specialist: mode === 'learn' && target.trim() ? target.trim() : undefined};
+      project};
     void run(async () => {
       setRetry(request);
       const accepted = await libraryApi.send(request);
-      setRetry(undefined); setDraft(''); setTarget(''); setMode(pin ? 'ask' : 'auto');
+      setRetry(undefined); setDraft(''); setMode(pin ? 'ask' : 'auto');
       setTurns(old => [...old, accepted]);
       await refresh();
     });
   }
   async function showSettings() {
-    const state = await api.state(undefined, activeId);
+    const state = await api.state(undefined, project || activeId);
     setSettings(state);
   }
   useEffect(() => {
@@ -143,6 +148,10 @@ export default function SpecialistHome({workspaces, activeId}: {workspaces: Work
     </aside>
     <main className="sp-main">
       <header className="sp-toolbar"><strong>{view}</strong>
+        <select aria-label="Expertise scope" disabled={busy || !!draft} value={project || ''} onChange={e => setProject(e.target.value || undefined)}>
+          <option value="">Shared expertise</option>
+          {workspaces.map(w => <option key={w.id} value={w.id}>Project · {w.name}</option>)}
+        </select>
         <button onClick={() => void run(showSettings)}>{library?.provider.mode === 'demo' ? 'Demo · simulated' : library?.provider.label}<ChevronRight size={14}/></button>
       </header>
       {notice && <div role="status" className="sp-note">{notice} <button onClick={() => setNotice('')}>Dismiss</button></div>}
@@ -160,14 +169,16 @@ export default function SpecialistHome({workspaces, activeId}: {workspaces: Work
           {turns.map(t => <article key={t.id} className="sp-turn">
             <p className="sp-user">{t.plan.text}</p>
             <div className="sp-meta"><AtlasMark small/>Atlas · {t.plan.mode} · {t.status}
-              {t.plan.provider === 'demo' && ' · simulated'}</div>
+              {t.plan.provider === 'demo' && ' · simulated'}{t.plan.decision && ' · ' + t.plan.decision}
+              {t.plan.target && ' · ' + t.plan.target}</div>
             {active(t) && <p role="status">{t.progress || 'Preparing context…'}</p>}
             {t.error && <p role="alert">{t.error}</p>}
             {t.result && <div className="sp-answer"><ReactMarkdown remarkPlugins={[remarkGfm]} skipHtml
               components={{img: () => null, a: ({href, children}) => <a href={href} target="_blank" rel="noreferrer">{children}</a>}}>{t.result.answer}</ReactMarkdown></div>}
             <div className="sp-actions">
               {t.plan.basis.map(id => <button key={id} className="sp-chip" onClick={() => inspect(id)}>Used {library?.specialists.find(s => s.current === id)?.name || id.slice(0, 9)}</button>)}
-              {t.result?.published && <button className="sp-chip saved" onClick={() => inspect(t.result!.published!.id)}>Saved {label(t.result.published)} <ChevronRight size={14}/></button>}
+              {(t.result?.changes ?? (t.result?.published ? [t.result.published] : [])).map(change =>
+                <button key={change.id} className="sp-chip saved" onClick={() => inspect(change.id)}>Saved {label(change)} <ChevronRight size={14}/></button>)}
             </div>
             {t.result?.usage && <small>{t.plan.model} · {t.result.usage.inputTokens ?? '—'} input tokens · {t.result.usage.outputTokens ?? '—'} output · {t.result.usage.searchCalls ?? '—'} searches</small>}
           </article>)}
@@ -185,26 +196,26 @@ export default function SpecialistHome({workspaces, activeId}: {workspaces: Work
                   {!pin && <option value="auto">Automatic</option>}<option value="ask">Ask only</option>
                   <option value="learn">Research &amp; save</option><option value="remember">Remember</option>
                 </select>
-                {mode === 'learn' && <input aria-label="Specialist name" maxLength={140} value={target} placeholder="Specialist name (optional)" onChange={e => {setTarget(e.target.value);setRetry(undefined);}}/>}
                 {waiting && last ? <button type="button" className="button secondary" onClick={() => cancel(last.id)}><Square size={14}/>Stop</button> :
                   <button type="submit" className="button primary" disabled={busy || !draft.trim()} aria-label="Send message">{retry ? 'Retry' : <ArrowUp size={18}/>}</button>}
               </div>
             </form>
-            <small>{mode === 'auto' ? 'Start with “Research” or “Investigate” to research and save, or “Remember” to record an observation.' :
+            <small>{mode === 'auto' ? (library?.policy.enabled === false ? 'Learning is off in this scope. Change it in Settings → Data.' :
+              'Ask naturally. Clear research requests can search the web and save findings. Questions keep knowledge unchanged.') :
               mode === 'ask' ? 'Discussion only. No web research or knowledge updates.' :
-              mode === 'learn' ? 'One investigation, up to 3 minutes. A new name creates a specialization.' : 'Saves your message as a reported observation.'}</small>
+              mode === 'learn' ? 'One investigation, up to 3 minutes. ATLAS routes supported findings.' : 'Saves your message as a reported observation.'}</small>
             {!turns.length && !pin && <div className="sp-examples">{examples.map(example =>
               <button key={example} className="sp-chip" onClick={() => {setDraft(example); setRetry(undefined);input.current?.focus();}}>{example}</button>)}</div>}
           </div>}
       </div>}
-      {view === 'Specialists' && library && <SpecialistBrowser heads={library.specialists} workspaces={workspaces} activeId={activeId}
+      {view === 'Specialists' && library && <SpecialistBrowser project={project} heads={library.specialists} workspaces={workspaces} activeId={activeId}
         selected={selected} inspect={inspect} start={start} refresh={refresh}/>}
       {view === 'Activity' && <div className="sp-scroll"><div className="sp-page">
         <h1>Activity</h1><p>Open a session to review the answer, evidence and usage.</p>
         {!activity.length && <p>No executions yet.</p>}
         {activity.map(row => <div key={row.id} className="sp-event">
           <button disabled={busy} onClick={() => void run(() => openSession(row.sessionId))}>
-            <small>{new Date(row.created).toLocaleString()} · {row.mode} · {row.status}</small>
+            <small>{new Date(row.created).toLocaleString()} · {row.mode} · {row.status} {row.decision && " · " + row.decision} {row.changed ? " · " + row.changed + " saved" : ""}</small>
             <strong>{row.text}</strong>{row.error && <small>{row.error}</small>}
           </button>
           {row.snapshotId && <button className="sp-chip" onClick={() => inspect(row.snapshotId!)}>View revision</button>}
@@ -216,7 +227,7 @@ export default function SpecialistHome({workspaces, activeId}: {workspaces: Work
         </div>
       </div></div>}
     </main>
-    {settings && <GlobalSettings specialists connectChatGpt={connectChatGpt} workspace={settings.workspace} nodes={settings.nodes.filter(n => !n.archivedAt)}
+    {settings && <GlobalSettings specialists project={project} policy={library?.policy} connectChatGpt={connectChatGpt} workspace={settings.workspace} nodes={settings.nodes.filter(n => !n.archivedAt)}
       selectedId={settings.workspace?.rootNodeId || ''} provider={library?.provider ?? settings.provider} initialTab="model"
       onClose={() => {setSettings(null); setConnectChatGpt(false);}} onSaved={() => void run(refresh)}
       onOpenRequest={() => location.assign('/research')} onDataAction={() => location.assign('/research')}/>}
