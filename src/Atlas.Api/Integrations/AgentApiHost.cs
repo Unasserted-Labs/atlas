@@ -1,3 +1,4 @@
+using Atlas.Api.Continuity;
 using System.Net;
 using Atlas.Api.Research;
 using Atlas.Api.Specialists;
@@ -7,7 +8,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 namespace Atlas.Api.Integrations;
 
 /// <summary>A distinct loopback-only surface. It never maps owner APIs, or uses cookies.</summary>
-public sealed class AgentApiHost(Connections connections, SpecialistLibrary library, SpecialistWorker worker, IConfiguration configuration,
+public sealed class AgentApiHost(ProjectRegistry projects, Connections connections, SpecialistLibrary library, SpecialistWorker worker, IConfiguration configuration,
     ILogger<AgentApiHost> logger) : IHostedService, IAsyncDisposable, IDisposable
 {
     private readonly SemaphoreSlim startGate = new(1, 1);
@@ -18,7 +19,7 @@ public sealed class AgentApiHost(Connections connections, SpecialistLibrary libr
 
     public async Task StartAsync(CancellationToken ct)
     {
-        if (connections.List().Length == 0) return;
+        if (connections.List().Length == 0 && projects.List().Length == 0) return;
         try { await EnsureStartedAsync(ct); }
         catch (AtlasProblem) { logger.LogWarning("The local agent listener could not start. Review Agent connections settings for its safe error message."); }
     }
@@ -49,7 +50,10 @@ public sealed class AgentApiHost(Connections connections, SpecialistLibrary libr
                     if (context.Request.Headers.ContainsKey("Origin") || context.Request.Headers["Sec-Fetch-Site"] == "cross-site")
                         throw new AtlasProblem(403, "Browser origin rejected", "The agent listener accepts only local tool clients, not browser requests.");
                     if (context.Request.Host.Host is not ("127.0.0.1" or "localhost" or "[::1]")) throw Connections.Unauthorized();
-                    context.Items[typeof(Connection)] = connections.Authenticate(context);
+                    if (context.Request.Path.StartsWithSegments("/agent/v1/project"))
+                        context.Items[typeof(Project)] = projects.Authenticate(context);
+                    else
+                        context.Items[typeof(Connection)] = connections.Authenticate(context);
                     if (context.Request.Method is not ("GET" or "HEAD") &&
                         !string.Equals(context.Request.ContentType?.Split(';')[0].Trim(), "application/json", StringComparison.OrdinalIgnoreCase))
                         throw new AtlasProblem(415, "JSON required", "Agent mutations require an application/json body.");
@@ -70,6 +74,7 @@ public sealed class AgentApiHost(Connections connections, SpecialistLibrary libr
                     if (!context.Response.HasStarted) await Results.Problem(statusCode: 500, title: "Agent request failed", detail: "The local request could not be completed. Inspect its status or retry with the same idempotency key.").ExecuteAsync(context);
                 }
             });
+            next.MapProjectAdapter(projects);
             next.MapSpecialistTools(connections, library, worker);
             try { await next.StartAsync(ct); }
             catch (Exception) when (!ct.IsCancellationRequested)

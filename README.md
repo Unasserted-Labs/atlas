@@ -6,6 +6,12 @@ ATLAS keeps a local library of expertise that people and coding agents can use a
 - A **snapshot** pins the exact knowledge records and inherited revisions available at that point.
 - A **session** is an independent conversation or task using that context. Asking a question leaves the source snapshots unchanged.
 
+## Carry a decision into a fresh Codex chat
+
+Open **Projects** to opt a local Git checkout into [project continuity](docs/project-continuity.md). After a one-time hook and MCP setup, ATLAS saves supported Codex prompts and final answers in a private project timeline. A related prompt in another session can retrieve excerpts with source IDs. The timeline distinguishes selected evidence from a recorded fetch. This path uses local matching without ATLAS inference. Codex still uses context and may spend a tool turn.
+
+Capture starts off. Project tokens and timelines are separate from specialist access, learning and knowledge exports. Existing chat, research and the six specialist tools continue to work.
+
 ## Install
 
 Download a build from a successful [Standalone executable run](../../actions/workflows/standalone.yml). Choose one package for your OS. Extract the GitHub artifact first.

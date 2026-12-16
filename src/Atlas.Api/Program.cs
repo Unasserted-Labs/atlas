@@ -1,3 +1,4 @@
+using Atlas.Api.Continuity;
 using Atlas.Api.Hosting;
 using Atlas.Api.Integrations;
 using Atlas.Api.Mcp;
@@ -5,6 +6,16 @@ using Atlas.Api.Providers;
 using Atlas.Api.Research;
 using Atlas.Api.Specialists;
 
+if (args is ["--codex-hook"])
+{
+    Environment.ExitCode = await CodexAdapter.RunAsync();
+    return;
+}
+if (args is ["--project-mcp"])
+{
+    Environment.ExitCode = await ProjectMcpHost.RunAsync();
+    return;
+}
 if (args.Contains("--mcp", StringComparer.Ordinal))
 {
     Environment.ExitCode = await AtlasMcpHost.RunAsync();
@@ -21,6 +32,7 @@ builder.Services.AddSingleton(sp => new SpecialistStore(Path.Combine(
     sp.GetRequiredService<ProviderSettings>().DataDirectory, "library")));
 builder.Services.AddSingleton<SpecialistLibrary>();
 builder.Services.AddSingleton<Connections>();
+builder.Services.AddSingleton<ProjectRegistry>();
 builder.Services.AddSingleton<SpecialistWorker>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SpecialistWorker>());
 builder.Services.AddSingleton<AgentApiHost>();
@@ -71,6 +83,7 @@ app.MapGet("/health", () => Results.Ok());
 app.MapProviderEndpoints();
 app.MapSpecialists();
 app.MapConnections();
+app.MapProjects();
 app.MapEmbeddedUi(launch);
 await app.RunAsync();
 
