@@ -135,7 +135,7 @@ internal sealed class ProjectRecall
         if (query.Length == 0) return new([], 0, 0, "No distinctive query terms.");
 
         var replacements = tree.Replacements();
-        var conflicts = tree.Conflicts(replacements);
+        var conflicts = tree.ConflictLinks(replacements).ToLookup(link => link.From, link => link.To);
         var corrections = replacements.Values.ToHashSet();
         var best = new Dictionary<string, Match>();
         foreach (var match in Matches(query, prompt, tree))
@@ -147,28 +147,45 @@ internal sealed class ProjectRecall
             if (!best.TryGetValue(id, out var prior) || prior.Score < score)
                 best[id] = new(id, score, match.Reason);
         }
-        var candidates = best.Values.OrderByDescending(t => t.Score).ThenByDescending(t => active[t.Id].Source.Created)
+        var ranked = best.Values.OrderByDescending(t => t.Score).ThenByDescending(t => active[t.Id].Source.Created)
             .ThenBy(t => t.Id, StringComparer.Ordinal);
+        // Try each direct hit's live opponents immediately, without recursively walking the graph.
+        IEnumerable<Match> Expand()
+        {
+            foreach (var hit in ranked.Take(24))
+            {
+                yield return hit;
+                foreach (var id in conflicts[hit.Id].Order(StringComparer.Ordinal))
+                    if (!seen.Contains(id) && active.TryGetValue(id, out var linked) && linked.Source.SessionId != session)
+                        yield return new(id, hit.Score, "linked conflict");
+            }
+        }
+        var candidates = Expand().DistinctBy(m => m.Id).ToArray();
         List<ProjectTurn> selected = [];
         List<string> reasons = [];
         Dictionary<string, string> cautions = [];
         var tokens = 0;
         foreach (var match in candidates.Take(24))
         {
-            var turn = active[match.Id].Source;
-            List<string> notes = [];
-            if (corrections.Contains(turn.Id)) notes.Add("Owner linked a correction");
-            if (conflicts.Contains(turn.Id)) notes.Add("Unresolved conflict. Verify before use");
-            if (turn.Revision != null && revision != null && revision != turn.Revision) notes.Add("Different Git revision");
-            if (notes.Count > 0) cautions[turn.Id] = string.Join(". ", notes);
-            var package = Package([..selected, turn], prompt, cautions);
-            var cost = ContextPolicy.EstimateTokens(JsonSerializer.Serialize(package, JsonSerializerOptions.Web));
-            if (cost > remaining)
+            ProjectTurn[] trial = [..selected, active[match.Id].Source];
+            // Recompute both sides' cautions before charging the serialized package.
+            Dictionary<string, string> notesById = [];
+            foreach (var turn in trial)
             {
-                cautions.Remove(turn.Id);
-                continue;
+                List<string> notes = [];
+                if (corrections.Contains(turn.Id)) notes.Add("Owner linked a correction");
+                if (conflicts.Contains(turn.Id))
+                    notes.Add(conflicts[turn.Id].Any(id => !trial.Any(t => t.Id == id))
+                        ? "Unresolved conflict. Opposing evidence omitted. Verify before use"
+                        : "Unresolved conflict. Verify before use");
+                if (turn.Revision != null && revision != null && revision != turn.Revision) notes.Add("Different Git revision");
+                if (notes.Count > 0) notesById[turn.Id] = string.Join(". ", notes);
             }
-            selected.Add(turn);
+            var package = Package(trial, prompt, notesById);
+            var cost = ContextPolicy.EstimateTokens(JsonSerializer.Serialize(package, JsonSerializerOptions.Web));
+            if (cost > remaining) continue;
+            cautions = notesById;
+            selected.Add(active[match.Id].Source);
             reasons.Add(match.Reason);
             tokens = cost;
             if (selected.Count == 3) break;
@@ -178,7 +195,7 @@ internal sealed class ProjectRecall
         if (cautions.Count > 0) reason += " " + string.Join(". ", cautions.Values.Distinct()) + ".";
         if (best.Keys.Any(id => corrections.Contains(id) && selected.All(t => t.Id != id)))
             reason += " A matching correction did not fit.";
-        return new(selected.Select(t => t.Id).ToArray(), best.Count - selected.Count, tokens, reason,
+        return new(selected.Select(t => t.Id).ToArray(), best.Keys.Union(candidates.Select(m => m.Id)).Count() - selected.Count, tokens, reason,
             Cautions: cautions.Count > 0 ? cautions : null, Version: 2, Conflicts: selected.Select(t => t.Id).Where(conflicts.Contains).ToArray());
     }
 

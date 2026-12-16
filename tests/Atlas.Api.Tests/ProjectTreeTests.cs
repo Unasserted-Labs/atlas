@@ -149,6 +149,26 @@ public sealed partial class ProjectContinuityTests
     }
 
     [Fact]
+    public async Task Conflict_expansion_reports_omitted_evidence_at_the_three_turn_limit()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var setup = await Bind(owner, "limits");
+        using var client = Adapter(setup);
+        await Capture(client, setup, "base", "Keep atmospheric scattering enabled.");
+        var original = Assert.Single(await Timeline(owner, setup));
+        foreach (var device in new[] { "phones", "tablets", "laptops" })
+        {
+            await Capture(client, setup, device, $"Disable it for {device}.");
+            var source = (await Timeline(owner, setup)).First();
+            (await owner.PostAsJsonAsync(Relation(setup, source.Id), new TurnRelation(Contradicts: original.Id))).EnsureSuccessStatusCode();
+        }
+        var result = await Fetch(client, await Send(client, new("UserPromptSubmit", setup.Project.Root, "query", "1", "Atmospheric scattering")));
+        Assert.Equal(3, result.Evidence.Length);
+        Assert.Contains("Opposing evidence omitted", result.Evidence.Single(e => e.Id == original.Id).Caution);
+    }
+
+    [Fact]
     public async Task Corrections_follow_old_search_terms_without_rewriting_source_turns_or_mixing_projects()
     {
         using var host = new AtlasFactory(Data);
@@ -169,7 +189,17 @@ public sealed partial class ProjectContinuityTests
         (await owner.PostAsJsonAsync(url, new TurnRelation(Contradicts: original.Id))).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Recall, new { prior.Receipt })).StatusCode);
         var conflict = await Fetch(client, await Send(client, query with { SessionId = "two" }));
-        Assert.Contains("Unresolved conflict", conflict.Evidence.First().Caution);
+        Assert.Equal(2, conflict.Evidence.Length);
+        Assert.Contains(conflict.Evidence, e => e.Id == original.Id);
+        Assert.Contains(conflict.Evidence, e => e.Id == newer.Id && e.Prompt == "Disable it for laptops.");
+        Assert.All(conflict.Evidence, e =>
+        {
+            Assert.Contains("Unresolved conflict", e.Caution);
+            Assert.DoesNotContain("omitted", e.Caution);
+        });
+        var reverse = await Fetch(client, await Send(client, new("UserPromptSubmit", root, "reverse", "1", "Disable laptops")));
+        Assert.Contains(reverse.Evidence, e => e.Id == original.Id);
+        Assert.Contains(reverse.Evidence, e => e.Id == newer.Id);
         (await owner.PostAsJsonAsync(url, new TurnRelation(original.Id))).EnsureSuccessStatusCode();
         File.WriteAllText(Path.Join(root, ".git", "HEAD"), new string('b', 40));
         var current = await Fetch(client, await Send(client, query with { SessionId = "three" }));

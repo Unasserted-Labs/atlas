@@ -173,8 +173,11 @@ internal sealed class ProjectTree
         .Where(x => x.Value.Supersedes != null && available.ContainsKey(x.Key))
         .ToDictionary(x => x.Value.Supersedes!, x => x.Key);
 
-    public HashSet<string> Conflicts(Dictionary<string, string> replacements) => edits.Links
+    public HashSet<string> Conflicts(Dictionary<string, string> replacements) =>
+        ConflictLinks(replacements).Select(link => link.From).ToHashSet();
+
+    public IEnumerable<(string From, string To)> ConflictLinks(Dictionary<string, string> replacements) => edits.Links
         .Where(x => x.Value.Contradicts != null && available.ContainsKey(x.Key) && available.ContainsKey(x.Value.Contradicts)
             && !replacements.ContainsKey(x.Key) && !replacements.ContainsKey(x.Value.Contradicts))
-        .SelectMany(x => new[] { x.Key, x.Value.Contradicts! }).ToHashSet();
+        .SelectMany(x => new[] { (x.Key, x.Value.Contradicts!), (x.Value.Contradicts!, x.Key) });
 }
