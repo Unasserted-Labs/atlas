@@ -16,14 +16,14 @@ Send a JSON object containing a stable `client` key, `kind`, `cwd`, `sessionId`,
 | Kind | Codex Desktop source | Additional data | Expected effect |
 |---|---|---|---|
 | start | SessionStart, including resume or compact | None | Provide the current handle and ask the host to open its brief. |
-| prompt | UserPromptSubmit | Optional prompt | Begin an attempt and repeat the hint if the brief was never fetched. |
+| prompt | UserPromptSubmit | None | Begin an attempt and repeat the hint if the brief was never fetched. |
 | edit | PostToolUse | Validated paths | Mark a pending edit in the current writable turn. |
-| stop | Stop | Optional answer and continuation flag | Request at most one checkpoint follow-up if eligible. |
+| stop | Stop | Continuation flag | Request at most one checkpoint follow-up if eligible. |
 | interrupt | Interrupt | None | End the attempt without requesting more work. |
 
 The adapter currently recognizes only successful `apply_patch` summaries in the format shown in [the fixtures](../tests/Atlas.Api.Tests/CodexDesktopEvents.json). No shell commands, patch bodies, transcript files or unrecognized tool output are captured. Unsupported edits and conversational decisions rely on agent-initiated checkpoints.
 
-Codex passes prompts and final answers to the authenticated local listener. The listener journals text only when capture is enabled and the binding is unpinned. The journal filters suspicious or oversized text. This is best effort. Keep sensitive content out of captured threads. Normal session state contains opaque identifiers, status and timing data.
+The hook adapter discards prompt and response text. Session state contains opaque identifiers, status and timing. Only deliberate checkpoints enter Git.
 
 ## Handling responses
 
@@ -31,7 +31,7 @@ A reply can carry a 32-character lowercase hexadecimal `handle`, `open`, `writab
 
 For Codex Desktop, startup and prompt guidance uses `hookSpecificOutput.additionalContext`. The adapter uses a synchronous Stop continuation only when the server requests one and `stop_hook_active` is explicitly false. The server requires owner opt-in, write access, an unpinned binding, a successful correlated open and an uncovered edit. Only a successful checkpoint or explicit no-change receipt covers outstanding edits. Repeating a receipt cannot clear newer edits. Stop state is persisted before responding. A continuation can consume model usage. The model may still skip a tool or decline the request.
 
-The adapter limits hook time and returns empty JSON on service failures. Pending delivery lives in the current user's local application data under `ATLAS/pending-hooks`, partitioned by a digest of grant and working directory. The spool stores at most 64 metadata markers per partition, excluding credentials, checkout paths, filenames and conversation text. Successful live events drain up to four markers, discarding entries over a day old as encountered. Old grants' queues cannot replay under new grants. Deleting the pending-hooks folder discards unsent diagnostics. Replays report gaps and never authorize further action.
+The adapter limits hook time and returns empty JSON on service failures. Pending delivery lives in the current user's local application data under `ATLAS/expertise-hooks`, partitioned by a digest of grant and working directory. The spool stores at most 64 metadata markers per partition, excluding credentials, checkout paths, filenames and conversation text. Successful live events drain up to four markers, discarding entries over a day old as encountered. Old grants' queues cannot replay under new grants. Deleting the expertise-hooks folder discards unsent diagnostics. Replays report gaps and never authorize further action.
 
 ## Verification
 

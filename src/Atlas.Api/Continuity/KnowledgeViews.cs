@@ -1,6 +1,5 @@
 using System.Text;
-using Atlas.Api.Research;
-using Atlas.Api.Specialists;
+using static Atlas.Api.Continuity.GitExpertiseStore;
 
 namespace Atlas.Api.Continuity;
 
@@ -18,21 +17,21 @@ internal sealed partial class KnowledgeRepository
     {
         if (cached?.Head == head) return cached;
         var snapshot = At(head);
-        var topics = Topics(snapshot);
+        var topics = snapshot.Topics;
         var records = new List<KnowledgeRecord>();
         var directory = new List<KnowledgeTopic>();
         var search = new Dictionary<string,string>();
         var metadata = new Dictionary<string,string>(Names);
         foreach (var t in topics.Values.OrderBy(t => t.Name, Names))
         {
-            var items = t.Records.Select(id => Get<KnowledgeRecord>(id) with { Id = id, Specialist = t.Name }).ToArray();
+            var items = t.Records.Select(id => snapshot.Lessons[id] with { Id = id, Specialist = t.Name }).ToArray();
             var replaced = items.Select(x => x.Supersedes).OfType<string>().ToHashSet();
             directory.Add(new(t.Name, t.Description, t.Aliases, t.Paths, t.ParentId == null ? null : topics[t.ParentId].Name,
-                snapshot.Topics[t.Id], items.Length - replaced.Count, t.Id, t.ParentRevision));
+                snapshot.Files[$"specialists/{t.Id}.json"].Oid, items.Length - replaced.Count, t.Id));
             metadata[t.Name] = string.Join(' ', [t.Name, t.Description, ..t.Aliases, ..t.Paths]);
             foreach (var item in items)
             {
-                search[item.Id] = string.Join(' ', [item.Text, item.Basis, item.Limitations, ..item.Sources]);
+                search[item.Id] = string.Join(' ', [item.Text, item.Basis, item.Limitations, item.AppliesWhen, item.Check, ..item.Sources]);
                 records.Add(item with { Active = !replaced.Contains(item.Id) });
             }
         }
@@ -40,14 +39,14 @@ internal sealed partial class KnowledgeRepository
     }
     public KnowledgeRecord[] Records(string head) => Index(head).Records;
     public KnowledgeTopic[] DirectoryAt(string head) => Index(head).Directory;
-    public string? Revision(string head) => At(head).Git.Revision;
+    public string? Revision(string head) => At(head).Info.Git.Revision;
 
     public object Open(string head, Project p, GitState git, KnowledgeQuery q, object? health, bool owner)
     {
         var index = Index(head);
         var page = index.Directory.Skip(q.Offset).Take(q.Limit).ToArray();
         var writable = p.Writable && p.Pin == null && head == Head(p.Branch);
-        var checkpoint = At(head);
+        var checkpoint = At(head).Info;
         if (!owner)
         {
             // A small directory and handoff, independent of prompt matching. Keep large arrays and
@@ -70,38 +69,26 @@ internal sealed partial class KnowledgeRepository
         var recent = index.Records.Where(x => x.Active).Take(3).Select(r => new {
             r.Id, r.Specialist, r.Kind, Text = LibraryText.Clip(r.Text, 200), r.Revision, r.Created, r.Active, r.Supersedes
         });
-        return new { Head = head, p.Branch, Writable = writable, Git = git, Health = health,
+        return new { Head = head, p.Branch, Writable = writable, Git = git, Health = health, RepositoryPath,
             Branches = Branches(), Recent = recent, Specialists = page,
             NextOffset = Next(q.Offset, page.Length, index.Directory.Length) };
     }
 
     private static int? Next(int offset, int count, int total) => (long)offset + count < total ? offset + count : null;
 
-    public object Search(string head, KnowledgeQuery q, bool expand)
+    public object Search(string head, KnowledgeQuery q, bool expand, string? root = null, string? sourceRevision = null)
     {
         var index = Index(head);
         if (q.ParentDepth != 0)
         {
-            // Follow only exact inheritance edges rooted in this authorized view. Never accept
-            // raw object hashes from callers, or fall back to the current parent on a missing link.
             if (!expand || q.ParentDepth is < 1 or > 32 || q.Specialist == null)
                 throw AtlasProblem.Invalid("Use atlas_read with a specialist and parentDepth from 1 to 32.");
-            var selected = index.Directory.SingleOrDefault(t => Names.Equals(t.Name, q.Specialist))
-                ?? throw AtlasProblem.NotFound("Specialist");
-            var revision = selected.Revision;
-            for (var i = 0; i < q.ParentDepth; i++)
-                revision = Get<Topic>(revision).ParentRevision ?? throw AtlasProblem.NotFound("Inherited revision");
-            var inherited = Get<Topic>(revision);
-            var records = inherited.Records.Reverse().Select(id => Get<KnowledgeRecord>(id) with
-                { Id = id, Specialist = inherited.Name }).ToArray();
-            var replaced = records.Select(x => x.Supersedes).OfType<string>().ToHashSet();
-            var active = records.Where(r => !replaced.Contains(r.Id) && (q.Id == null || q.Id == r.Id)).ToArray();
-            if (q.Id != null && active.Length == 0) throw AtlasProblem.NotFound("Inherited record");
-            // Full evidence can include large documents. Expand one inherited record per page.
-            var page = active.Skip(q.Offset).Take(1).ToArray();
-            return new { Head = head, InheritedRevision = revision, Records = page,
-                Omitted = Math.Max(0, active.Length - q.Offset - page.Length),
-                NextOffset = Next(q.Offset, page.Length, active.Length) };
+            for (var depth = 0; depth < q.ParentDepth; depth++)
+            {
+                var parent = index.Directory.SingleOrDefault(t => Names.Equals(t.Name, q.Specialist))?.Parent
+                    ?? throw AtlasProblem.NotFound("Parent specialist");
+                q = q with { Specialist = parent };
+            }
         }
         var words = (q.Query ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         if (words.Length > 32 || q.Query?.Length > 1000) throw AtlasProblem.Invalid("Use at most 32 search terms.");
@@ -140,10 +127,16 @@ internal sealed partial class KnowledgeRepository
         if (q.Id != null && hits.Count == 0) throw AtlasProblem.NotFound("Record");
         var results = new List<object>();
         var size = 0;
-        foreach (var hit in hits.OrderByDescending(x => x.Score).ThenByDescending(x => x.Record.Active).Skip(q.Offset).Take(q.Limit))
+        var ranked = hits.OrderByDescending(x => x.Score).ThenByDescending(x => x.Record.Active)
+            .DistinctBy(x => x.Record.Id).ToArray();
+        foreach (var hit in ranked.Skip(q.Offset).Take(q.Limit))
         {
             var r = hit.Record;
-            object item = expand ? r : new { r.Id, r.Specialist, r.Kind, Text = LibraryText.Clip(r.Text, 240),
+            object item = expand ? r with
+            {
+                MissingSources = root == null ? null : EvidenceFiles.Missing(root, r.Sources),
+                SourceChanged = sourceRevision == null || r.Revision == null ? null : r.Revision != sourceRevision
+            } : new { r.Id, r.Specialist, r.Kind, Text = LibraryText.Clip(r.Text, 240),
                 r.Active, r.Supersedes, r.Created, hit.Reason };
             size += Encoding.UTF8.GetByteCount(LibraryText.Encode(item));
             if (size > 48000 && results.Count > 0) break;
@@ -151,28 +144,27 @@ internal sealed partial class KnowledgeRepository
         }
         var topicDetails = expand && q.Specialist != null
             ? index.Directory.SingleOrDefault(t => Names.Equals(t.Name, q.Specialist)) : null;
-        return new { Head = head, Specialist = topicDetails, Records = results, Omitted = Math.Max(0, hits.Count - q.Offset - results.Count),
-            NextOffset = Next(q.Offset, results.Count, hits.Count) };
+        return new { Head = head, Specialist = topicDetails, Records = results, Omitted = Math.Max(0, ranked.Length - q.Offset - results.Count),
+            NextOffset = Next(q.Offset, results.Count, ranked.Length) };
     }
 
     private IEnumerable<string> Diff(string from, string to)
     {
         var a = At(from);
         var b = At(to);
-        if (a.Git != b.Git) yield return $"Git {a.Git.Revision ?? "unknown"} → {b.Git.Revision ?? "unknown"}";
+        if (a.Info.Git != b.Info.Git) yield return $"Git {a.Info.Git.Revision ?? "unknown"} → {b.Info.Git.Revision ?? "unknown"}";
         foreach (var id in a.Topics.Keys.Union(b.Topics.Keys))
         {
-            var old = a.Topics.GetValueOrDefault(id);
-            var current = b.Topics.GetValueOrDefault(id);
-            if (old == current) continue;
-            var before = old == null ? null : Get<Topic>(old);
-            var after = current == null ? null : Get<Topic>(current);
+            var before = a.Topics.GetValueOrDefault(id);
+            var after = b.Topics.GetValueOrDefault(id);
+            var path = $"specialists/{id}.json";
+            if (a.Files.GetValueOrDefault(path)?.Oid == b.Files.GetValueOrDefault(path)?.Oid) continue;
             var name = after?.Name ?? before!.Name;
             yield return before == null ? $"+ {name}" : after == null ? $"- {name}" : $"~ {before.Name} → {name}";
             foreach (var record in (after?.Records ?? []).Except(before?.Records ?? []))
             {
-                var item = Get<KnowledgeRecord>(record);
-                yield return $"+ {name} / {item.Kind} {record}" + (item.Supersedes == null ? "" : $" supersedes {item.Supersedes}");
+                var item = b.Lessons[record];
+                yield return $"+ {name} / {item.Kind} {record} {LibraryText.Clip(item.Text, 200)}" + (item.Supersedes == null ? "" : $" supersedes {item.Supersedes}");
             }
             foreach (var record in (before?.Records ?? []).Except(after?.Records ?? []))
                 yield return $"- {name} / {record}";
@@ -181,8 +173,12 @@ internal sealed partial class KnowledgeRepository
 
     public object History(string head, KnowledgeQuery q)
     {
-        var commits = Walk(head).Skip(q.Offset).Take(q.Limit + 1).Select(x =>
-            new KnowledgeCommit(x.Id, x.Value.Parents, x.Value.Created, x.Value.Author, x.Value.Summary, x.Value.Git)).ToArray();
+        var commits = gitStore.History(head, q.Offset, q.Limit + 1).Select(line =>
+        {
+            var ids = line.Split(' ');
+            var info = gitStore.Metadata<Checkpoint>(ids[0]);
+            return new KnowledgeCommit(ids[0], ids[1..], info.Created, info.Author, info.Summary, info.Git);
+        }).ToArray();
         string[] changes = q.From == null ? [] : Diff(Resolve(q.From, head), Resolve(q.To ?? head, head))
             .Skip(q.Offset).Take(q.Limit + 1).ToArray();
         return new { Head = head, Commits = commits.Take(q.Limit), Changes = changes.Take(q.Limit),

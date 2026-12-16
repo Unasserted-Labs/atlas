@@ -9,7 +9,7 @@ Choose one of the following options.
 - **Register an existing worktree** attaches a linked checkout of the same local Git repository. Verify its code revision yourself. ATLAS leaves those files unchanged, even when their revision differs from the checkpoint.
 - **Create worktree** requires a **new absolute directory** outside the source repository. Its parent must already exist and the path must be local and free of symbolic links and junctions.
 
-Use this feature only with a trusted repository and a trusted installation of Git on PATH. ATLAS runs Git only after an explicit worktree request. Routine capture reads a few Git metadata files directly.
+Use this feature only with a trusted repository and a trusted installation of Git on PATH. ATLAS uses Git to manage expertise. Source checkout inspection reads metadata directly. Creating a worktree additionally runs Git on the source repository.
 
 The new worktree uses a detached HEAD at the recorded commit. Your original checkout, staged changes and uncommitted files remain in place. ATLAS issues a separate read-only connection for the checkout. Review the Codex Desktop configuration and enable checkpoint writes on that connection when ready. Removing this binding preserves the Git worktree and the shared knowledge branch. A knowledge branch and a Git branch are independent. Create a Git branch in the new worktree before committing changes you want to keep.
 

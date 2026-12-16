@@ -3,7 +3,7 @@ using System.Net.Http.Headers;
 
 namespace Atlas.Api.Continuity;
 
-/// <summary>Local project grant, independent of the specialist MCP grant.</summary>
+/// <summary>Loopback-only transport scoped to one approved project.</summary>
 public class ProjectTransport : IDisposable
 {
     internal HttpClient Client { get; }
@@ -20,7 +20,7 @@ public class ProjectTransport : IDisposable
             throw new ArgumentException("Set ATLAS_PROJECT_TOKEN to the project token from ATLAS.");
         Client = new HttpClient(handler ?? new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false, UseProxy = false })
         {
-            BaseAddress = address, Timeout = TimeSpan.FromSeconds(3), MaxResponseContentBufferSize = 1024 * 1024
+            BaseAddress = address, Timeout = TimeSpan.FromSeconds(20), MaxResponseContentBufferSize = 1024 * 1024
         };
         Client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
     }
@@ -28,14 +28,7 @@ public class ProjectTransport : IDisposable
     internal static ProjectTransport FromEnvironment() => new(Environment.GetEnvironmentVariable("ATLAS_AGENT_URL") ?? "",
         Environment.GetEnvironmentVariable("ATLAS_PROJECT_TOKEN") ?? "");
 
-    internal static bool ValidReceipt(string? value) => value is { Length: 32 } && value.All(char.IsAsciiHexDigitLower);
-
-    internal async Task<string> RecallAsync(string receipt, CancellationToken ct)
-    {
-        using var response = await Client.PostAsJsonAsync("agent/v1/project/recall", new ProjectEndpoints.Recall(receipt), ct);
-        response.EnsureSuccessStatusCode();
-        return await response.Content.ReadAsStringAsync(ct);
-    }
+    internal static bool ValidHandle(string? value) => value is { Length: 32 } && value.All(char.IsAsciiHexDigitLower);
 
     public void Dispose() => Client.Dispose();
 }

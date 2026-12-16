@@ -21,6 +21,50 @@ public sealed partial class ProjectWorktreeTests
         return (await response.Content.ReadFromJsonAsync<T>())!;
     }
 
+    [Fact]
+    public async Task Evidence_availability_and_source_revision_are_checked_against_the_current_checkout()
+    {
+        var first = Commit();
+        using var host = new AtlasFactory();
+        using var owner = host.CreateClient();
+        const string api = "/agent/v1/project/";
+        var setup = await Post<ProjectSetup>(owner, "/api/projects", new { name = "Solver", root = Source, writable = true });
+        using var agent = Agent(setup);
+
+        var tests = Directory.CreateDirectory(Path.Join(Source, "tests"));
+        File.WriteAllText(Path.Join(tests.FullName, "transfer.case"), "fixture input");
+        string[] sources = ["tests/transfer.case", "tests/missing.case", "https://example.org/case", "manual test run"];
+        if (!OperatingSystem.IsWindows())
+        {
+            File.CreateSymbolicLink(Path.Join(tests.FullName, "linked.case"), Path.Join(Source, "solver"));
+            sources = [.. sources, "tests/linked.case"];
+        }
+        var commit = await Post<CheckpointResult>(agent, api + "checkpoint", new CheckpointRequest("empty", "record",
+            Changes: [new("Solver", "failure", "Uncapped credit inflated mass.", Basis: "3 became 5", Sources: sources)]));
+        async Task<JsonElement> Read()
+        {
+            var page = await Post<JsonElement>(agent, api + "read", new { specialist = "Solver", pin = commit.Head });
+            return Assert.Single(page.GetProperty("records").EnumerateArray());
+        }
+        var original = await Read();
+        Assert.Equal(first, original.GetProperty("revision").GetString());
+        Assert.False(original.GetProperty("sourceChanged").GetBoolean());
+        var missing = original.GetProperty("missingSources").Deserialize<string[]>()!;
+        Assert.Contains("tests/missing.case", missing);
+        if (!OperatingSystem.IsWindows()) Assert.Contains("tests/linked.case", missing);
+        Assert.DoesNotContain("tests/transfer.case", missing);
+        Assert.DoesNotContain("https://example.org/case", missing);
+        Assert.DoesNotContain("manual test run", missing);
+
+        File.Delete(Path.Join(tests.FullName, "transfer.case"));
+        File.WriteAllText(Path.Join(Source, "solver"), "changed");
+        Git(Source, "-c", "user.name=Atlas", "-c", "user.email=test@example.org", "commit", "-am", "solver change");
+        var later = await Read();
+        Assert.True(later.GetProperty("sourceChanged").GetBoolean());
+        Assert.Equal(first, later.GetProperty("revision").GetString());
+        Assert.Contains("tests/transfer.case", later.GetProperty("missingSources").Deserialize<string[]>()!);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -50,15 +94,17 @@ public sealed partial class ProjectWorktreeTests
         var inherited = await Post<JsonElement>(experiment, api + "open", new { });
         Assert.Equal(pin, inherited.GetProperty("head").GetString());
         Assert.Equal(branch, inherited.GetProperty("branch").GetString());
-        Assert.Contains("CPU baseline", inherited.GetRawText());
-        var change = new CheckpointRequest(pin, "second-run", Changes: [new("Solver", "discovery", "Simd version loses mass.")]);
+        var baseline = await Post<JsonElement>(experiment, api + "read", new { specialist = "Solver" });
+        Assert.Contains("CPU baseline", baseline.GetRawText());
+        var change = new CheckpointRequest(pin, "second-run", Changes: [new("Solver", "discovery", "Simd version loses mass.", Basis: "Conservation regression.")]);
         Assert.False((await experiment.PostAsJsonAsync(api + "checkpoint", change)).IsSuccessStatusCode);
         await Post<Project>(owner, linked + "/options", new { writable = true, branch });
         var next = await Post<CheckpointResult>(experiment, api + "checkpoint", change);
         Assert.NotEqual(pin, next.Head);
         var mainOpen = await Post<JsonElement>(main, api + "open", new { });
         Assert.Equal(pin, mainOpen.GetProperty("head").GetString());
-        Assert.DoesNotContain("loses mass", mainOpen.GetRawText());
+        var control = await Post<JsonElement>(main, api + "read", new { specialist = "Solver" });
+        Assert.DoesNotContain("loses mass", control.GetRawText());
         Assert.False((await main.PostAsJsonAsync(api + "read", new { pin = next.Head, specialist = "Solver" })).IsSuccessStatusCode);
         var shared = await Post<JsonElement>(owner, url + "/read", new { pin = next.Head, specialist = "Solver" });
         Assert.Contains("loses mass", shared.GetRawText());

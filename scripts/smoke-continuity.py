@@ -107,10 +107,18 @@ def session_steps():
 
     def verify(request):
         brief = result(request, "atlas_open")
-        assert "Editor" in brief and "indigo" in brief
+        assert "Editor" in brief
+        return call(request, "atlas_find", handle=handles[-1], query="navigation")
+
+    def inspect(request):
+        assert "indigo" in result(request, "atlas_find")
+        return call(request, "atlas_read", handle=handles[-1], specialist="Editor")
+
+    def complete(request):
+        assert "User correction" in result(request, "atlas_read")
         return message("Use indigo tabs.")
 
-    return iter([open_brief, checkpoint, saved, open_brief, verify])
+    return iter([open_brief, checkpoint, saved, open_brief, verify, inspect, complete])
 
 
 def trust_fixture_hooks(repo, env, command):
@@ -201,7 +209,7 @@ env_vars=["ATLAS_PROJECT_TOKEN", "ATLAS_AGENT_URL"]
     assert next(model.steps, None) is None
     health = api(f'/api/projects/{grant["project"]["id"]}/open', {"limit": 3})["health"]
     assert health["lastHint"] and health["lastOpen"] and health["lastCheckpoint"]
-    print("PASS: distinct hook handles, a project checkpoint and a fresh ATLAS brief over stdio.")
+    print("PASS: distinct hook handles, a project checkpoint and targeted reads over stdio.")
 
 
 def main():

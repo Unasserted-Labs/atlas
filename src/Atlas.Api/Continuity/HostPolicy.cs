@@ -1,13 +1,11 @@
 using System.Security.Cryptography;
 using System.Text.Json;
-using Atlas.Api.Providers;
-using Atlas.Api.Research;
 
 namespace Atlas.Api.Continuity;
 
 /// <summary>Opaque IDs and a small lifecycle independent of a particular client or inference provider.</summary>
 public sealed record HostEvent(string Client, string Kind, string Cwd, string SessionId, string? TurnId, string EventId,
-    bool IsContinuation = false, bool Replay = false, string[]? Paths = null, string? Prompt = null, string? Answer = null)
+    bool IsContinuation = false, bool Replay = false, string[]? Paths = null)
 {
     internal static string Key(params string?[] fields) =>
         Convert.ToHexStringLower(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(fields)))[..32];
@@ -33,12 +31,12 @@ internal sealed class HostPolicy(string directory)
     private static void Write(string path, SessionState state)
     {
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-        ProviderSettings.WritePrivate(path, JsonSerializer.Serialize(state));
+        AtlasData.WritePrivate(path, JsonSerializer.Serialize(state));
     }
 
     private string Resolve(string handle, Project project)
     {
-        if (!ProjectTransport.ValidReceipt(handle)) throw AtlasProblem.Invalid("Invalid session handle.");
+        if (!ProjectTransport.ValidHandle(handle)) throw AtlasProblem.Invalid("Invalid session handle.");
         var path = Path.Combine(Scope(project), handle + ".json");
         if (!File.Exists(path)) throw AtlasProblem.Invalid("Expired session handle. Reopen the project.");
         return path;
@@ -58,14 +56,14 @@ internal sealed class HostPolicy(string directory)
         Write(path, Read(path) with { Open = DateTime.UtcNow });
     }
 
-    public void Cover(string? handle, Project project, string retryKey)
+    public void Cover(string? handle, Project project, string retryKey, bool noChange)
     {
         if (handle is null) return;
         var path = Resolve(handle, project);
         var state = Read(path);
         var key = HostEvent.Key(retryKey);
         if (state.Covered?.Contains(key) == true) return;
-        Write(path, state with { Pending = false, Checkpoint = DateTime.UtcNow, Covered = [..state.Covered ?? [], key] });
+        Write(path, state with { Pending = false, Checkpoint = noChange ? state.Checkpoint : DateTime.UtcNow, Covered = [..state.Covered ?? [], key] });
     }
 
     public HookHealth Health(Project project)

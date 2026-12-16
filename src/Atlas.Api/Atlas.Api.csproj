@@ -3,7 +3,6 @@
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
-    <UserSecretsId>atlas-api</UserSecretsId>
   </PropertyGroup>
   <PropertyGroup Condition="'$(AtlasStandalone)' == 'true'">
     <AssemblyName>Atlas</AssemblyName>
@@ -22,10 +21,6 @@
     <Error Condition="!Exists('../Atlas.Web/dist/index.html')" Text="Build src/Atlas.Web before publishing the standalone executable." />
   </Target>
   <ItemGroup>
-    <PackageReference Include="Microsoft.Agents.AI" Version="1.28.0" />
-    <PackageReference Include="Microsoft.Extensions.AI.Abstractions" Version="10.11.0" />
-    <PackageReference Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.15.0" />
-    <PackageReference Include="System.IdentityModel.Tokens.Jwt" Version="8.15.0" />
     <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
   </ItemGroup>
 </Project>

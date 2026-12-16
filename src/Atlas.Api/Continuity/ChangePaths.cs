@@ -1,6 +1,4 @@
 using System.Text.RegularExpressions;
-using Atlas.Api.Research;
-using Atlas.Api.Specialists;
 
 namespace Atlas.Api.Continuity;
 
@@ -11,7 +9,7 @@ public static class ChangePaths
         @"(?:^|[/._ -])(?:credentials?|secrets?|tokens?|passwords?|passwd|api[-_]?key|private[-_]?key|id_rsa|id_ed25519)(?:[/._ -]|$)|\.(?:pfx|p12|pem|key|jks|kdbx|env)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    // Treat the hook as untrusted. Revalidate each path against the authorized checkout before persisting it.
+    // Treat the hook as untrusted. Revalidate each path against the authorized checkout before offering a checkpoint reminder.
     public static string[] Relative(string root, string cwd, string[]? paths)
     {
         if (paths is not { Length: > 0 } || !GitBinding.Contains(root, cwd)) return [];

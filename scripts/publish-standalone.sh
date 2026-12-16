@@ -37,4 +37,4 @@ if [[ ! -f "$publish_dir/$executable" ]]; then
   exit 1
 fi
 echo "Standalone executable: $publish_dir/$executable"
-echo 'Copy that executable to its own directory to run Atlas. Knowledge is stored separately in your application-data directory.'
+echo 'Install Git on PATH and run the executable. Project expertise is stored in a separate Git repository under your application-data directory.'

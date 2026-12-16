@@ -1,5 +1,3 @@
-using Atlas.Api.Research;
-
 namespace Atlas.Api.Continuity;
 
 public sealed record GitState(string? Branch, string? Revision, bool? Dirty);
@@ -25,6 +23,27 @@ public static class GitBinding
         catch (Exception e) when (PathError(e))
         {
             throw AtlasProblem.Invalid("Choose the absolute root of a local Git checkout or linked worktree without symbolic links.");
+        }
+    }
+
+    // Only owner setup can import a local clone. Avoid repository discovery above the selected path.
+    internal static string ValidateClonePath(string input)
+    {
+        try
+        {
+            var path = LocalPath(input);
+            CheckAncestors(path);
+            if (HasGitMarker(path)) _ = Checkout(path);
+            else
+            {
+                _ = ReadSmall(Path.Join(path, "HEAD"));
+                if (!PlainDirectory(new DirectoryInfo(Path.Join(path, "objects")))) throw new IOException();
+            }
+            return path;
+        }
+        catch (Exception e) when (PathError(e))
+        {
+            throw AtlasProblem.Invalid("Choose an absolute path to a trusted local expertise repository or its clone.");
         }
     }
 

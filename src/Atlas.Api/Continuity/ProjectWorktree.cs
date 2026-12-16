@@ -1,6 +1,5 @@
 using System.ComponentModel;
 using System.Diagnostics;
-using Atlas.Api.Research;
 
 namespace Atlas.Api.Continuity;
 
@@ -89,7 +88,8 @@ public static class ProjectWorktree
             WorkingDirectory = cwd, UseShellExecute = false, CreateNoWindow = true,
             RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true
         };
-        foreach (var key in info.Environment.Keys.Where(k => k.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)).ToArray())
+        foreach (var key in info.Environment.Keys.Where(k => k.StartsWith("GIT_", StringComparison.OrdinalIgnoreCase)
+            || k.StartsWith("ATLAS_", StringComparison.OrdinalIgnoreCase)).ToArray())
             info.Environment.Remove(key);
         info.Environment["GIT_CONFIG_NOSYSTEM"] = "1";
         info.Environment["GIT_CONFIG_GLOBAL"] = Path.Join(scratch, "no-config");

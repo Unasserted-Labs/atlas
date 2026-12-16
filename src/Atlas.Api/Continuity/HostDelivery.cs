@@ -1,5 +1,4 @@
 using System.Text.Json;
-using Atlas.Api.Providers;
 
 namespace Atlas.Api.Continuity;
 
@@ -8,7 +7,7 @@ internal sealed class HostDelivery(string token, string? retryDirectory)
 {
     private const string Route = "agent/v1/project/host";
     private readonly string root = retryDirectory ?? Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ATLAS", "pending-hooks");
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "ATLAS", "expertise-hooks");
 
     public async Task<HostReply?> SendAsync(HttpClient client, HostEvent evt, CancellationToken ct)
     {
@@ -53,8 +52,8 @@ internal sealed class HostDelivery(string token, string? retryDirectory)
     private static void Save(string directory, HostEvent evt)
     {
         Directory.CreateDirectory(directory);
-        var marker = evt with { Cwd = "", Replay = true, Prompt = null, Answer = null, Paths = null };
-        ProviderSettings.WritePrivate(Path.Combine(directory, evt.EventId + ".json"), JsonSerializer.Serialize(marker));
+        var marker = evt with { Cwd = "", Replay = true, Paths = null };
+        AtlasData.WritePrivate(Path.Combine(directory, evt.EventId + ".json"), JsonSerializer.Serialize(marker));
         foreach (var path in Directory.EnumerateFiles(directory, "*.json").OrderByDescending(File.GetLastWriteTimeUtc).Skip(64))
             File.Delete(path);
     }

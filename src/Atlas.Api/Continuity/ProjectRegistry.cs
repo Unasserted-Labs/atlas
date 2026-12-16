@@ -1,28 +1,23 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using Atlas.Api.Integrations;
-using Atlas.Api.Providers;
-using Atlas.Api.Research;
-using Atlas.Api.Specialists;
 
 namespace Atlas.Api.Continuity;
 
 public sealed record Project(string Id, string Name, string Root, bool Paused, DateTime Created, int GrantVersion = 1,
-    bool Writable = false, bool AutoContinue = false, bool CaptureText = false, string Branch = "main",
+    bool Writable = false, bool AutoContinue = false, string Branch = "main",
     string? Pin = null, string? RepositoryId = null);
-public sealed record ProjectOptions(bool Writable = false, bool AutoContinue = false, bool CaptureText = false,
+public sealed record ProjectOptions(bool Writable = false, bool AutoContinue = false,
     string Branch = "main", string? Pin = null);
 public sealed record ProjectSetup(Project Project, string Token, string AgentUrl);
 
-/// <summary>One credential per approved checkout. Project data never enters the specialist library or its grants.</summary>
-public sealed class ProjectRegistry(ProviderSettings settings)
+/// <summary>One credential and hook scope per approved checkout, including linked worktrees.</summary>
+public sealed class ProjectRegistry(AtlasData settings)
 {
     public const string Prefix = "atlas_project_";
     private sealed record Entry(Project Project, string Digest);
     private readonly object gate = new();
     private readonly string directory = Path.Combine(settings.DataDirectory, "projects");
-    private readonly Dictionary<string, ExperienceStore> open = [];
     private string Registry => Path.Combine(directory, "bindings.json");
 
     private Entry[] Load() => File.Exists(Registry)
@@ -31,7 +26,7 @@ public sealed class ProjectRegistry(ProviderSettings settings)
     private void Save(Entry[] entries)
     {
         Directory.CreateDirectory(directory);
-        ProviderSettings.WritePrivate(Registry, JsonSerializer.Serialize(entries));
+        AtlasData.WritePrivate(Registry, JsonSerializer.Serialize(entries));
     }
     private static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
 
@@ -59,10 +54,11 @@ public sealed class ProjectRegistry(ProviderSettings settings)
         }
     }
 
-    public ProjectSetup Create(string name, string root, string url, ProjectOptions? options = null)
+    public ProjectSetup Create(string name, string root, string url, ProjectOptions? options = null, string? clonePath = null)
     {
-        name = SpecialistStore.Check(name, 100, "Project name");
+        name = LibraryText.Required(name, 100);
         root = GitBinding.ValidateRoot(root);
+        if (!string.IsNullOrWhiteSpace(clonePath)) clonePath = GitBinding.ValidateClonePath(clonePath);
         var data = Path.GetDirectoryName(directory)!;
         if (data.Equals(root, StringComparison.OrdinalIgnoreCase) ||
             data.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ||
@@ -74,11 +70,20 @@ public sealed class ProjectRegistry(ProviderSettings settings)
             if (entries.Any(e => string.Equals(e.Project.Root, root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
                 throw AtlasProblem.Conflict("This checkout already has a binding.");
             var project = new Project(Guid.NewGuid().ToString("N"), name, root, false, DateTime.UtcNow,
-                Writable: options?.Writable == true, AutoContinue: options is { AutoContinue: true, Writable: true },
-                CaptureText: options?.CaptureText == true);
+                Writable: options?.Writable == true, AutoContinue: options is { AutoContinue: true, Writable: true });
             var token = Token();
-            Save([..entries, new(project, Convert.ToHexString(Hash(token)))]);
-            return new(project, token, url);
+            try
+            {
+                // A portable copy has its own checkout binding. Never load another project's local grants.
+                if (!string.IsNullOrWhiteSpace(clonePath)) Knowledge(project).Import(clonePath);
+                Save([..entries, new(project, Convert.ToHexString(Hash(token)))]);
+                return new(project, token, url);
+            }
+            catch
+            {
+                RemoveLocalData(project.Id);
+                throw;
+            }
         }
     }
 
@@ -103,23 +108,38 @@ public sealed class ProjectRegistry(ProviderSettings settings)
             // Disable access first. If removal fails, the paused entry remains visible for retry.
             if (List().Any(p => p.RepositoryId == id)) throw AtlasProblem.Conflict("Remove the linked ATLAS bindings first. Git worktrees will be preserved.");
             var project = Pause(id, true);
-            repositories.Remove(id);
-            open.Remove(id);
-            var path = Path.Combine(directory, project.Id);
-            if (Directory.Exists(path)) Directory.Delete(path, true);
+            RemoveLocalData(project.Id);
             Save(Load().Where(e => e.Project.Id != id).ToArray());
         }
+    }
+
+    private void RemoveLocalData(string id)
+    {
+        repositories.Remove(id);
+        var path = Path.Combine(directory, id);
+        if (!Directory.Exists(path)) return;
+        // Bare Git object files may be marked read-only on Windows. Never follow links during cleanup.
+        if (OperatingSystem.IsWindows() && !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))
+        {
+            var options = new EnumerationOptions
+            {
+                RecurseSubdirectories = true, AttributesToSkip = FileAttributes.ReparsePoint, IgnoreInaccessible = false
+            };
+            foreach (var file in new DirectoryInfo(path).EnumerateFiles("*", options))
+                if (file.IsReadOnly) file.IsReadOnly = false;
+        }
+        Directory.Delete(path, true);
     }
 
     public Project Authenticate(HttpContext context)
     {
         var header = context.Request.Headers.Authorization.ToString();
         if (!header.StartsWith("Bearer " + Prefix, StringComparison.OrdinalIgnoreCase) || header.Length != 7 + Prefix.Length + 43)
-            throw Connections.Unauthorized();
+            throw AtlasProblem.Unauthorized();
         var hash = Hash(header[7..]);
         Project project;
         lock (gate) project = Load().SingleOrDefault(e => !e.Project.Paused &&
-            CryptographicOperations.FixedTimeEquals(Convert.FromHexString(e.Digest), hash))?.Project ?? throw Connections.Unauthorized();
+            CryptographicOperations.FixedTimeEquals(Convert.FromHexString(e.Digest), hash))?.Project ?? throw AtlasProblem.Unauthorized();
         // A local MCP process in a different checkout can accidentally inherit this grant.
         // The header prevents misrouting. The bearer capability remains the authentication boundary.
         if (context.Request.Headers.TryGetValue("X-Atlas-Checkout", out var encoded))
@@ -127,35 +147,22 @@ public sealed class ProjectRegistry(ProviderSettings settings)
             try
             {
                 var cwd = Encoding.UTF8.GetString(Convert.FromBase64String(encoded.ToString()));
-                if (!GitBinding.Contains(project.Root, cwd)) throw Connections.Unauthorized();
+                if (!GitBinding.Contains(project.Root, cwd)) throw AtlasProblem.Unauthorized();
             }
-            catch (FormatException) { throw Connections.Unauthorized(); }
+            catch (FormatException) { throw AtlasProblem.Unauthorized(); }
         }
         return project;
     }
 
-    private ExperienceStore Store(string id)
-    {
-        if (!open.TryGetValue(id, out var store)) open[id] = store = new ExperienceStore(Path.Combine(directory, id));
-        return store;
-    }
-
-    internal T Owner<T>(string id, Func<ExperienceStore, T> action)
-    {
-        lock (gate)
-        {
-            var project = List().SingleOrDefault(x => x.Id == id) ?? throw AtlasProblem.NotFound("Project");
-            return action(Store(project.Id));
-        }
-    }
+    private HostPolicy Hooks(string id) => new(Path.Combine(directory, id));
 
     // Serialize the final authorization check and persistence with pause and deletion.
-    internal T Access<T>(Project grant, Func<ExperienceStore, T> action)
+    internal T Access<T>(Project grant, Func<HostPolicy, T> action)
     {
         lock (gate)
         {
-            if (!List().Any(p => p == grant && !p.Paused)) throw Connections.Unauthorized();
-            return action(Store(grant.Id));
+            if (!List().Any(p => p == grant && !p.Paused)) throw AtlasProblem.Unauthorized();
+            return action(Hooks(grant.Id));
         }
     }
 
@@ -168,13 +175,13 @@ public sealed class ProjectRegistry(ProviderSettings settings)
         return repo;
     }
 
-    internal T WithKnowledge<T>(string id, Project? grant, Func<Project,ExperienceStore,KnowledgeRepository,T> action)
+    internal T WithKnowledge<T>(string id, Project? grant, Func<Project, HostPolicy, KnowledgeRepository, T> action)
     {
         lock (gate)
         {
             var project = List().SingleOrDefault(p => p.Id == id) ?? throw AtlasProblem.NotFound("Project");
-            if (grant != null && (project != grant || project.Paused)) throw Connections.Unauthorized();
-            return action(project, Store(id), Knowledge(project));
+            if (grant != null && (project != grant || project.Paused)) throw AtlasProblem.Unauthorized();
+            return action(project, Hooks(id), Knowledge(project));
         }
     }
 
@@ -187,10 +194,10 @@ public sealed class ProjectRegistry(ProviderSettings settings)
             if (index < 0) throw AtlasProblem.NotFound("Project");
             var prior = entries[index].Project;
             var repo = Knowledge(prior);
-            _ = repo.Head(LibraryText.Required(options.Branch, 100));
+            _ = repo.Head(LibraryText.Required(options.Branch, 80));
             if (options.Pin != null) repo.Resolve(options.Pin);
             var next = prior with { Writable = options.Writable, AutoContinue = options.Writable && options.AutoContinue,
-                CaptureText = options.CaptureText, Branch = options.Branch.Trim(), Pin = options.Pin };
+                Branch = options.Branch.Trim(), Pin = options.Pin };
             if (next == prior) return prior;
             next = next with { GrantVersion = prior.GrantVersion + 1 };
             entries[index] = entries[index] with { Project = next };
@@ -215,10 +222,11 @@ public sealed class ProjectRegistry(ProviderSettings settings)
     internal async Task<ProjectSetup> WorktreeAsync(string id, string root, string branch, string pin, bool existing,
         string url, CancellationToken ct)
     {
+        branch = LibraryText.Required(branch, 80);
         var (source, revision) = WithKnowledge(id, null, (p, _, repo) =>
         {
             CheckTarget(root);
-            if (repo.Head(LibraryText.Required(branch, 100)) != pin)
+            if (pin == "empty" || repo.Head(branch) != pin)
                 throw AtlasProblem.Conflict("The selected branch must point at the requested checkpoint. Fork it first.");
             return (p, repo.Revision(pin));
         });

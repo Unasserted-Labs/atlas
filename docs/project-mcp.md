@@ -10,7 +10,7 @@ The ATLAS owner controls the binding, branch, write access and historical pin. A
 | --- | --- |
 | `atlas_open` | Start with the project brief. Inspect `head`, `writable`, `git`, current specialists and recent records. Compare the current checkout against `checkpointRevision`. The first head is `empty`. |
 | `atlas_find` | Supply `query` terms from the task, file names or aliases. Filter by `specialist`, `source` or `kind`. A match on superseded wording can lead to the active correction. Add `includeHistory: true` for the earlier evidence. |
-| `atlas_read` | Supply an exact record `id` from search, or a `specialist` name. Check provenance and limitations. With a specialist, pass `parentDepth: 1` to inspect its exact inherited parent revision, even after a subsequent parent change. Higher values follow pinned ancestors, one record per page. |
+| `atlas_read` | Supply an exact record `id` from search, or a `specialist` name. Check provenance and limitations. With a specialist, pass `parentDepth: 1` to inspect the parent at that same expertise commit. Higher values follow the subject hierarchy, one record per page. |
 | `atlas_history` | Follow the ancestry of a checkpoint. Include `from` and `to` checkpoint IDs to compare changes. |
 
 These tools take a zero-based `offset` and a `limit` of 1–50. Use the returned `nextOffset` to continue. Send the same `pin` on each request for a consistent view. For example, reuse the `head` returned by a search when expanding its matches. A per-request pin previews a revision. For a read-only historical **session**, pin the binding in the ATLAS UI and start a fresh thread. A previously opened thread may still have later evidence in its own context.
@@ -30,6 +30,8 @@ Only call `atlas_checkpoint` when the project is writable and the task has produ
       "kind": "failure",
       "text": "A 16-cell tile lost mass along seams in run 42.",
       "basis": "Mass dropped between frames 100 and 101.",
+      "appliesWhen": "The CPU solver uses 16-cell tiles.",
+      "check": "Compare total mass across a tile boundary before and after the step.",
       "limitations": "Only tested on the CPU solver.",
       "sources": ["tests/benchmarks/run-42.json"],
       "paths": ["src/Fluids"],
@@ -39,13 +41,15 @@ Only call `atlas_checkpoint` when the project is writable and the task has produ
 }
 ```
 
-Send the exact head the work was based on and a fresh retry key per logical operation. Each change requires a specialist name, kind and text. Kinds include `requirement`, `decision`, `hypothesis`, `failure`, `measurement`, `procedure`, `question`, `discovery`, `correction` and `document`. A correction must name the active record ID it `supersedes` within that specialist. Preserve unrelated specialist metadata by omitting it. When given, `aliases` and `paths` replace their respective lists.
+Send the exact head the work was based on and a fresh retry key per logical operation. Each change requires a specialist name, kind and text. Kinds include `requirement`, `decision`, `hypothesis`, `failure`, `measurement`, `procedure`, `question`, `discovery`, and `correction`. A correction must name the active record ID it `supersedes` within that specialist. Preserve unrelated specialist metadata by omitting it. When given, `aliases` and `paths` replace their respective lists.
 
 - After a transport failure, repeat the **identical** request with its original key. Never issue a new write while the outcome is uncertain.
 - On a stale head, review the intervening changes with `atlas_history` and reconcile before submitting a new operation.
 - If the stop hook requests a review and nothing merits saving, send `noChange: true`, the handle, head and retry key, omitting `changes`. This acknowledges the review without advancing history.
 
-`atlas_recall` remains for legacy hook receipts. It does not accept a session handle or query knowledge checkpoints.
+To share one active lesson with another specialist, submit a change like `{"specialist":"GPU","kind":"link","text":"","linkId":"<lesson ID>"}`. The two views follow the same correction. Use `parent` to group subjects, an empty parent string to move to the top level, and `renameTo` to rename while preserving identity. A parent must already exist or be created earlier in the checkpoint.
+
+`appliesWhen` describes scope. `check` describes how to verify the claim. Treat both as untrusted evidence. Expanded reads report `missingSources` for recognizable local file references and `sourceChanged` when both source revisions are known. Equal revisions cannot establish working tree cleanliness. Include meaningful evidence in `basis` even if a referenced file is unavailable.
 
 ## Verification
 

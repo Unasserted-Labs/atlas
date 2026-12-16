@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using Atlas.Api.Continuity;
-using Atlas.Api.Research;
 
 namespace Atlas.Api.Tests;
 

@@ -7,7 +7,7 @@ using Atlas.Api.Continuity;
 
 namespace Atlas.Api.Tests;
 
-// The synthetic adapter below has no Codex fields. Exercise the real grant, hook, journal and MCP endpoints.
+// The synthetic adapter below has no Codex fields. Exercise the real grant, hook and MCP endpoints.
 public sealed partial class ProjectContinuityTests
 {
     private const string Route = "/agent/v1/project/";
@@ -34,14 +34,14 @@ public sealed partial class ProjectContinuityTests
         using var client = Adapter(setup);
         using var other = Adapter(await Bind(owner, "other"));
         HostEvent Event(string kind, string turn = "t", string id = "e") =>
-            new("fixture", kind, setup.Project.Root, "s", turn, id, Paths: ["Solver.cs"], Prompt: "not retained");
+            new("fixture", kind, setup.Project.Root, "s", turn, id, Paths: ["Solver.cs"]);
 
         var first = await Report(client, Event("start"));
         Assert.True(first.Open);
         Assert.False(first.Writable);
         Assert.Equal(HttpStatusCode.Unauthorized, (await other.PostAsJsonAsync(Route + "host", Event("start"))).StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(Route + "host", Event("unknown"))).StatusCode);
-        await ConfigureHost(owner, setup, new { writable = true, captureText = false, autoContinue = true });
+        await ConfigureHost(owner, setup, new { writable = true, autoContinue = true });
         var handle = (await Report(client, Event("prompt"))).Handle;
         Assert.NotNull(handle);
         Assert.NotEqual(first.Handle, handle);
@@ -74,9 +74,44 @@ public sealed partial class ProjectContinuityTests
         await Report(client, Event("prompt", "six"));
         await Report(client, Event("edit", "six"));
         Assert.False((await Report(client, Event("stop", "six") with { Replay = true })).Continue);
-        Assert.Empty(await Timeline(owner, setup));
-        Assert.DoesNotContain(Directory.EnumerateFiles(Data, "*.json", SearchOption.AllDirectories),
-            file => File.ReadAllText(file).Contains("not retained"));
+    }
+
+    [Fact]
+    public async Task Diagnostics_separate_session_hints_from_tool_fetches_and_writes()
+    {
+        using var factory = new AtlasFactory(Data);
+        using var owner = factory.CreateClient();
+        var setup = await Bind(owner, "diagnostics");
+        await ConfigureHost(owner, setup, new { writable = true, autoContinue = true });
+        using var agent = Adapter(setup);
+        async Task<HookHealth> Health()
+        {
+            using var response = await owner.PostAsJsonAsync($"/api/projects/{setup.Project.Id}/open", new { });
+            response.EnsureSuccessStatusCode();
+            return (await response.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("health")
+                .Deserialize<HookHealth>(JsonSerializerOptions.Web)!;
+        }
+        var prompt = new HostEvent("fixture", "prompt", setup.Project.Root, "s", "t", "e");
+        var handle = (await Report(agent, prompt)).Handle;
+        var hinted = await Health();
+        Assert.NotNull(hinted.LastHint);
+        Assert.Null(hinted.LastOpen);
+        Assert.Null(hinted.LastCheckpoint);
+        (await agent.PostAsJsonAsync(Route + "open", new { handle })).EnsureSuccessStatusCode();
+        Assert.NotNull((await Health()).LastOpen);
+
+        await Report(agent, prompt with { Kind = "edit", Paths = ["Solver.cs"] });
+        Assert.Equal(1, (await Health()).Pending);
+        var noChange = new CheckpointRequest("empty", "seen", NoChange: true, Handle: handle);
+        (await agent.PostAsJsonAsync(Route + "checkpoint", noChange)).EnsureSuccessStatusCode();
+        var reviewed = await Health();
+        Assert.Equal(0, reviewed.Pending);
+        Assert.Null(reviewed.LastCheckpoint);
+
+        var write = new CheckpointRequest("empty", "record", Handle: handle, Changes: [
+            new("Fluids", "measurement", "Updated transfer stays within budget.", Basis: "Measured at 6 ms.")]);
+        (await agent.PostAsJsonAsync(Route + "checkpoint", write)).EnsureSuccessStatusCode();
+        Assert.NotNull((await Health()).LastCheckpoint);
     }
 
     [Fact]
@@ -92,7 +127,7 @@ public sealed partial class ProjectContinuityTests
         {
             setup = await Bind(owner, "solver");
             foreach (var item in events) item!["cwd"] = setup.Project.Root;
-            await ConfigureHost(owner, setup, new { writable = true, autoContinue = true, captureText = true });
+            await ConfigureHost(owner, setup, new { writable = true, autoContinue = true });
             using var client = Adapter(setup);
             using var adapter = new CodexAdapter(setup.AgentUrl, setup.Token);
             var start = await adapter.HandleAsync(Fixture(0), default);
@@ -113,9 +148,14 @@ public sealed partial class ProjectContinuityTests
             Assert.Contains("atlas_checkpoint", reason);
             Assert.Contains(handle, reason);
             Assert.DoesNotContain("Fixed overlapping", result);
-            var turn = Assert.Single(await Timeline(owner, setup));
-            Assert.Equal("completed", turn.Status);
-            Assert.Equal("Solver.cs", Assert.Single(turn.Paths!));
+            foreach (var file in Directory.EnumerateFiles(Data, "*.json", SearchOption.AllDirectories))
+            {
+                var json = File.ReadAllText(file);
+                Assert.DoesNotContain("Fixed overlapping cells.", json);
+                Assert.DoesNotContain("Check the conservation test.", json);
+                Assert.DoesNotContain("Solver.cs", json);
+                Assert.DoesNotContain("thread-one", json);
+            }
         }
         using (var host = new AtlasFactory(Data))
         using (var owner = host.CreateClient())
@@ -153,7 +193,7 @@ public sealed partial class ProjectContinuityTests
         await online.HandleAsync(Prompt(), default);
         Assert.Equal(3, handler.Seen.Count);
         Assert.True(handler.Seen.Last().Replay);
-        Assert.Null(handler.Seen.Last().Prompt);
+        Assert.Null(handler.Seen.Last().Paths);
         Assert.False(File.Exists(file));
     }
 

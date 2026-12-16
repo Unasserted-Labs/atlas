@@ -1,12 +1,10 @@
 using Atlas.Api.Integrations;
-using Atlas.Api.Research;
 
 namespace Atlas.Api.Continuity;
 
 internal static class KnowledgeEndpoints
 {
     public sealed record ForkRequest(string Name, string Pin);
-    public sealed record ImportRequest(string ExpectedHead, bool DryRun = true, string? Fingerprint = null);
     public sealed record WorktreeRequest(string Root, string Branch, string Pin, bool Existing = false);
     private static readonly string[] Reads = ["open", "find", "read", "history"];
 
@@ -21,19 +19,19 @@ internal static class KnowledgeEndpoints
     {
         if (input.Limit is < 1 or > 50 || input.Offset < 0)
             throw AtlasProblem.Invalid("Use a non-negative offset and a limit from 1 to 50.");
-        var git = operation == "open" ? await GitBinding.ReadAsync(p.Root, ct) : null;
-        return projects.WithKnowledge<object>(p.Id, owner ? null : p, (project, store, repo) =>
+        var git = operation is "open" or "read" ? await GitBinding.ReadAsync(p.Root, ct) : null;
+        return projects.WithKnowledge<object>(p.Id, owner ? null : p, (project, hooks, repo) =>
         {
-            if (!owner) store.Hooks.Session(input.Handle, project);
+            if (!owner) hooks.Session(input.Handle, project);
             var head = owner ? OwnerPin(project, repo, input.Pin)
                 : repo.Resolve(input.Pin, project.Pin ?? repo.Head(project.Branch));
             if (operation == "open")
             {
-                var result = repo.Open(head, project, git!, input, owner ? store.Hooks.Health(project) : null, owner);
-                if (!owner) store.Hooks.Fetched(input.Handle, project);
+                var result = repo.Open(head, project, git!, input, owner ? hooks.Health(project) : null, owner);
+                if (!owner) hooks.Fetched(input.Handle, project);
                 return result;
             }
-            return operation == "history" ? repo.History(head, input) : repo.Search(head, input, operation == "read");
+            return operation == "history" ? repo.History(head, input) : repo.Search(head, input, operation == "read", project.Root, git?.Revision);
         });
     }
 
@@ -42,14 +40,16 @@ internal static class KnowledgeEndpoints
     {
         if (input.Changes?.Length > 32) throw AtlasProblem.Invalid("Send at most 32 changes.");
         var git = await GitBinding.ReadAsync(p.Root, ct);
-        return projects.WithKnowledge(p.Id, owner ? null : p, (project, store, repo) =>
+        return projects.WithKnowledge(p.Id, owner ? null : p, (project, hooks, repo) =>
         {
             if (p != project) throw AtlasProblem.Conflict("Project binding changed. Refresh before writing.");
             if (project.Pin != null || !owner && !project.Writable)
                 throw new AtlasProblem(403, "Read only", "This connection is pinned or read only.");
-            var author = owner ? "owner" : project.Id + "/" + (store.Hooks.Session(input.Handle, project) ?? "mcp");
+            // Linked worktrees share expertise history, never the idempotency scope of a local credential.
+            var scope = FormattableString.Invariant($"{project.Id}/{project.GrantVersion}");
+            var author = owner ? $"owner/{scope}" : scope + "/" + (hooks.Session(input.Handle, project) ?? "mcp");
             var result = repo.Commit(project.Branch, author, git, input);
-            if (!owner) store.Hooks.Cover(input.Handle, project, input.RetryKey);
+            if (!owner) hooks.Cover(input.Handle, project, input.RetryKey, result.NoChange);
             return result;
         });
     }
@@ -80,30 +80,10 @@ internal static class KnowledgeEndpoints
                 repo.Fork(input.Name, input.Pin);
                 return new { Head = input.Pin };
             }));
-        group.MapPost("/{id}/merge", async (string id, MergeRequest input, ProjectRegistry projects, CancellationToken ct) =>
-        {
-            var project = Binding(projects, id);
-            var git = await GitBinding.ReadAsync(project.Root, ct);
-            return projects.WithKnowledge(id, null, (p, _, repo) => p == project && p.Pin == null
-                ? repo.Merge(p.Branch, input, git) : throw AtlasProblem.Conflict("Unpin the project and refresh before merging."));
-        });
         group.MapPost("/{id}/worktree", async (string id, WorktreeRequest input, ProjectRegistry projects, AgentApiHost host, CancellationToken ct) =>
         {
             await host.EnsureStartedAsync(ct);
             return await projects.WorktreeAsync(id, input.Root, input.Branch, input.Pin, input.Existing, host.Url, ct);
         });
-        group.MapPost("/{id}/clear-journal", (string id, ProjectRegistry projects) =>
-            projects.Owner(id, store => new { Deleted = store.ClearJournal() }));
-        group.MapPost("/{id}/import", async (string id, ImportRequest input, ProjectRegistry projects, CancellationToken ct) =>
-        {
-            var project = Binding(projects, id);
-            var git = await GitBinding.ReadAsync(project.Root, ct);
-            return projects.WithKnowledge(id, null, (p, store, repo) => p == project && (p.Pin == null || input.DryRun)
-                ? LegacyMigration.Import(store, repo, p, git, input.DryRun, input.ExpectedHead, input.Fingerprint)
-                : throw AtlasProblem.Conflict("Unpin the project and refresh before importing."));
-        });
-        group.MapGet("/{id}/export", (string id, string? pin, ProjectRegistry projects) =>
-            projects.WithKnowledge(id, null, (p, store, repo) =>
-                Results.Text(LegacyMigration.Export(repo, OwnerPin(p, repo, pin), p, store), "text/markdown")));
     }
 }
