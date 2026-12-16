@@ -1,6 +1,7 @@
 using Atlas.Api.Data;
 using Atlas.Api.Ingestion;
 using Atlas.Api.KnowledgeGraph;
+using Atlas.Api.Knowledge;
 using Atlas.Api.Providers;
 using Atlas.Api.Research;
 using Atlas.Api.Workspaces;
@@ -9,6 +10,12 @@ using Atlas.Api.Backups;
 using Atlas.Api.Hosting;
 using Atlas.Api.Integrations;
 using Atlas.Api.Mcp;
+using Atlas.Api.Conversations;
+using Atlas.Api.Campaigns;
+using Atlas.Api.Context;
+using Atlas.Api.KnowledgeSummaries;
+using Atlas.Api.Settings;
+using Atlas.Api.Discovery;
 using Microsoft.EntityFrameworkCore;
 
 if (args.Contains("--mcp", StringComparer.Ordinal))
@@ -21,11 +28,12 @@ if (launch.ShowHelp) { Console.WriteLine(LocalAppHost.Help); return; }
 var builder = WebApplication.CreateBuilder(launch.FrameworkArguments);
 builder.ConfigureLocalHost(launch);
 builder.AddServiceDefaults();
-builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 32 * 1024 * 1024);
+builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 96 * 1024 * 1024);
 builder.Services.AddProblemDetails();
 builder.Services.AddSingleton<ResearchLimits>();
 builder.Services.AddSingleton<WorkRuntime>();
 builder.Services.AddScoped<AtlasApplication>();
+builder.Services.AddScoped<ChatResearchApplication>();
 builder.Services.AddScoped<ContextBuilder>();
 builder.Services.AddScoped<BudgetService>();
 builder.Services.AddScoped<ProposalService>();
@@ -34,8 +42,18 @@ builder.Services.AddScoped<ImportApplication>();
 builder.Services.AddWorkspaces();
 builder.Services.AddOrganization(builder.Configuration);
 builder.Services.AddBackups();
+builder.Services.AddConversations();
 builder.Services.AddLocalIntegrations();
 builder.Services.AddResearchEngine(builder.Configuration);
+builder.Services.AddGlobalSettings();
+builder.Services.AddOperatorSettingsActions();
+builder.Services.AddScoped<DiscoveryApplication>();
+builder.Services.AddDiscoveryActions();
+builder.Services.AddAgentWorkflows();
+builder.Services.AddKnowledgeSummaries(builder.Configuration);
+builder.Services.AddScoped<KnowledgeReader>();
+builder.Services.AddScoped<KnowledgeSessionFactory>();
+builder.Services.AddCampaigns(builder.Configuration);
 builder.Services.AddKnowledgeGraph(builder.Configuration);
 builder.Services.AddDbContext<AtlasDb>(options =>
 {
@@ -92,12 +110,20 @@ app.Use(async (context, next) =>
 
 app.MapDefaultEndpoints();
 app.MapProviderEndpoints();
+app.MapGlobalSettingsEndpoints();
 app.MapKnowledgeGraphEndpoints();
+app.MapKnowledgeEndpoints();
+app.MapKnowledgeSummaryEndpoints();
 app.MapImportEndpoints();
 app.MapWorkspaceEndpoints();
 app.MapOrganizationEndpoints();
 app.MapBackupEndpoints();
+app.MapConversationEndpoints();
+app.MapPost("/api/conversations/{conversationId}/messages/{messageId}/discoveries/{conceptId}/save", (string conversationId, string messageId, string conceptId, DiscoveryActionRequest request, DiscoveryApplication service, CancellationToken ct) => service.SaveAsync(conversationId, messageId, conceptId, request, ct));
+app.MapPost("/api/conversations/{conversationId}/messages/{messageId}/discoveries/{conceptId}/investigate", (string conversationId, string messageId, string conceptId, DiscoveryActionRequest request, DiscoveryApplication service, CancellationToken ct) => service.InvestigateAsync(conversationId, messageId, conceptId, request, ct));
+app.MapPost("/api/conversations/{conversationId}/messages/{messageId}/research-action", (string conversationId, string messageId, ChatActionRequest request, ChatResearchApplication application, CancellationToken ct) => application.ExecuteAsync(conversationId, messageId, request, ct));
 app.MapIntegrationEndpoints();
+app.MapCampaignEndpoints();
 app.MapEmbeddedUi(launch);
 app.MapGet("/api/state", (AtlasApplication application, CancellationToken ct) => application.StateAsync(ct));
 app.MapPost("/api/setup", (SetupRequest request, AtlasApplication application, CancellationToken ct) => application.SetupAsync(request, ct));
@@ -120,11 +146,12 @@ await using (var scope = app.Services.CreateAsyncScope())
     var db = scope.ServiceProvider.GetRequiredService<AtlasDb>();
     await db.Database.EnsureCreatedAsync();
     await ImportSchemaUpgrade.ApplyAsync(db);
+    await ContextSchemaUpgrade.ApplyColumnsAsync(db);
     await WorkspaceSchemaUpgrade.ApplyAsync(db);
+    await KnowledgeSummarySchema.ApplyAsync(db);
     // A saved user message is not a promise to replay a paid call after a process crash.
     // Run this before accepting HTTP requests, while there can be no active conversations.
-    await db.Messages.Where(m => m.ResponseStatus == "pending")
-        .ExecuteUpdateAsync(setters => setters.SetProperty(m => m.ResponseStatus, "failed"));
+    await ConversationExecutionWorker.RecoverAsync(db);
     if (db.Database.IsSqlite()) await db.Database.ExecuteSqlRawAsync("PRAGMA journal_mode=WAL;");
 }
 await app.RunAsync();

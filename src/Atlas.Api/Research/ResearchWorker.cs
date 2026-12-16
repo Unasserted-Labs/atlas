@@ -87,7 +87,7 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, WorkRuntime runt
     private async Task ExecuteJobAsync(string jobId, CancellationToken stoppingToken)
     {
         using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(stoppingToken);
-        cancellation.CancelAfter(TimeSpan.FromSeconds(limits.TimeoutSeconds));
+        limits.ApplyTimeout(cancellation);
         runtime.Running[jobId] = cancellation;
         var acquired = false;
         try
@@ -99,13 +99,14 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, WorkRuntime runt
             if (job.Status != "running") return;
             var node = await db.Nodes.AsNoTracking().FirstAsync(n => n.Id == job.NodeId, cancellation.Token);
             var workspace = await db.Workspaces.AsNoTracking().SingleAsync(w => w.Id == node.WorkspaceId, cancellation.Token);
-            var context = await scope.ServiceProvider.GetRequiredService<ContextBuilder>().BuildAsync(node.Id, cancellation.Token);
+            var focus = job.Kind == "assessment" && job.GoalId is not null
+                ? await db.ResearchGoals.Where(g => g.Id == job.GoalId && g.WorkspaceId == node.WorkspaceId).Select(g => g.Objective).SingleAsync(cancellation.Token)
+                : node.Question;
+            var context = await scope.ServiceProvider.GetRequiredService<ContextBuilder>().BuildForQuestionAsync(node.Id, focus, cancellation.Token);
             var engine = scope.ServiceProvider.GetRequiredService<IResearchEngine>();
             if (job.Kind == "assessment")
             {
-                var objective = job.GoalId is null ? node.Question : await db.ResearchGoals.Where(g => g.Id == job.GoalId && g.WorkspaceId == node.WorkspaceId)
-                    .Select(g => g.Objective).SingleAsync(cancellation.Token);
-                var assessment = await engine.AssessAsync(new(node.Title, objective, workspace.Instructions, context.Text), cancellation.Token);
+                var assessment = await engine.AssessAsync(new(node.Title, focus, workspace.Instructions, context.Text), cancellation.Token);
                 cancellation.Token.ThrowIfCancellationRequested();
                 await CompleteAssessmentAsync(jobId, assessment, context, cancellation.Token);
             }
@@ -179,7 +180,7 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, WorkRuntime runt
                 node.Findings.Add(saved); newFindings.Add(saved.Id);
             }
             var proposed = await scope.ServiceProvider.GetRequiredService<ProposalService>().AppendPendingAsync(node, output.Proposals, ct,
-                origin: new(job.GoalId, job.OriginMessageId, job.OriginConversationNodeId ?? node.Id, job.Id, job.RequestId, "research"));
+                origin: new(job.GoalId, job.OriginMessageId, job.OriginConversationNodeId ?? node.Id, job.Id, job.RequestId, "research", job.OriginConversationId));
             node.Summary = Bound(output.Summary, 12000); node.Status = "complete"; node.UpdatedAt = DateTime.UtcNow;
             job.Status = "completed"; job.CompletedAt = DateTime.UtcNow; job.Summary = node.Summary; job.ContextTruncated = contextTruncated;
             job.NewFindingIds = newFindings.ToArray(); job.NewSourceIds = newSources.ToArray();
@@ -202,7 +203,7 @@ public sealed class ResearchWorker(IServiceScopeFactory scopes, WorkRuntime runt
             if (job.Status != "running") return;
             var node = await db.Nodes.SingleAsync(n => n.Id == job.NodeId, ct);
             var proposed = await scope.ServiceProvider.GetRequiredService<ProposalService>().AppendPendingAsync(node, output.Proposals, ct,
-                origin: new(job.GoalId, job.OriginMessageId, job.OriginConversationNodeId ?? node.Id, job.Id, job.RequestId, "assessment"));
+                origin: new(job.GoalId, job.OriginMessageId, job.OriginConversationNodeId ?? node.Id, job.Id, job.RequestId, "assessment", job.OriginConversationId));
             job.Summary = Bound(output.Content, 12000); job.ContextTruncated = context.Truncated;
             job.ReusedSourceIds = (output.CitedSourceIds ?? []).Where(context.AllowedSourceIds.Contains).Distinct().ToArray();
             if (context.Truncated) job.Summary += "\nCoverage: this assessment used a bounded portion of saved knowledge. Some evidence was omitted; it is not an exhaustive review.";

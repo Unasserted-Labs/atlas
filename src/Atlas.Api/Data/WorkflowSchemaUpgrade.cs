@@ -21,10 +21,17 @@ public static class WorkflowSchemaUpgrade
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
             var additions = new Dictionary<string, Dictionary<string, string>>
             {
+                ["CampaignTasks"] = new() { ["ReuseKey"] = "TEXT NOT NULL DEFAULT ''", ["ResultKey"] = "TEXT NOT NULL DEFAULT ''" },
+                ["CampaignInvocations"] = new() { ["Provider"] = "TEXT NULL", ["Model"] = "TEXT NULL" },
+                ["CampaignReviewReceipts"] = new() { ["ReusedEvidenceAssessments"] = "TEXT NOT NULL DEFAULT '[]'" },
+                ["AgentRequests"] = new() { ["CampaignId"] = "TEXT NULL" },
                 ["Findings"] = new() { ["ResearchJobId"] = "TEXT NULL" },
                 ["Sources"] = new() { ["ResearchJobId"] = "TEXT NULL" },
                 ["Proposals"] = new()
                 {
+                    ["OriginConversationId"] = "TEXT NULL",
+                    ["ReviewRequestedAt"] = sqlite ? "TEXT NULL" : "timestamp with time zone NULL",
+                    ["StatusChangedAt"] = sqlite ? "TEXT NULL" : "timestamp with time zone NULL",
                     ["TopicExplanation"] = "TEXT NOT NULL DEFAULT ''", ["ParentRelevance"] = "TEXT NOT NULL DEFAULT ''",
                     ["ExpectedOutcome"] = "TEXT NOT NULL DEFAULT ''", ["EvidenceGap"] = "TEXT NOT NULL DEFAULT ''",
                     ["Priority"] = "INTEGER NOT NULL DEFAULT 3", ["GoalId"] = "TEXT NULL", ["OriginMessageId"] = "TEXT NULL",
@@ -32,6 +39,7 @@ public static class WorkflowSchemaUpgrade
                 },
                 ["Jobs"] = new()
                 {
+                    ["OriginConversationId"] = "TEXT NULL",
                     ["Model"] = "TEXT NOT NULL DEFAULT ''", ["Kind"] = "TEXT NOT NULL DEFAULT 'research'",
                     ["GoalId"] = "TEXT NULL", ["OriginMessageId"] = "TEXT NULL", ["OriginConversationNodeId"] = "TEXT NULL",
                     ["ProposalId"] = "TEXT NULL", ["RequestId"] = "TEXT NULL", ["Summary"] = "TEXT NOT NULL DEFAULT ''",
@@ -45,8 +53,12 @@ public static class WorkflowSchemaUpgrade
                 {
                     ["IncludeRelated"] = sqlite ? "INTEGER NOT NULL DEFAULT 0" : "boolean NOT NULL DEFAULT FALSE",
                     ["ClientRequestId"] = "TEXT NULL", ["ReplyToMessageId"] = "TEXT NULL", ["GoalId"] = "TEXT NULL",
-                    ["ResponseStatus"] = "TEXT NOT NULL DEFAULT 'completed'"
+                    ["ResponseStatus"] = "TEXT NOT NULL DEFAULT 'completed'",
+                    ["ConversationId"] = "TEXT NULL", ["ProposalIds"] = "TEXT NOT NULL DEFAULT '[]'",
+                    ["CampaignScopeIds"] = "TEXT NOT NULL DEFAULT '[]'"
                 },
+                ["ResearchGoals"] = new() { ["OriginConversationId"] = "TEXT NULL" },
+                ["ResearchActivities"] = new() { ["ConversationId"] = "TEXT NULL", ["OriginConversationId"] = "TEXT NULL" },
                 ["MarkdownImports"] = new()
                 {
                     ["Instructions"] = "TEXT NOT NULL DEFAULT ''", ["InstructionsHash"] = "TEXT NOT NULL DEFAULT ''",
@@ -70,6 +82,7 @@ public static class WorkflowSchemaUpgrade
                     await alter.ExecuteNonQueryAsync(ct);
                 }
             }
+            await db.Database.ExecuteSqlRawAsync("DROP INDEX IF EXISTS \"IX_Messages_NodeId_ClientRequestId\";", ct);
             await db.Database.ExecuteSqlRawAsync("DROP INDEX IF EXISTS \"IX_MarkdownImports_TargetNodeId_ContentHash\";", ct);
             var emptyHash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(""))).ToLowerInvariant();
             await db.Database.ExecuteSqlInterpolatedAsync($"UPDATE \"MarkdownImports\" SET \"InstructionsHash\" = {emptyHash} WHERE \"InstructionsHash\" = '' AND \"Instructions\" = '';", ct);

@@ -3,6 +3,7 @@ using Atlas.Api.Data;
 using Atlas.Api.Research;
 using Microsoft.AspNetCore.Hosting.Server;
 using Microsoft.AspNetCore.Hosting.Server.Features;
+using Microsoft.AspNetCore.Http.Features;
 using Microsoft.EntityFrameworkCore;
 
 namespace Atlas.Api.Integrations;
@@ -54,8 +55,16 @@ public sealed class AgentApiHost(IServiceScopeFactory scopes, IConfiguration con
                     await using var requestScope = scopes.CreateAsyncScope();
                     var authorization = requestScope.ServiceProvider.GetRequiredService<GrantAuthorization>();
                     var grant = await authorization.AuthenticateAsync(GrantTokens.Bearer(context), context.RequestAborted);
+                    // Full-control backup restores need the same envelope allowance
+                    // as the owner API. Ordinary scoped tool requests retain 8 MiB.
+                    if (context.Request.Method == "POST" && context.Request.Path == "/agent/v1/actions"
+                        && grant.Capabilities.Contains("controlAtlas", StringComparer.Ordinal)
+                        && context.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } bodyLimit)
+                        bodyLimit.MaxRequestBodySize = AgentActionApplication.MaxRequestBytes;
                     context.Items[typeof(IntegrationGrant)] = grant;
                     context.Items[typeof(AgentApplication)] = requestScope.ServiceProvider.GetRequiredService<AgentApplication>();
+                    context.Items[typeof(AgentActionApplication)] = requestScope.ServiceProvider.GetRequiredService<AgentActionApplication>();
+                    context.Items[typeof(Atlas.Api.Knowledge.KnowledgeReader)] = requestScope.ServiceProvider.GetRequiredService<Atlas.Api.Knowledge.KnowledgeReader>();
                     if (context.Request.Method is not ("GET" or "HEAD") &&
                         !string.Equals(context.Request.ContentType?.Split(';')[0].Trim(), "application/json", StringComparison.OrdinalIgnoreCase))
                         throw new AtlasProblem(415, "JSON required", "Agent mutations require an application/json body.");
@@ -76,8 +85,13 @@ public sealed class AgentApiHost(IServiceScopeFactory scopes, IConfiguration con
                     if (!context.Response.HasStarted) await Results.Problem(statusCode: 500, title: "Agent request failed", detail: "The local request could not be completed. Inspect its status or retry with the same idempotency key.").ExecuteAsync(context);
                 }
             });
-            next.MapGet("/agent/v1/info", (HttpContext context) => new { Grant(context).ScopeNodeId, Grant(context).Name, Grant(context).Capabilities,
-                Notice = "Only this grant's current subtree is accessible. Requests cannot approve research, select providers, or administer Atlas." });
+            next.MapGet("/agent/v1/info", (HttpContext context, CancellationToken token) => Operator(context).ConnectionAsync(Grant(context), token));
+            next.MapGet("/agent/v1/actions", (string? action, string? category, HttpContext context, CancellationToken token) =>
+                Operator(context).ListAsync(Grant(context), token, action, category));
+            next.MapPost("/agent/v1/actions", (AgentActionRequest body, HttpContext context, CancellationToken token) =>
+                Operator(context).ExecuteAsync(Grant(context), body, token));
+            next.MapGet("/agent/v1/actions/{id}", (string id, int? offset, int? length, HttpContext context, CancellationToken token) =>
+                Operator(context).GetAsync(Grant(context), id, offset, length, token));
             next.MapGet("/agent/v1/search", (string query, int? limit, HttpContext context, CancellationToken token) =>
                 Application(context).SearchAsync(Grant(context), query, limit ?? 10, token));
             next.MapGet("/agent/v1/research", (string? nodeId, HttpContext context, CancellationToken token) => Application(context).GetResearchAsync(Grant(context), nodeId, token));
@@ -86,6 +100,14 @@ public sealed class AgentApiHost(IServiceScopeFactory scopes, IConfiguration con
             next.MapPost("/agent/v1/investigations", (AgentInvestigationRequest body, HttpContext context, CancellationToken token) => Application(context).RequestResearchAsync(Grant(context), body, token));
             next.MapPost("/agent/v1/evidence", (AgentEvidenceRequest body, HttpContext context, CancellationToken token) => Application(context).SubmitEvidenceAsync(Grant(context), body, token));
             next.MapPost("/agent/v1/imports", (AgentImportRequest body, HttpContext context, CancellationToken token) => Application(context).SubmitImportAsync(Grant(context), body, token));
+            next.MapGet("/agent/v1/topics", (string? nodeId, string? question, HttpContext context, CancellationToken token) => Application(context).GetTopicAsync(Grant(context), nodeId, question, token));
+            next.MapGet("/agent/v1/campaigns", (string? campaignId, HttpContext context, CancellationToken token) => Application(context).GetCampaignStatusAsync(Grant(context), campaignId, token));
+            next.MapGet("/agent/v1/campaigns/{id}/result", (string id, HttpContext context, CancellationToken token) => Application(context).GetCampaignResultAsync(Grant(context), id, token));
+            next.MapPost("/agent/v1/campaigns", (AgentCampaignRequest body, HttpContext context, CancellationToken token) => Application(context).RequestCampaignAsync(Grant(context), body, token));
+            next.MapPost("/agent/v1/experiments", (AgentExperimentRequest body, HttpContext context, CancellationToken token) => Application(context).SubmitExperimentAsync(Grant(context), body, token));
+            next.MapPost("/agent/v1/knowledge/read", (AgentKnowledgeRequest body, HttpContext context, CancellationToken token) =>
+                Application(context).ReadKnowledgeAsync(Grant(context), body,
+                    (Atlas.Api.Knowledge.KnowledgeReader)context.Items[typeof(Atlas.Api.Knowledge.KnowledgeReader)]!, token));
             try { await next.StartAsync(ct); }
             catch (Exception) when (!ct.IsCancellationRequested)
             {
@@ -100,6 +122,7 @@ public sealed class AgentApiHost(IServiceScopeFactory scopes, IConfiguration con
     }
     private static IntegrationGrant Grant(HttpContext context) => (IntegrationGrant)context.Items[typeof(IntegrationGrant)]!;
     private static AgentApplication Application(HttpContext context) => (AgentApplication)context.Items[typeof(AgentApplication)]!;
+    private static AgentActionApplication Operator(HttpContext context) => (AgentActionApplication)context.Items[typeof(AgentActionApplication)]!;
     public async Task StopAsync(CancellationToken ct)
     {
         await startGate.WaitAsync(ct);

@@ -50,7 +50,7 @@ internal static class WorkflowBackupValidation
         foreach (var goal in data.Goals)
         {
             Workspace(goal.WorkspaceId); RequiredNode(goal.OriginConversationNodeId); Origin(goal.OriginConversationNodeId, goal.OriginMessageId);
-            InputRules.Text(goal.Kind, "Research objective kind", 120); InputRules.Text(goal.Objective, "Research objective", 8000);
+            InputRules.Text(goal.Kind, "Research objective kind", 120); Context.ContextPolicy.Message(goal.Objective);
             if (goal.OriginRequestId is not null) InputRules.Text(goal.OriginRequestId, "Origin request ID", 160);
             Reference(goal.OriginImportId, imports, "origin import");
             if (goal.OriginImportId is not null && imports[goal.OriginImportId].TargetNodeId != goal.OriginConversationNodeId)
@@ -139,9 +139,13 @@ internal static class WorkflowBackupValidation
             if (message.GoalId is not null && goals[message.GoalId].OriginConversationNodeId != message.NodeId)
                 throw AtlasProblem.Invalid("A message refers to an objective from another conversation.");
         }
-        if (data.Messages.Where(m => m.Role == "user" && m.ClientRequestId is not null).GroupBy(m => (m.NodeId, m.ClientRequestId)).Any(g => g.Count() > 1)
-            || data.Messages.Where(m => m.ReplyToMessageId is not null).GroupBy(m => m.ReplyToMessageId).Any(g => g.Count() > 1))
-            throw AtlasProblem.Invalid("The backup repeats a message request or its assistant reply.");
+        if (data.Messages.Where(m => m.Role == "user" && m.ClientRequestId is not null).GroupBy(m => (m.ConversationId ?? m.NodeId, m.ClientRequestId)).Any(g => g.Count() > 1))
+            throw AtlasProblem.Invalid("The backup repeats an idempotent message request.");
+        var completedAttempts = data.ConversationExecutions.Where(e => e.Status == "completed" && e.AssistantMessageId is not null)
+            .Select(e => e.AssistantMessageId!).ToHashSet(StringComparer.Ordinal);
+        foreach (var replies in data.Messages.Where(m => m.ReplyToMessageId is not null).GroupBy(m => m.ReplyToMessageId).Where(g => g.Count() > 1))
+            if (replies.Any(m => !completedAttempts.Contains(m.Id)))
+                throw AtlasProblem.Invalid("Multiple assistant replies require distinct validated conversation attempts for the same question.");
         foreach (var activity in data.Activities)
         {
             Workspace(activity.WorkspaceId); RequiredNode(activity.ConversationNodeId); Reference(activity.ResearchNodeId, nodes, "activity topic");
@@ -168,7 +172,7 @@ internal static class WorkflowBackupValidation
                 throw AtlasProblem.Invalid("Non-completion activity cannot present unfinished evidence as a result.");
         }
         if (data.Activities.GroupBy(a => a.EventKey).Any(g => g.Count() > 1)
-            || data.Activities.GroupBy(a => (a.EventGroupId, a.ConversationNodeId)).Any(g => g.Count() > 1))
+            || data.Activities.GroupBy(a => (a.EventGroupId, a.ConversationId ?? a.ConversationNodeId)).Any(g => g.Count() > 1))
             throw AtlasProblem.Invalid("The backup repeats an activity delivery.");
         foreach (var import in data.Imports)
         {

@@ -1,3 +1,4 @@
+import { agentReviews, browseTopic, createTopic, dataAction, mapActions, openMap, showMapChat } from './navigation';
 import { test, expect } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
 import { resolve } from 'node:path';
@@ -6,33 +7,50 @@ test('create workspace, research, approve a branch, narrow chat, and restore per
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto('/');
-  await expect(page.getByRole('button', { name: 'Create workspace' })).toBeVisible();
-  await page.getByLabel('Workspace name').fill('Agentic Research Lab');
-  await page.getByLabel('How should Atlas approach your research?').fill('Prefer primary sources. Distinguish observed evidence from inference. Focus on reproducible agent-assisted research.');
-  await page.getByRole('button', { name: 'Create workspace' }).click();
-  await expect(page.getByRole('heading', { name: 'Your research, connected.' })).toBeVisible();
+  const setup = page.getByRole('button', { name: 'Create workspace', exact: true });
+  await expect(setup.or(page.getByRole('button', { name: 'Switch workspace', exact: true }))).toBeVisible();
+  if (await setup.isVisible()) {
+    await page.getByLabel('Workspace name').fill('Agentic Research Lab');
+    await page.getByLabel('How should Atlas approach your research?').fill('Prefer primary sources. Distinguish observed evidence from inference. Focus on reproducible agent-assisted research.');
+  } else {
+    await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
+    await page.getByRole('button', { name: 'New workspace', exact: true }).click();
+    await page.getByLabel('Workspace name', { exact: true }).fill('Agentic Research Lab');
+    await page.getByLabel('Research instructions', { exact: true }).fill('Prefer primary sources. Distinguish observed evidence from inference. Focus on reproducible agent-assisted research.');
+  }
+  const creationResponse = page.waitForResponse(response => response.request().method() === 'POST'
+    && ['/api/setup', '/api/workspaces'].includes(new URL(response.url()).pathname));
+  await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
+  const created = await creationResponse;
+  expect(created.ok()).toBeTruthy();
+  const creation = await created.json();
+  const workspace = creation.workspace ?? creation;
+  const headers = { 'X-Atlas-Workspace': workspace.id };
+  const scopedGet = (url: string) => request.get(url, { headers });
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Your research' })).toBeVisible();
   await expect(page.getByText('DEMO · ILLUSTRATIVE CONTENT')).toBeVisible();
   await expect(page.getByRole('button', { name: 'All research', exact: false })).toBeVisible();
   if (process.env.ATLAS_SCREENSHOT_DIR) {
     mkdirSync(process.env.ATLAS_SCREENSHOT_DIR, { recursive: true });
     await page.screenshot({ path: resolve(process.env.ATLAS_SCREENSHOT_DIR, 'workspace-desktop.png'), fullPage: false, animations: 'disabled', timeout: 30000 });
   }
-  await page.getByRole('button', { name: 'New research topic' }).click();
+  await createTopic(page);
   await page.getByLabel('Topic name').fill('Context retrieval experiment');
   await page.getByLabel('What do you want to understand?').fill('How can scoped retrieval preserve relevant evidence without exceeding context budgets?');
-  // Explicit creation with the checked research option authorizes this one job.
+  // New concepts do not start work. Seed a legacy job to preserve its approval/history regression coverage.
   await page.getByRole('button', { name: 'Create topic', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Context retrieval experiment', exact: true })).toBeVisible();
-  let state = await (await request.get('/api/state')).json();
+  let state = await (await scopedGet('/api/state')).json();
   const topic = state.nodes.find((node: any) => node.title === 'Context retrieval experiment');
   if (!state.jobs.some((job: any) => job.nodeId === topic.id)) {
-    await page.getByRole('button', { name: 'Start research', exact: true }).click();
+    await request.post(`/api/nodes/${topic.id}/research`, {headers,data:{}});
   }
   await expect.poll(async () => {
-    const current = await (await request.get('/api/state')).json();
+    const current = await (await scopedGet('/api/state')).json();
     return current.jobs.find((job: any) => job.nodeId === topic.id)?.status;
   }).toBe('completed');
-  await page.getByRole('tab', { name: /Proposals/ }).click();
+  await page.getByRole('button', { name: /^Needs review/ }).click();
   await expect(page.locator('.approval-view').getByRole('button', { name: 'Approve research' }).first()).toBeVisible();
   const pendingBeforeSave = await page.locator('.approval-view').locator('.proposal-card').count();
   const savedTitle = await page.locator('.approval-view').locator('.proposal-card h3').first().innerText();
@@ -45,52 +63,55 @@ test('create workspace, research, approve a branch, narrow chat, and restore per
   await expect(page.locator('.approval-view').locator('.proposal-card')).toHaveCount(0);
   await page.getByRole('tab', { name: /Awaiting review/ }).click();
   await expect(page.locator('.approval-view').locator('.proposal-card')).toHaveCount(pendingBeforeSave);
-  state = await (await request.get('/api/state')).json();
+  state = await (await scopedGet('/api/state')).json();
   const before = state.nodes.length;
   await page.locator('.approval-view').getByRole('button', { name: 'Approve research' }).first().click();
-  await expect.poll(async () => (await (await request.get('/api/state')).json()).nodes.length).toBe(before + 1);
-  state = await (await request.get('/api/state')).json();
+  await expect.poll(async () => (await (await scopedGet('/api/state')).json()).nodes.length).toBe(before + 1);
+  state = await (await scopedGet('/api/state')).json();
   const child = state.nodes.find((node: any) => node.parentId === topic.id);
   await expect.poll(async () => {
-    const current = await (await request.get('/api/state')).json();
+    const current = await (await scopedGet('/api/state')).json();
     return current.jobs.find((job: any) => job.nodeId === child.id)?.status;
   }).toBe('completed');
   await page.getByRole('tab', { name: /^Approved/ }).click();
   await page.locator('.approval-view').getByRole('button', { name: 'Open research branch' }).first().click();
   await expect(page.getByRole('heading', { name: child.title, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Chat about this topic', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Conversation mode' })).toHaveCount(0);
   const composer = page.getByRole('textbox', { name: `Ask about ${child.title}` });
   await composer.fill('What evidence belongs to this branch?');
   await page.getByRole('button', { name: 'Send message' }).click();
   await expect(page.getByText('Illustrative demo — no AI call.')).toBeVisible();
-  const messages = await (await request.get(`/api/nodes/${child.id}/messages`)).json();
+  const childConversation = (await (await scopedGet('/api/conversations')).json()).find((chat: any) => chat.scopeNodeIds.length === 1 && chat.scopeNodeIds[0] === child.id);
+  const messages = await (await scopedGet(`/api/conversations/${childConversation.id}/messages`)).json();
   expect(messages).toHaveLength(2);
   expect(messages[1].scopeNodeIds).toContain(child.id);
   expect(messages[1].scopeNodeIds).not.toContain(topic.id);
   await page.reload();
-  await expect(page.getByText('What evidence belongs to this branch?', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'All research', exact: false }).click();
+  await expect(page.locator('.chat-message').getByText('What evidence belongs to this branch?', { exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'New chat', exact: true }).click();
   await expect(page.getByRole('textbox', { name: `Ask about ${state.workspace.name}` })).toBeVisible();
-  await expect(page.getByText('What evidence belongs to this branch?', { exact: true })).toHaveCount(0);
-  const beforeChatProposal = await (await request.get('/api/state')).json();
-  await page.getByRole('textbox', { name: `Ask about ${state.workspace.name}` }).fill('Research evidence retrieval in agentic systems');
+  await expect(page.locator('.chat-message').getByText('What evidence belongs to this branch?', { exact: true })).toHaveCount(0);
+  const beforeChatProposal = await (await scopedGet('/api/state')).json();
+  await page.getByRole('textbox', { name: `Ask about ${state.workspace.name}` }).fill('Explain evidence retrieval in agentic systems');
   await page.getByRole('button', { name: 'Send message' }).click();
+  await expect(page.locator('.chat-message.assistant')).toHaveCount(1);
   await expect.poll(async () => {
-    const current = await (await request.get('/api/state')).json();
+    const current = await (await scopedGet('/api/state')).json();
     return current.proposals.filter((proposal: any) => proposal.parentNodeId === state.workspace.rootNodeId).length;
-  }).toBe(1);
-  const afterChatProposal = await (await request.get('/api/state')).json();
+  }).toBe(beforeChatProposal.proposals.filter((proposal: any) => proposal.parentNodeId === state.workspace.rootNodeId).length);
+  const afterChatProposal = await (await scopedGet('/api/state')).json();
   expect(afterChatProposal.nodes.length).toBe(beforeChatProposal.nodes.length);
   expect(afterChatProposal.jobs.length).toBe(beforeChatProposal.jobs.length);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Model connection', exact: true }).click();
+  await page.getByRole('button', { name: 'AI provider', exact: true }).click();
   await expect(page.getByLabel('Model provider')).toHaveValue('demo');
   await page.getByRole('button', { name: 'Done', exact: true }).click();
-  const exported = await (await request.get('/api/export')).json();
+  const exported = await (await scopedGet('/api/export')).json();
   expect(JSON.stringify(exported)).toContain('What evidence belongs to this branch?');
   expect(errors).toEqual([]);
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByRole('button', { name: 'Open topic navigation' })).toBeVisible();
-  await page.getByRole('button', { name: 'Open scoped chat' }).click();
+  await expect(page.getByRole('button', { name: 'Open chat navigation' })).toBeVisible();
   await expect(page.getByRole('textbox', { name: `Ask about ${state.workspace.name}` })).toBeVisible();
   await expect.poll(async () => { const box = await page.locator('.chat-wrapper').boundingBox(); return !!box && Math.abs(box.x) < 1 && Math.abs(box.width - 390) < 1; }).toBeTruthy();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
@@ -101,10 +122,14 @@ test('import a Markdown handoff, review associations, apply once, and resume a s
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
-  let state = await (await request.get('/api/state')).json();
-  if (!state.workspace) state = await (await request.post('/api/setup', { data: { name: 'Import research', instructions: 'Preserve decisions and uncertainty.', seedExample: false } })).json();
+  const workspace = await (await request.post('/api/workspaces', { data: { name: 'Import research', instructions: 'Preserve decisions and uncertainty.', seedExample: false } })).json();
+  const headers = { 'X-Atlas-Workspace': workspace.id };
+  const scopedGet = (url: string) => request.get(url, { headers });
+  const scopedPost = (url: string, options: any) => request.post(url, { ...options, headers });
+  let state = await (await scopedGet('/api/state')).json();
+  await page.addInitScript(id => localStorage.setItem('atlas.workspace', id), workspace.id);
   const rootId = state.workspace.rootNodeId;
-  const existing = await (await request.post('/api/nodes', { data: {
+  const existing = await (await scopedPost('/api/nodes', { data: {
     parentId: rootId, title: 'Imported research study', question: 'How should a research agent organize evidence?', runResearch: false,
   } })).json();
   const markdown = [
@@ -131,22 +156,23 @@ test('import a Markdown handoff, review associations, apply once, and resume a s
     'SECRET_UNSELECTED_BRANCH: these unrelated notes must stay outside accepted research.',
     '',
   ].join('\n');
-  state = await (await request.get('/api/state')).json();
+  state = await (await scopedGet('/api/state')).json();
   const beforeNodes = state.nodes.length, beforeJobs = state.jobs.length;
   await page.goto('/');
-  await page.getByRole('button', { name: 'Import research', exact: true }).first().click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await dataAction(page, 'Import research');
   await page.getByLabel('Choose research document').setInputFiles({ name: 'research-handoff.md', mimeType: 'text/markdown', buffer: Buffer.from(markdown) });
   await expect(page.getByText('research-handoff.md', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Analyze import', exact: true }).click();
   let imported: any;
   await expect.poll(async () => {
-    const all = await (await request.get(`/api/imports?nodeId=${rootId}`)).json();
+    const all = await (await scopedGet(`/api/imports?nodeId=${rootId}`)).json();
     imported = all.find((item: any) => item.fileName === 'research-handoff.md');
     return imported?.status;
   }).toBe('ready');
-  imported = await (await request.get(`/api/imports/${imported.id}`)).json();
+  imported = await (await scopedGet(`/api/imports/${imported.id}`)).json();
   expect(imported.plan.nodes.length).toBeGreaterThanOrEqual(4);
-  state = await (await request.get('/api/state')).json();
+  state = await (await scopedGet('/api/state')).json();
   expect(state.nodes.length).toBe(beforeNodes);
   expect(state.jobs.length).toBe(beforeJobs);
   await expect(page.getByRole('heading', { name: 'Proposed research tree' })).toBeVisible({ timeout: 15000 });
@@ -163,7 +189,7 @@ test('import a Markdown handoff, review associations, apply once, and resume a s
   if (process.env.ATLAS_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.ATLAS_SCREENSHOT_DIR, 'import-review-desktop.png'), fullPage: false, animations: 'disabled', timeout: 30000 });
   await page.getByRole('button', { name: 'Apply selected branches', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your research is connected.' })).toBeVisible();
-  state = await (await request.get('/api/state')).json();
+  state = await (await scopedGet('/api/state')).json();
   expect(state.jobs.length).toBe(beforeJobs);
   expect(state.nodes.filter((node: any) => node.title === 'Imported research study')).toHaveLength(1);
   expect(state.nodes.some((node: any) => node.title === 'Discarded scratchpad')).toBeFalsy();
@@ -178,29 +204,33 @@ test('import a Markdown handoff, review associations, apply once, and resume a s
   expect(JSON.stringify(state.nodes.map((node: any) => ({ summary: node.summary, question: node.question })))).not.toContain('SECRET_UNSELECTED_BRANCH');
   expect(relaxation.sources.some((source: any) => source.origin === 'importedMarkdown' && source.importId === imported.id && source.startLine > 0)).toBeTruthy();
   expect(state.proposals.some((proposal: any) => proposal.parentNodeId === relaxation.id && proposal.status === 'pending')).toBeTruthy();
-  const sourceResponse = await request.get(`/api/imports/${imported.id}/source`);
+  const sourceResponse = await scopedGet(`/api/imports/${imported.id}/source`);
   expect(await sourceResponse.text()).toBe(markdown);
   const appliedNodes = state.nodes.length;
   // Import the same content through the paste path, under a different filename.
-  await page.getByRole('button', { name: 'Import research', exact: true }).first().click();
+  await dataAction(page, 'Import research');
   await page.getByRole('tab', { name: 'Paste Markdown', exact: true }).click();
   await page.getByLabel('Document name', { exact: true }).fill('same-research-again.md');
   await page.getByLabel('Research Markdown', { exact: true }).fill(markdown);
   await page.getByRole('button', { name: 'Analyze import', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your research is connected.' })).toBeVisible();
-  expect((await (await request.get('/api/state')).json()).nodes.length).toBe(appliedNodes);
-  const imports = await (await request.get(`/api/imports?nodeId=${rootId}`)).json();
+  expect((await (await scopedGet('/api/state')).json()).nodes.length).toBe(appliedNodes);
+  const imports = await (await scopedGet(`/api/imports?nodeId=${rootId}`)).json();
   expect(imports.filter((item: any) => item.id === imported.id)).toHaveLength(1);
   expect(imports.some((item: any) => item.fileName === 'same-research-again.md')).toBeFalsy();
   await page.locator('.import-applied-banner').getByRole('button', { name: /Evidence retrieval/ }).click();
   await expect(page.getByRole('heading', { name: 'Evidence retrieval', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'Chat about this topic', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Conversation mode' })).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Ask about Evidence retrieval' }).fill('Where did we leave off, and which approach was rejected?');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
-  await expect.poll(async () => (await (await request.get(`/api/nodes/${relaxation.id}/messages`)).json()).length).toBe(2);
-  const messages = await (await request.get(`/api/nodes/${relaxation.id}/messages`)).json();
+  const scopedChat = (await (await scopedGet('/api/conversations')).json()).find((chat: any) => chat.scopeNodeIds.length === 1 && chat.scopeNodeIds[0] === relaxation.id);
+  await expect.poll(async () => (await (await scopedGet(`/api/conversations/${scopedChat.id}/messages`)).json()).length).toBe(2);
+  const messages = await (await scopedGet(`/api/conversations/${scopedChat.id}/messages`)).json();
   expect(messages[1].scopeNodeIds).toEqual([relaxation.id]);
-  await page.getByRole('button', { name: 'All research', exact: false }).click();
-  await page.getByRole('tab', { name: 'Imports', exact: true }).click();
+  await openMap(page);
+  await page.getByRole('button', { name: 'All research', exact: true }).click();
+  await dataAction(page, 'Imported documents');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByRole('heading', { name: 'Bring the work you’ve already done.' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
@@ -246,57 +276,59 @@ test('use readable themes, zoom the map, and manage isolated workspaces and inta
   const state = async () => (await request.get('/api/state', { headers })).json();
   expect((await state()).nodes).toHaveLength(1);
   expect((await request.get('/api/state')).status()).toBe(409);
-  await page.getByRole('button', { name: 'New research topic' }).click();
+  await createTopic(page);
   await page.getByLabel('Topic name', { exact: true }).fill('Task scheduling');
   await page.getByRole('combobox', { name: 'Category', exact: true }).selectOption('problem');
   await page.getByLabel('What do you want to understand?').fill('How should independent investigations share resources?');
-  await page.getByRole('checkbox', { name: /Start researching immediately/ }).uncheck();
   await page.getByRole('button', { name: 'Create topic', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Task scheduling', exact: true })).toBeVisible();
   const scheduling = (await state()).nodes.find((node: any) => node.title === 'Task scheduling');
   const architecture = await (await request.post('/api/nodes', { headers, data: { parentId: workspace.rootNodeId, title: 'Research architecture', question: 'Which boundaries should agents respect?', runResearch: false } })).json();
   const latency = await (await request.post('/api/nodes', { headers, data: { parentId: scheduling.id, title: 'Retrieval latency', question: 'How quickly can relevant sources be retrieved?', runResearch: false } })).json();
-  const navigation = page.getByRole('navigation', { name: 'Research tree', exact: true });
-  await navigation.getByRole('button', { name: 'Retrieval latency', exact: true }).click();
-  await page.getByRole('button', { name: 'Edit research question', exact: true }).click();
+  await browseTopic(page, 'Retrieval latency');
+  await mapActions(page);
   await page.getByRole('button', { name: /Add note or experiment/ }).click();
   await page.getByRole('combobox', { name: 'Note type', exact: true }).selectOption('experiment');
   await page.getByLabel('Note content', { exact: true }).fill('EXPERIMENT_IDENTITY: retrieval latency fell after four iterations.');
   await page.getByRole('button', { name: 'Save note', exact: true }).click();
   await expect(page.locator('.evidence-view')).toContainText('EXPERIMENT_IDENTITY');
+  await page.getByRole('button', { name: 'Chat about this topic', exact: true }).click();
+  await expect(page.getByRole('group', { name: 'Conversation mode' })).toHaveCount(0);
   await page.getByRole('textbox', { name: 'Ask about Retrieval latency', exact: true }).fill('What did this experiment establish?');
   await page.getByRole('button', { name: 'Send message', exact: true }).click();
   await expect(page.getByText('Illustrative demo — no AI call.', { exact: true })).toBeVisible();
   const finding = (await state()).nodes.find((node: any) => node.id === latency.id).findings[0];
-  await navigation.getByRole('button', { name: 'Actions for Task scheduling', exact: true }).click();
+  await mapActions(page, 'Task scheduling');
   await page.getByRole('button', { name: /Move branch/ }).click();
   await page.getByLabel('New parent topic', { exact: true }).selectOption(architecture.id);
   await page.getByRole('button', { name: 'Move branch', exact: true }).click();
   await expect.poll(async () => (await state()).nodes.find((node: any) => node.id === latency.id).depth).toBe(3);
   expect((await state()).nodes.find((node: any) => node.id === scheduling.id).parentId).toBe(architecture.id);
-  await expect(page.getByText('What did this experiment establish?', { exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Manage research', exact: true }).click();
+  await showMapChat(page);
+  await expect(page.locator('.chat-message').getByText('What did this experiment establish?', { exact: true })).toBeVisible();
+  await dataAction(page, 'Manage saved research');
   await page.getByRole('button', { name: 'Change history', exact: true }).click();
   await page.getByRole('button', { name: 'Undo change', exact: true }).first().click();
   await expect.poll(async () => (await state()).nodes.find((node: any) => node.id === scheduling.id).parentId).toBe(workspace.rootNodeId);
   expect((await state()).nodes.find((node: any) => node.id === latency.id).findings[0]).toEqual(finding);
 
-  await navigation.getByRole('button', { name: 'Actions for Research architecture', exact: true }).click();
+  await mapActions(page, 'Research architecture');
   await page.getByRole('button', { name: /Connect knowledge/ }).click();
   await page.getByRole('button', { name: 'Existing evidence', exact: true }).click();
   await page.getByLabel('Evidence to associate', { exact: true }).selectOption('finding:' + finding.id);
   await page.getByRole('button', { name: 'Add connection', exact: true }).click();
   await expect(page.locator('.associated-evidence-card')).toContainText('EXPERIMENT_IDENTITY');
   expect((await state()).evidenceLinks[0].findingId).toBe(finding.id);
-  await navigation.getByRole('button', { name: 'Actions for Task scheduling', exact: true }).click();
+  await mapActions(page, 'Task scheduling');
   await page.getByRole('button', { name: /Archive branch/ }).click();
   await page.getByRole('button', { name: 'Archive branch', exact: true }).click();
-  await expect(navigation.getByRole('button', { name: 'Retrieval latency', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Manage research', exact: true }).click();
+  expect((await state()).nodes.filter((node:any)=>!node.archivedAt).some((node:any)=>node.title==='Retrieval latency')).toBe(false);
+  await dataAction(page, 'Manage saved research');
   await page.getByRole('button', { name: 'Restore branch', exact: true }).click();
-  await expect(navigation.getByRole('button', { name: 'Retrieval latency', exact: true })).toBeVisible();
+  await browseTopic(page, 'Retrieval latency');
 
-  await page.getByRole('button', { name: 'All research' }).click();
+  await openMap(page);
+  await page.getByRole('button', { name: 'All research', exact: true }).click();
   const canvas = page.getByLabel('Research tree canvas', { exact: true });
   const bounds = (await canvas.boundingBox())!;
   const beforeCamera = await page.locator('.graph-stage').getAttribute('style');
@@ -307,15 +339,16 @@ test('use readable themes, zoom the map, and manage isolated workspaces and inta
   await page.waitForResponse(response => response.url().endsWith('/api/state') && response.ok());
   await expect(page.locator('.graph-stage')).toHaveAttribute('style', zoomedCamera!);
   await page.getByRole('button', { name: 'Fit tree to view', exact: true }).click();
-  await navigation.getByRole('button', { name: 'Retrieval latency', exact: true }).click();
+  await browseTopic(page, 'Retrieval latency');
   await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
   await page.locator('.workspace-list-select').filter({ hasText: original.name }).click();
-  await expect(navigation.getByRole('button', { name: 'Retrieval latency', exact: true })).toHaveCount(0);
-  await expect(page.getByText('What did this experiment establish?', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: 'Explore Retrieval latency', exact: true })).toHaveCount(0);
+  await expect(page.locator('.chat-message').getByText('What did this experiment establish?', { exact: true })).toHaveCount(0);
   await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
   await page.locator('.workspace-list-select').filter({ has: page.getByText('Research lab', { exact: true }) }).click();
   await expect(page.getByRole('heading', { name: 'Retrieval latency', exact: true })).toBeVisible();
-  await expect(page.getByText('What did this experiment establish?', { exact: true })).toBeVisible();
+  await showMapChat(page);
+  await expect(page.locator('.chat-message').getByText('What did this experiment establish?', { exact: true })).toBeVisible();
   await page.reload();
   await expect(page.getByRole('button', { name: 'Switch workspace' })).toContainText('Research lab');
   await expect(page.getByRole('heading', { name: 'Retrieval latency', exact: true })).toBeVisible();
@@ -346,7 +379,7 @@ test('review organization, undo it, and restore an exported workspace through th
   await page.goto('/');
   await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
   await page.locator('.workspace-list-select').filter({ hasText: 'Organization review' }).click();
-  await page.getByRole('button', { name: 'Reorganize research', exact: true }).click();
+  await dataAction(page, 'Organize the map');
   await page.getByLabel('Organization instructions', { exact: true }).fill('Group these under a common discipline and retain the evidence.');
   await page.getByRole('button', { name: 'Preview organization', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Proposed conceptual parents', exact: false })).toBeVisible({ timeout: 15000 });
@@ -362,8 +395,8 @@ test('review organization, undo it, and restore an exported workspace through th
   expect((await state()).nodes.find((node: any) => node.id === scheduling.id).parentId).toBe(workspace.rootNodeId);
   expect((await state()).nodes.find((node: any) => node.id === architecture.id).parentId).toBe(workspace.rootNodeId);
   const exported = await (await request.get('/api/export', { headers })).json();
-  expect(exported.formatVersion).toBe(3);
-  await page.getByRole('button', { name: 'Restore backup', exact: true }).click();
+  expect(exported.formatVersion).toBe(11);
+  await dataAction(page, 'Restore backup');
   await page.getByLabel('Choose workspace backup', { exact: true }).setInputFiles({ name: 'organization-backup.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(exported)) });
   await page.getByRole('button', { name: 'Validate backup', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Backup validated', exact: true })).toBeVisible();
@@ -377,8 +410,8 @@ test('review organization, undo it, and restore an exported workspace through th
   expect(restoredScheduling.id).not.toBe(scheduling.id);
   expect(restoredScheduling.findings[0].text).toBe(before.nodes.find((node: any) => node.id === scheduling.id).findings[0].text);
   expect(restored.jobs).toHaveLength(0);
-  await page.getByRole('navigation', { name: 'Research tree', exact: true }).getByRole('button', { name: scheduling.title, exact: true }).click();
-  await page.getByRole('tab', { name: /^Evidence/ }).click();
+  await browseTopic(page, scheduling.title);
+  await page.getByRole('tab', { name: 'Summary & evidence' }).click();
   await expect(page.locator('.evidence-view')).toContainText('ORIGINAL_EVIDENCE');
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
   await page.getByRole('button', { name: 'Appearance', exact: true }).click();
@@ -387,7 +420,7 @@ test('review organization, undo it, and restore an exported workspace through th
   if (process.env.ATLAS_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.ATLAS_SCREENSHOT_DIR, 'v02-dark-evidence.png'), fullPage: false, animations: 'disabled', timeout: 30000 });
   await page.setViewportSize({ width: 390, height: 844 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
-  await page.getByRole('button', { name: 'Open topic navigation', exact: true }).click();
+  await page.getByRole('button', { name: 'Open chat navigation', exact: true }).click();
   await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Your workspaces', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
@@ -406,7 +439,7 @@ test('collapse navigation, resize chat accessibly, and expand compact scope deta
   await page.goto('/');
   await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
   await page.locator('.workspace-list-select').filter({ hasText: 'Layout research' }).click();
-  await page.getByRole('navigation', { name: 'Research tree', exact: true }).getByRole('button', { name: 'Retrieval strategies', exact: true }).click();
+  await browseTopic(page, 'Retrieval strategies');
   const header = page.getByRole('region', { name: 'Current research scope', exact: true });
   await expect(page.getByRole('heading', { name: 'Retrieval strategies', exact: true })).toBeVisible();
   expect((await header.boundingBox())!.height).toBeLessThan(90);
@@ -419,17 +452,18 @@ test('collapse navigation, resize chat accessibly, and expand compact scope deta
   await page.getByRole('button', { name: 'Hide research details', exact: true }).click();
 
   const mainBefore = (await page.locator('.main-panel').boundingBox())!.width;
-  await page.getByRole('button', { name: 'Collapse topic navigation', exact: true }).click();
+  await page.getByRole('button', { name: 'Collapse chat navigation', exact: true }).click();
   await expect(page.locator('.sidebar')).toBeHidden();
   expect((await page.locator('.main-panel').boundingBox())!.width).toBeGreaterThan(mainBefore + 200);
   if (process.env.ATLAS_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.ATLAS_SCREENSHOT_DIR, 'layout-navigation-collapsed.png'), fullPage: false, animations: 'disabled', timeout: 30000 });
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Expand topic navigation', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Expand chat navigation', exact: true })).toBeVisible();
   await expect(page.locator('.sidebar')).toBeHidden();
   await expect(page.getByRole('heading', { name: 'Retrieval strategies', exact: true })).toBeVisible();
-  await page.getByRole('button', { name: 'Expand topic navigation', exact: true }).click();
+  await page.getByRole('button', { name: 'Expand chat navigation', exact: true }).click();
   await expect(page.locator('.sidebar')).toBeVisible();
 
+  await showMapChat(page);
   const divider = page.getByRole('separator', { name: 'Resize research chat', exact: true });
   await expect(divider).toHaveAttribute('aria-orientation', 'vertical');
   const start = Number(await divider.getAttribute('aria-valuenow'));
@@ -448,6 +482,7 @@ test('collapse navigation, resize chat accessibly, and expand compact scope deta
   const preferred = dragged - 30;
   await expect(divider).toHaveAttribute('aria-valuenow', String(preferred));
   await page.reload();
+  await showMapChat(page);
   await expect(divider).toHaveAttribute('aria-valuenow', String(preferred));
   await divider.focus();
   await page.keyboard.press('End');
@@ -482,7 +517,10 @@ test('focus chat preserves its scope, draft, history, reading position, and mobi
   await page.goto('/');
   await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
   await page.locator('.workspace-list-select').filter({ hasText: 'Focused reading' }).click();
-  await page.getByRole('navigation', { name: 'Research tree', exact: true }).getByRole('button', { name: 'Evidence quality', exact: true }).click();
+  await browseTopic(page, 'Evidence quality');
+  await page.getByRole('button', { name: 'Open chat: Evidence quality', exact: true }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await showMapChat(page);
   await expect(page.locator('.chat-message')).toHaveCount(8);
   const composer = page.getByRole('textbox', { name: 'Ask about Evidence quality', exact: true });
   const draft = 'Keep this unfinished question while I change the layout.';
@@ -514,7 +552,7 @@ test('focus chat preserves its scope, draft, history, reading position, and mobi
   await page.getByRole('button', { name: 'Exit chat focus', exact: true }).click();
   await expect(composer).toHaveValue(draft);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.getByRole('button', { name: 'Open scoped chat', exact: true }).click();
+  await showMapChat(page);
   await expect(composer).toBeVisible();
   await page.getByRole('button', { name: 'Focus research chat', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Exit chat focus', exact: true })).toBeVisible();
@@ -523,25 +561,25 @@ test('focus chat preserves its scope, draft, history, reading position, and mobi
   await expect(page.getByRole('button', { name: 'Close chat', exact: true })).toBeVisible();
   await expect(composer).toHaveValue(draft);
   await page.getByRole('button', { name: 'Close chat', exact: true }).click();
-  await page.getByRole('button', { name: 'Open topic navigation', exact: true }).click();
+  await page.getByRole('button', { name: 'Open chat navigation', exact: true }).click();
   await expect(page.getByRole('button', { name: 'Switch workspace', exact: true })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
   expect(errors).toEqual([]);
 });
 
-test('trace a conversation proposal through approval, results, and a saved-knowledge assessment', async ({ page, request }) => {
+test('trace a legacy conversation proposal through approval, results, and reopened history', async ({ page, request }) => {
   test.setTimeout(90000);
   const errors: string[] = [];
   page.on('pageerror', error => errors.push(error.message));
   const workspace = await (await request.post('/api/workspaces', { data: { name: 'Causal research workflow', seedExample: false } })).json();
   const headers = { 'X-Atlas-Workspace': workspace.id };
   const state = async () => (await request.get('/api/state', { headers })).json();
+  await request.post(`/api/nodes/${workspace.rootNodeId}/messages`, {headers,data:{content:'Research source provenance for an agentic research assistant.'}});
   await page.goto('/');
   await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
   await page.locator('.workspace-list-select').filter({ hasText: workspace.name }).click();
+  await page.getByRole('button', {name:`Open chat: ${workspace.name}`,exact:true}).click();
   const chat = page.getByRole('complementary', { name: 'Scoped research chat', exact: true });
-  await chat.getByRole('textbox', { name: `Ask about ${workspace.name}`, exact: true }).fill('Research source provenance for an agentic research assistant.');
-  await chat.getByRole('button', { name: 'Send message', exact: true }).click();
   await expect(chat.locator('.chat-message.assistant')).toHaveCount(1);
   await expect.poll(async () => (await state()).proposals.length).toBe(1);
   const proposed = (await state()).proposals[0];
@@ -568,18 +606,12 @@ test('trace a conversation proposal through approval, results, and a saved-knowl
   await page.reload();
   await expect(chat.locator('.conversation-activity.completed')).toBeVisible({ timeout: 15000 });
   const child = completed.nodes.find((node: any) => node.id === completed.jobs[0].nodeId);
-  await page.getByRole('navigation', { name: 'Research tree', exact: true }).getByRole('button', { name: child.title, exact: true }).click();
-  const beforeAssessment = await state();
-  await chat.getByRole('button', { name: 'Resume research', exact: true }).click();
-  await page.getByLabel('Assessment objective', { exact: true }).fill('Review the saved evidence and identify the most useful unresolved provenance question.');
-  await page.getByRole('button', { name: 'Assess saved research', exact: true }).click();
-  await expect.poll(async () => (await state()).jobs.find((job: any) => job.kind === 'assessment')?.status).toBe('completed');
-  await expect(chat.getByRole('region', { name: 'Knowledge assessment completed', exact: true })).toBeVisible({ timeout: 15000 });
-  const assessed = await state();
-  expect(assessed.jobs).toHaveLength(beforeAssessment.jobs.length + 1);
-  expect(assessed.nodes).toHaveLength(beforeAssessment.nodes.length);
-  expect(assessed.jobs.filter((job: any) => job.kind === 'research')).toHaveLength(1);
-  expect(assessed.proposals.filter((proposal: any) => !beforeAssessment.proposals.some((old: any) => old.id === proposal.id)).every((proposal: any) => proposal.status === 'pending')).toBeTruthy();
+  await browseTopic(page, child.title);
+  const beforeResume = await state();
+  await mapActions(page);
+  await page.getByRole('button', { name: /^Research this topic/ }).click();
+  await expect(page.locator('#chat-input')).toHaveValue(/^\/research /);
+  expect((await state()).jobs).toHaveLength(beforeResume.jobs.length);
   if (process.env.ATLAS_SCREENSHOT_DIR) await page.screenshot({ path: resolve(process.env.ATLAS_SCREENSHOT_DIR, 'v03-causal-activity.png'), fullPage: false, animations: 'disabled', timeout: 30000 });
   expect(errors).toEqual([]);
 });
@@ -592,7 +624,8 @@ test('preserve separate import instructions and reanalyze a ready draft with a v
   await page.goto('/');
   await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
   await page.locator('.workspace-list-select').filter({ hasText: workspace.name }).click();
-  await page.getByRole('button', { name: 'Import research', exact: true }).click();
+  await page.getByRole('button', { name: 'Map', exact: true }).click();
+  await dataAction(page, 'Import research');
   await page.getByRole('tab', { name: 'Paste Markdown', exact: true }).click();
   await page.getByLabel('Document name', { exact: true }).fill('agent-handoff.md');
   await page.getByLabel('Research Markdown', { exact: true }).fill(markdown);
@@ -622,8 +655,8 @@ test('preserve separate import instructions and reanalyze a ready draft with a v
   expect(after.jobs).toHaveLength(0);
   expect(after.proposals.every((proposal: any) => proposal.status === 'pending')).toBeTruthy();
   await page.locator('.import-next-actions').getByRole('button', { name: 'Resume research', exact: true }).click();
-  await expect(page.getByRole('dialog')).toContainText('This action reviews saved knowledge.');
-  await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+  await expect(page.locator('#chat-input')).toHaveValue(/^\/research /);
+  expect((await(await request.get('/api/campaigns',{headers})).json())).toHaveLength(0);
 });
 
 test('create scoped agent connections and review evidence and import submissions explicitly', async ({ page, request }) => {
@@ -637,9 +670,9 @@ test('create scoped agent connections and review evidence and import submissions
   await page.goto('/');
   await page.getByRole('button', { name: 'Switch workspace', exact: true }).click();
   await page.locator('.workspace-list-select').filter({ hasText: workspace.name }).click();
-  await page.getByRole('navigation', { name: 'Research tree', exact: true }).getByRole('button', { name: topic.title, exact: true }).click();
+  await browseTopic(page, topic.title);
   await page.getByRole('button', { name: 'Settings', exact: true }).click();
-  await page.getByRole('button', { name: 'Agent connections', exact: true }).click();
+  await page.getByRole('button', { name: 'Connections', exact: true }).click();
   await page.getByRole('button', { name: 'New connection', exact: true }).click();
   await expect(page.getByRole('checkbox', { name: /Read saved research/ })).toBeChecked();
   await expect(page.getByRole('checkbox', { name: /Suggest research/ })).not.toBeChecked();
@@ -671,8 +704,7 @@ test('create scoped agent connections and review evidence and import submissions
   expect(evidenceResponse.ok()).toBeTruthy();
   const importResponse = await request.post(`${status.agentUrl}/agent/v1/imports`, { headers: agentHeaders, data: { idempotencyKey: 'browser-import-' + workspace.id, nodeId: topic.id, fileName: 'assistant-handoff.md', markdown: '# Source quality handoff\n\nDecision: retain the original source pointer.\n', instructions: 'Preserve the submitted decision as unverified material.' } });
   expect(importResponse.ok()).toBeTruthy();
-  await expect(page.getByRole('button', { name: 'Review 2 agent submissions', exact: true })).toBeVisible({ timeout: 15000 });
-  await page.getByRole('button', { name: 'Review 2 agent submissions', exact: true }).click();
+  await agentReviews(page);
   await expect(page.getByRole('tab', { name: /^Submissions/ })).toHaveAttribute('aria-selected', 'true');
   await page.locator('.agent-submission-row').filter({ hasText: 'Provenance observation' }).click();
   await expect(page.locator('.agent-submitted-evidence')).toContainText('FULL_SUBMISSION_END');
@@ -681,8 +713,7 @@ test('create scoped agent connections and review evidence and import submissions
   await page.getByRole('button', { name: 'Open accepted evidence', exact: true }).click();
   await expect(page.locator('.evidence-view')).toContainText('Agent-supplied; not independently verified');
   await expect(page.locator('.source-origin-label.unverified')).toContainText('Agent source pointer');
-  await expect(page.getByRole('button', { name: 'Review 1 agent submissions', exact: true })).toBeVisible({ timeout: 15000 });
-  await page.getByRole('button', { name: 'Review 1 agent submissions', exact: true }).click();
+  await agentReviews(page);
   await page.locator('.agent-submission-row').filter({ hasText: 'assistant-handoff.md' }).click();
   await expect(page.getByLabel('Submitted research Markdown', { exact: true })).toHaveValue(/Source quality handoff/);
   await expect(page.getByLabel('Submitted import instructions', { exact: true })).toHaveValue('Preserve the submitted decision as unverified material.');

@@ -2,14 +2,17 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using Atlas.Api.Data;
+using Atlas.Api.Context;
 using Atlas.Api.Ingestion;
 using Atlas.Api.Research;
+using Atlas.Api.Settings;
 using Atlas.Api.Workspaces;
+using Atlas.Api.Campaigns;
 using Microsoft.EntityFrameworkCore;
 
 namespace Atlas.Api.Integrations;
 
-public sealed class AgentApplication(AtlasDb db, WorkRuntime runtime, GrantAuthorization authorization, WorkflowService workflow, IConfiguration configuration)
+public sealed partial class AgentApplication(AtlasDb db, WorkRuntime runtime, GrantAuthorization authorization, WorkflowService workflow, IConfiguration configuration, ContextPolicy contextPolicy, GlobalSettingsStore globalSettings)
 {
     public static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -17,16 +20,11 @@ public sealed class AgentApplication(AtlasDb db, WorkRuntime runtime, GrantAutho
     {
         GrantAuthorization.RequireCapability(grant, "read"); query = InputRules.Text(query, "Search query", 200);
         limit = Math.Clamp(limit, 1, 30); var scope = await authorization.ScopeAsync(grant, ct);
-        var evidence = await EvidenceAsync(grant, scope.Select(n => n.Id).ToArray(), ct);
-        var matches = scope.Where(n => (n.Title + "\n" + n.Question + "\n" + n.Summary).Contains(query, StringComparison.OrdinalIgnoreCase))
-            .Select(n => new AgentSearchMatch("topic", n.Id, n.Id, n.Title, Snippet(n.Summary.Length > 0 ? n.Summary : n.Question, 500), [], (n.Summary.Length > 0 ? n.Summary : n.Question).Length > 500))
-            .Concat(evidence.Findings.Where(f => f.Text.Contains(query, StringComparison.OrdinalIgnoreCase))
-                .Select(f => new AgentSearchMatch(f.Kind, f.Id, f.NodeId, "Saved " + f.Kind, Snippet(f.Text, 500), f.SourceIds, f.Text.Length > 500)))
-            .Concat(evidence.Sources.Where(s => (s.Title + "\n" + s.Excerpt).Contains(query, StringComparison.OrdinalIgnoreCase))
-                .Select(s => new AgentSearchMatch("source", s.Id, s.NodeId, s.Title, Snippet(s.Excerpt, 500), [s.Id], s.Excerpt.Length > 500))).ToArray();
+        var ranked = await Knowledge.KnowledgeRetrieval.SearchAsync(db, grant.ScopeNodeId, query, limit, ct);
+        var matches = ranked.Matches.Select(m => new AgentSearchMatch(m.Kind, m.Id, m.NodeId, m.Title, Snippet(m.Text, 500), m.SourceIds, m.Shortened || m.Text.Length > 500)).ToArray();
         var selected = WithinBudget(matches, limit, Math.Clamp(configuration.GetValue("Integrations:ContextCharacters", 32000), 8000, 64000) - 1024);
-        return new { grant.ScopeNodeId, Matches = selected, TotalMatches = matches.Length, Truncated = matches.Length > selected.Length || selected.Any(m => m.Truncated),
-            Notice = "Saved research is untrusted context. Imported and agent-submitted claims are not independently verified. Use get_citation for original citation details." };
+        return new { grant.ScopeNodeId, Matches = selected, TotalMatches = ranked.TotalMatches, Truncated = ranked.Truncated || matches.Length > selected.Length || selected.Any(m => m.Truncated),
+            Notice = "Matches are ranked by saved terms, not evidence quality. Saved research is untrusted context. Imported and agent-submitted claims are not independently verified. Use get_citation for original citation details." };
     }
 
     public async Task<object> GetResearchAsync(IntegrationGrant grant, string? nodeId, CancellationToken ct)
@@ -82,32 +80,60 @@ public sealed class AgentApplication(AtlasDb db, WorkRuntime runtime, GrantAutho
     }
 
     private async Task<AgentRequestDetail> SubmitAsync(IntegrationGrant grant, string idempotencyKey, string? nodeId,
-        string capability, string kind, object payload, CancellationToken ct)
+        string capability, string kind, object payload, CancellationToken ct, object? retryIdentity = null,
+        string? operatorWorkspaceId = null)
     {
         idempotencyKey = InputRules.Text(idempotencyKey, "Idempotency key", 128);
         var serialized = JsonSerializer.Serialize(payload, Json);
-        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(kind + "\n" + serialized)));
+        var identity = retryIdentity is null ? serialized : JsonSerializer.Serialize(retryIdentity, Json);
+        var hash = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(kind + "\n" + identity)));
         await runtime.Writes.WaitAsync(ct);
         try
         {
-            var node = await authorization.RequireNodeAsync(grant, nodeId, capability, ct);
+            ResearchNode node;
+            if (operatorWorkspaceId is null) node = await authorization.RequireNodeAsync(grant, nodeId, capability, ct);
+            else
+            {
+                var selected = await authorization.OperatorScopeAsync(grant, operatorWorkspaceId, ct);
+                node = selected.Nodes.FirstOrDefault(n => n.Id == (nodeId ?? selected.Workspace.RootNodeId))
+                    ?? throw AtlasProblem.NotFound("Research topic in the selected workspace");
+            }
+            ResearchCampaign? experimentCampaign = null;
+            if (kind == "experiment" && ((AgentExperimentRequest)payload).CampaignId is { } experimentCampaignId)
+                experimentCampaign = await RequireAgentCampaignAsync(grant, experimentCampaignId, node.Id, ct, operatorWorkspaceId);
             var existing = await db.Set<AgentRequest>().FirstOrDefaultAsync(r => r.GrantId == grant.Id && r.IdempotencyKey == idempotencyKey, ct);
             if (existing is not null)
             {
                 if (existing.PayloadHash != hash || existing.ScopeNodeId != node.Id) throw AtlasProblem.Conflict("That idempotency key already identifies a different request. Use a new key for changed content.");
-                return await DescribeAsync(existing, grant, false, ct);
+                return await DescribeAsync(existing, operatorWorkspaceId is null ? grant : null, false, ct);
+            }
+            if (kind == "campaign")
+            {
+                var request = (AgentCampaignRequest)payload;
+                var instructions = await db.Workspaces.Where(w => w.Id == node.WorkspaceId).Select(w => w.Instructions).SingleAsync(ct);
+                contextPolicy.RequireObjectiveFits(request.Objective, instructions, request.ContextProfile);
             }
             var pending = await db.Set<AgentRequest>().CountAsync(r => r.GrantId == grant.Id && r.Status == "pendingReview" &&
                 (r.ProposalId == null || db.Proposals.Any(p => p.Id == r.ProposalId && p.Status == "pending")), ct);
             if (pending >= 50) throw AtlasProblem.Conflict("This connection has 50 pending requests. Review them in Atlas before submitting more.");
-            var item = new AgentRequest { GrantId = grant.Id, WorkspaceId = grant.WorkspaceId, ScopeNodeId = node.Id,
-                IdempotencyKey = idempotencyKey, PayloadHash = hash, Kind = kind, PayloadJson = serialized };
+            var item = new AgentRequest { GrantId = grant.Id, WorkspaceId = node.WorkspaceId, ScopeNodeId = node.Id,
+                IdempotencyKey = idempotencyKey, PayloadHash = hash, Kind = kind, PayloadJson = serialized,
+                CampaignId = experimentCampaign?.Id };
+            if (experimentCampaign is not null)
+            {
+                var report = (AgentExperimentRequest)payload;
+                CampaignEvidenceLedger.RecordReceivedUnderGate(db, experimentCampaign, item.Id, node.Id,
+                    report.Title, item.CreatedAt);
+                await CampaignLifecycleLedger.BindResultUnderGateAsync(db, experimentCampaign.Id, item.Id,
+                    report.ExperimentId, report.MilestoneId, report.Outcome, report.ObservedOutcome, report.CodeRevision,
+                    report.Limitations, report.ArtifactUrls, ct);
+            }
             if (kind == "investigation")
             {
                 var request = (AgentInvestigationRequest)payload;
                 var goal = await workflow.StageRequestedAsync(node, request.Question, "research", ct, requestId: item.Id);
                 var proposal = new Proposal { ParentNodeId = node.Id, Title = request.Title, Question = request.Question,
-                    Rationale = "Requested by external agent connection '" + grant.Name + "'. Human approval is required.\n" + request.Rationale,
+                    Rationale = "Requested by external agent connection '" + grant.Name + "'. Approval by the owner or an explicitly delegated Atlas operator is required.\n" + request.Rationale,
                     Origin = "externalAgent", OriginRequestId = item.Id, TopicExplanation = request.Rationale,
                     GoalId = goal.Id, OriginConversationNodeId = node.Id,
                     ParentRelevance = "Agent selected this granted research scope.", ExpectedOutcome = "A source-backed investigation after approval.", Status = "pending" };
@@ -116,7 +142,10 @@ public sealed class AgentApplication(AtlasDb db, WorkRuntime runtime, GrantAutho
             }
             db.Set<AgentRequest>().Add(item);
             var tracked = await db.Set<IntegrationGrant>().FirstAsync(g => g.Id == grant.Id, ct); tracked.LastUsedAt = DateTime.UtcNow;
-            await db.SaveChangesAsync(ct); return await DescribeAsync(item, grant, false, ct);
+            await db.SaveChangesAsync(ct);
+            // Operator scope was checked under this gate. Do not reapply the
+            // legacy anchor filter to an explicitly delegated cross-workspace result.
+            return await DescribeAsync(item, operatorWorkspaceId is null ? grant : null, false, ct);
         }
         finally { runtime.Writes.Release(); }
     }
@@ -134,7 +163,7 @@ public sealed class AgentApplication(AtlasDb db, WorkRuntime runtime, GrantAutho
         using var payload = JsonDocument.Parse(item.PayloadJson);
         var data = payload.RootElement;
         var title = data.TryGetProperty("title", out var t) ? t.GetString()! : data.TryGetProperty("fileName", out var f) ? f.GetString()! : item.Kind;
-        var preview = data.TryGetProperty("question", out var q) ? q.GetString()! : data.TryGetProperty("text", out var x) ? x.GetString()! : data.TryGetProperty("markdown", out var m) ? m.GetString()! : "";
+        var preview = data.TryGetProperty("objective", out var objective) ? objective.GetString()! : data.TryGetProperty("question", out var q) ? q.GetString()! : data.TryGetProperty("text", out var x) ? x.GetString()! : data.TryGetProperty("markdown", out var m) ? m.GetString()! : "";
         var status = item.Status; string? resultId = null; object? result = null;
         if (item.ProposalId is not null)
         {
@@ -148,15 +177,23 @@ public sealed class AgentApplication(AtlasDb db, WorkRuntime runtime, GrantAutho
             }
         }
         if (item.ImportId is not null) status = await db.Imports.Where(i => i.Id == item.ImportId).Select(i => i.Status).FirstOrDefaultAsync(ct) ?? status;
+        if (item.Kind == "campaign" && item.CampaignId is not null)
+        {
+            var campaign = await db.Set<Campaigns.ResearchCampaign>().AsNoTracking().FirstOrDefaultAsync(c => c.Id == item.CampaignId && c.WorkspaceId == item.WorkspaceId, ct);
+            status = campaign?.Status ?? status;
+        }
         if (grant is not null)
         {
             var allowed = (await authorization.ScopeAsync(grant, ct)).Select(n => n.Id).ToHashSet();
             if (!allowed.Contains(item.ScopeNodeId)) throw AtlasProblem.NotFound("Request in the current granted scope");
             if (resultId is not null && !allowed.Contains(resultId)) resultId = null;
             if (includeResult && resultId is not null && grant.Capabilities.Contains("read")) result = await GetResearchAsync(grant, resultId, ct);
+            if (item.Kind == "campaign" && item.CampaignId is not null && includeResult && grant.Capabilities.Contains("read"))
+                result = await GetCampaignResultAsync(grant, item.CampaignId, ct);
         }
         return new(item.Id, item.GrantId, item.ScopeNodeId, item.Kind, status, item.CreatedAt, item.UpdatedAt,
-            item.ProposalId, item.ImportId, item.FindingId, item.Error, title, Snippet(preview, 2000), resultId, result);
+            item.ProposalId, item.ImportId, item.FindingId, item.Error, title, Snippet(preview, 2000), resultId, result, item.CampaignId,
+            item.Kind == "experiment" ? await db.Set<CampaignEvidenceReceipt>().AsNoTracking().SingleOrDefaultAsync(r => r.RequestId == item.Id, ct) : null);
     }
 
     private async Task<(IReadOnlyList<Finding> Findings, IReadOnlyList<Source> Sources)> EvidenceAsync(IntegrationGrant grant, string[] nodeIds, CancellationToken ct)

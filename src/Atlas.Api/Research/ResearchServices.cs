@@ -14,30 +14,44 @@ public class AtlasProblem(int status, string title, string detail) : Exception(d
     public static AtlasProblem Conflict(string detail) => new(409, "Action unavailable", detail);
 }
 
-public sealed class ResearchLimits(IConfiguration configuration)
+public sealed class ResearchLimits(IConfiguration configuration, Atlas.Api.Settings.GlobalSettingsStore? settings = null)
 {
-    public int Concurrency { get; } = Math.Clamp(configuration.GetValue("Research:Concurrency", 2), 1, 4);
-    public int TimeoutSeconds { get; } = Math.Clamp(configuration.GetValue("Research:TimeoutSeconds", 180), 10, 900);
+    public int Concurrency => settings?.Current.Research.ConcurrentAgents ?? Math.Clamp(configuration.GetValue("Research:Concurrency", 2), 1, 8);
+    public event Action? Changed { add { if (settings is not null) settings.Changed += value; } remove { if (settings is not null) settings.Changed -= value; } }
+    // No response deadline by default. A positive value is an explicit owner ceiling;
+    // the old bundled 180-second setting is no longer supplied by the application.
+    public int? TimeoutSeconds { get; } = configuration.GetValue<int?>("Research:TimeoutSeconds") is > 0 and var seconds ? seconds : null;
+    public void ApplyTimeout(CancellationTokenSource cancellation, double? remainingSeconds = null)
+    {
+        var seconds = Math.Min(TimeoutSeconds ?? double.PositiveInfinity, remainingSeconds ?? double.PositiveInfinity);
+        if (double.IsPositiveInfinity(seconds) || seconds > 4_294_966) return;
+        cancellation.CancelAfter(TimeSpan.FromSeconds(Math.Max(0.001, seconds)));
+    }
     public int MaxDepth { get; } = Math.Clamp(configuration.GetValue("Research:MaxDepth", 8), 1, 20);
     public int MaxNodes { get; } = Math.Clamp(configuration.GetValue("Research:MaxNodes", 200), 2, 2000);
     public int MaxJobsPerTopic { get; } = Math.Clamp(configuration.GetValue("Research:MaxJobsPerTopic", 20), 1, 200);
-    public int MaxModelCallsPerRootTopic { get; } = Math.Clamp(configuration.GetValue("Research:MaxModelCallsPerRootTopic", 100), 1, 2000);
+    public int MaxModelCallsPerRootTopic => settings is null ? Math.Clamp(configuration.GetValue("Research:MaxModelCallsPerRootTopic", 10000), 1, 1000000)
+        : settings.Current.Research.EnableRootCallLimit ? settings.Current.Research.RootModelCallLimit : int.MaxValue;
     public int MaxProposalsPerRun { get; } = Math.Clamp(configuration.GetValue("Research:MaxProposalsPerRun", 3), 1, 3);
     public int ContextCharacters { get; } = Math.Clamp(configuration.GetValue("Research:ContextCharacters", 32000), 2000, 100000);
 }
 
 // V0 intentionally runs one API instance. These gates serialize mutations and per-node
 // chats; persistent job state and the partial unique index enforce durable invariants.
-public sealed class WorkRuntime(ResearchLimits limits) : IDisposable
+public sealed class WorkRuntime : IDisposable
 {
+    private readonly ResearchLimits limits;
+    public WorkRuntime(ResearchLimits limits)
+    { this.limits = limits; Executions = new(() => limits.Concurrency); limits.Changed += Executions.NotifyChanged; }
     public SemaphoreSlim Writes { get; } = new(1, 1);
-    public SemaphoreSlim Executions { get; } = new(limits.Concurrency, limits.Concurrency);
+    public ExecutionGate Executions { get; }
     public ConcurrentDictionary<string, CancellationTokenSource> Running { get; } = new();
     public ConcurrentDictionary<string, string> ActiveChats { get; } = new();
     private readonly ConcurrentDictionary<string, SemaphoreSlim> _chats = new();
     public SemaphoreSlim ChatGate(string id) => _chats.GetOrAdd(id, _ => new(1, 1));
     public void Dispose()
     {
+        limits.Changed -= Executions.NotifyChanged;
         Writes.Dispose(); Executions.Dispose();
         foreach (var gate in _chats.Values) gate.Dispose();
         foreach (var cts in Running.Values) cts.Dispose();
@@ -45,10 +59,44 @@ public sealed class WorkRuntime(ResearchLimits limits) : IDisposable
 }
 
 public record ScopeContext(string[] NodeIds, string[] AncestorIds, int FindingCount, int SourceCount,
-    bool Truncated, string Text, string[] AllowedSourceIds);
-
-public sealed class ContextBuilder(AtlasDb db, ResearchLimits limits)
+    bool Truncated, string Text, string[] AllowedSourceIds)
 {
+    public string[] AllowedCampaignScopeIds { get; init; } = [];
+}
+
+public sealed class ContextBuilder(AtlasDb db, ResearchLimits limits, Atlas.Api.KnowledgeSummaries.KnowledgeSummaryService? summaries = null)
+{
+    public Task<ScopeContext> BuildForQuestionAsync(string nodeId, string question, CancellationToken ct, bool includeRelated = false) =>
+        BuildWithSummariesAsync([nodeId], question, ct, includeRelated, null);
+    public Task<ScopeContext> BuildForScopesAsync(IReadOnlyList<string> nodeIds, string question, CancellationToken ct, bool includeRelated = false, int? characterBudget = null) =>
+        BuildWithSummariesAsync(nodeIds, question, ct, includeRelated, characterBudget);
+
+    private async Task<ScopeContext> BuildWithSummariesAsync(IReadOnlyList<string> roots, string question, CancellationToken ct,
+        bool includeRelated, int? characterBudget)
+    {
+        var maximum = Math.Clamp(characterBudget ?? limits.ContextCharacters, 320, limits.ContextCharacters);
+        var brief = new StringBuilder();
+        if (summaries is not null && maximum >= 2000)
+        {
+            foreach (var root in roots.Distinct())
+            {
+                var node = await db.Nodes.AsNoTracking().FirstOrDefaultAsync(n => n.Id == root, ct) ?? throw AtlasProblem.NotFound("Research topic");
+                var summary = await summaries.GetAsync(node.WorkspaceId, root, ct);
+                if (!summary.IsFresh || summary.Content is null) continue;
+                var entry = $"MAINTAINED SUMMARY [{root}] revision {summary.Revision}; generated {summary.GeneratedAt:O}. " +
+                    "AI-derived orientation, not independent evidence. Original findings and sources remain authoritative.\n" +
+                    System.Text.Json.JsonSerializer.Serialize(summary.Content, new System.Text.Json.JsonSerializerOptions(System.Text.Json.JsonSerializerDefaults.Web)) +
+                    $"\nCoverage: {summary.Coverage.Notice}\n";
+                // Keep each brief whole. An oversized summary is retrieved explicitly instead.
+                if (brief.Length + entry.Length > Math.Min(10000, maximum / 2)) continue;
+                brief.AppendLine(entry);
+            }
+        }
+        var evidenceBudget = brief.Length == 0 ? maximum : Math.Min(10000, Math.Max(320, maximum - brief.Length - 128));
+        var evidence = await Knowledge.KnowledgeRetrieval.BuildManyAsync(db, limits, roots, question, ct, includeRelated, evidenceBudget);
+        return brief.Length == 0 ? evidence : evidence with { Text = brief + "\nSELECTED SUPPORTING EVIDENCE\n" + evidence.Text };
+    }
+
     public async Task<ScopeContext> BuildAsync(string nodeId, CancellationToken ct, bool includeRelated = false)
     {
         var owner = await db.Nodes.AsNoTracking().FirstOrDefaultAsync(n => n.Id == nodeId, ct) ?? throw AtlasProblem.NotFound("Research topic");
@@ -231,12 +279,13 @@ public static class InputRules
 public sealed class ProposalService(AtlasDb db, ResearchLimits limits)
 {
     public async Task<IReadOnlyList<Proposal>> AppendPendingAsync(ResearchNode parent, IReadOnlyList<SuggestedTopic>? suggestions,
-        CancellationToken ct, int? maximum = null, bool preserveAtDepthLimit = false, ProposalOrigin? origin = null)
+        CancellationToken ct, int? maximum = null, bool preserveAtDepthLimit = false, ProposalOrigin? origin = null, IReadOnlyList<string>? scopeRootIds = null)
     {
         if (suggestions is null) return [];
         var workspaceNodes = (await db.Nodes.Where(n => n.WorkspaceId == parent.WorkspaceId).ToListAsync(ct))
             .Concat(db.Nodes.Local.Where(n => n.WorkspaceId == parent.WorkspaceId)).Append(parent).DistinctBy(n => n.Id).ToArray();
-        var allowed = ContextBuilder.Descendants(workspaceNodes, parent.Id).Where(n => n.ArchivedAt is null).ToDictionary(n => n.Id);
+        var allowed = (scopeRootIds ?? [parent.Id]).SelectMany(root => ContextBuilder.Descendants(workspaceNodes, root))
+            .Where(n => n.ArchivedAt is null).DistinctBy(n => n.Id).ToDictionary(n => n.Id);
         var allowedIds = allowed.Keys.ToArray();
         var existing = (await db.Proposals.Where(p => allowedIds.Contains(p.ParentNodeId)).ToListAsync(ct))
             .Concat(db.Proposals.Local.Where(p => allowedIds.Contains(p.ParentNodeId))).DistinctBy(p => p.Id).ToList();
@@ -258,6 +307,7 @@ public sealed class ProposalService(AtlasDb db, ResearchLimits limits)
             {
                 var proposal = new Proposal
                 {
+                    ReviewRequestedAt = DateTime.UtcNow, StatusChangedAt = DateTime.UtcNow,
                     ParentNodeId = target.Id, Title = Bound(suggestion.Title, 160), Question = question,
                     Rationale = Bound(suggestion.Rationale, 2000), Status = "pending",
                     TopicExplanation = Bound(string.IsNullOrWhiteSpace(suggestion.TopicExplanation) ? $"Understand {suggestion.Title.Trim()} in the context of this research." : suggestion.TopicExplanation, 2000),
@@ -265,7 +315,7 @@ public sealed class ProposalService(AtlasDb db, ResearchLimits limits)
                     ExpectedOutcome = Bound(string.IsNullOrWhiteSpace(suggestion.ExpectedOutcome) ? question : suggestion.ExpectedOutcome, 2000),
                     EvidenceGap = Bound(string.IsNullOrWhiteSpace(suggestion.EvidenceGap) ? suggestion.Rationale : suggestion.EvidenceGap, 2000),
                     Priority = Math.Clamp(suggestion.Priority, 1, 5), Origin = origin?.Origin ?? "suggested",
-                    GoalId = origin?.GoalId, OriginMessageId = origin?.MessageId, OriginConversationNodeId = origin?.ConversationNodeId ?? parent.Id,
+                    OriginConversationId = origin?.OriginConversationId, GoalId = origin?.GoalId, OriginMessageId = origin?.MessageId, OriginConversationNodeId = origin?.ConversationNodeId ?? parent.Id,
                     OriginJobId = origin?.JobId, OriginRequestId = origin?.RequestId
                 };
                 db.Proposals.Add(proposal); existing.Add(proposal); result.Add(proposal);
