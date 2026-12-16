@@ -37,7 +37,7 @@ public sealed partial class SpecialistLibrary
     private List<KnowledgeItem> Consolidate(SpecialistRun run, SpecialistHead? head, List<KnowledgeItem> proposals)
     {
         var scope = run.Plan.Readable;
-        var candidates = head is null ? [] : store.Lineage(head.SnapshotId, scope).Take(64)
+        var candidates = head is null ? [] : store.Lineage(head.SnapshotId, scope)
             .SelectMany(v => v.Snapshot.Artifacts).Select(id => new RecordView(id, store.Artifact(id, scope).Item)).ToArray();
         var stale = candidates.Select(c => c.Item.Record?.Supersedes).OfType<string>().ToHashSet();
         var current = candidates.Where(c => !stale.Contains(c.ArtifactId) && c.Item.Findings is { Length: > 0 }).ToArray();

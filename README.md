@@ -1,16 +1,17 @@
 # ATLAS
 
-ATLAS keeps a local library of expertise that people and coding agents can use across tasks. Ask in **Chat**, open **Specialists** to revisit a decision, and use **Activity** to see what ran and what changed. **Settings** controls providers, agent access and learning.
+ATLAS keeps a local, versioned record of what your coding sessions learn about a Git project. One Codex Desktop thread can leave a failed experiment, its test conditions and a decision for the next thread. You can inspect the evidence, compare checkpoints or fork a different approach. The active coding model supplies the interpretation. The project tools require no model download, API key or background inference.
 
-- A **specialist** is a durable identity for a subject or project, such as ATLAS itself.
-- A **snapshot** pins the exact knowledge records and inherited revisions available at that point.
-- A **session** is an independent conversation or task using that context. Asking a question leaves the source snapshots unchanged.
+## Get started with Codex Desktop
 
-## Carry a decision into a fresh Codex chat
+1. Launch ATLAS and choose **Add project**. Select a trusted local checkout. Enable checkpoint writes if you want Codex to contribute. The optional reminder can request one additional continuation after a supported edit. Saving raw prompts and final answers is a separate choice.
+2. Open **Codex Desktop** in the project. Follow the [connection guide](docs/project-continuity.md), review the generated configuration and trust the hooks in Codex. Start a fresh local thread.
+3. After a substantive task, reload ATLAS. Inspect **Knowledge** and **History**. In a new thread ask a related question. Under **Codex Desktop**, distinguish a hint from an actual brief request or checkpoint. The agent may skip a tool or overlook evidence.
+4. Inspect an earlier checkpoint or pin Codex to it for a read-only session. For development, fork a knowledge branch and optionally [create a detached Git worktree](docs/worktrees.md). Uncommitted changes are outside knowledge history.
 
-Open **Projects** to opt a local Git checkout into [project continuity](docs/project-continuity.md). After a one-time hook and MCP setup, ATLAS saves supported Codex prompts and final answers in a private project timeline. A related prompt in another session can retrieve excerpts with source IDs. The timeline distinguishes selected evidence from a recorded fetch. A knowledge tree forms automatically across sessions. Inspect a specialist, add project aliases or link a correction. Packaged builds include [local embeddings](docs/local-embeddings.md). Discovery and matching require no paid inference. Codex still uses context and may spend a tool turn.
+The [five project tools](docs/project-mcp.md) share one scoped repository across sessions. Specialists organize records such as requirements, decisions, measurements and corrections. The [adapter contract](docs/adapters.md) keeps client-specific hooks outside storage and search. Codex Desktop is the only targeted client for this release.
 
-Capture starts off. Project tokens and timelines are separate from specialist access, learning and knowledge exports. Existing chat, research and the six specialist tools continue to work.
+**Upgrading** — Existing journal labels and private evidence stay local. Check the [migration guide](docs/project-migration.md) before importing curated groups. Review permissions again and refresh the Codex configuration. Project writes, automatic continuation and raw capture default to off. The previous research library remains accessible separately, with its existing permissions.
 
 ## Install
 
@@ -26,7 +27,9 @@ The desktop package includes Electron and the self-contained .NET service. The s
 
 **Existing installations.** ATLAS reopens the same `specialists-v2` library created by the consolidated app (PR #24). Close the earlier build before launching a newer one. No migration is needed. A first installation starts empty. Existing Research Atlas files stay where they are. There is no automatic migration or old workspace interface. Keep the previous application and backups if you need to open older data. Reconnect providers and agents in Settings.
 
-## Try the lifecycle
+## Optional research library
+
+Open **Research library** from the project sidebar to use the separate specialist and research workflows below.
 
 1. In **Specialists → Add knowledge**, enter `ATLAS` and a lesson such as “A correction should preserve the original record for historical sessions.” Add the source or test conditions and save.
 2. In a new chat ask “What have we learned about ATLAS?” Local demo mode retrieves saved evidence and makes no provider calls.
@@ -37,13 +40,13 @@ For generated answers and web research select **Settings → Provider**. Connect
 
 Ask naturally, for example “Could you investigate ways to make retrying a background job safe?” Clear requests can run one research call and publish sourced findings. Automatic intent detection is conservative and English-oriented. Choose **Research & save**, **Ask only** or **Remember** to be explicit. An observation needs a clear destination. If ATLAS cannot identify one, choose or name a specialist. With **Settings → Data → Allow learning** off, new publications and research are blocked. Questions and session recording remain available.
 
-## Follow up and review changes
+### Follow up and review changes
 
 For example, ask for three prototype recommendations. After the answer, send “Ok research those 3 topics.” Automatic mode checks the current message for a direct request, even after a sentence explaining your goal. The same authorized research call resolves references and compares findings against retrieved records. Indirect wording can stay in discussion. In that case the chat model can suggest **Review as a research request**, which prepares an editable draft. You decide whether to send it. An ordinary question or a model suggestion cannot start a second call.
 
 Open **Turn details** below an answer to see the conversation and evidence estimates, any excerpts, additional retrieval, selected and omitted record IDs, and the knowledge changes. The estimates cover local text only. Provider-reported input and output tokens and observed search calls appear separately when available. An unknown count means the provider supplied insufficient information. Open a session from **Activity** to revisit the same information.
 
-## How it works
+### How the research library works
 
 - The .NET API discovers up to four candidates by matching names, record text and code references within the caller's access. Local matching can miss synonyms. Explicit pins bypass discovery. There is no built-in subject tree.
 - During authorized research the provider proposes an enduring subject and individual findings in the same structured response. ATLAS checks observed source URLs, reuses existing names, rejects unresolved references and can separate topics supported by multiple findings. Check the original sources. Model interpretations and external reports remain unverified.

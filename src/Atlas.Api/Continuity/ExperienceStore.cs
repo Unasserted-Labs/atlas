@@ -15,8 +15,9 @@ public sealed record ProjectTurn(string Id, string SessionId, string TurnId, Dat
 internal sealed class ExperienceStore
 {
     private sealed record Entry(ProjectTurn Turn, bool Stopped, string? Receipt);
-    public ProjectTree Tree { get; }
-    private readonly ProjectRecall index = new();
+    internal HostPolicy Hooks { get; }
+    public ProjectTree Tree { get; private set; }
+    private ProjectRecall index = new();
     private readonly string directory;
     private readonly Dictionary<(string Session, string Turn), Entry> events = [];
     private readonly Dictionary<string, Entry> receipts = [];
@@ -25,14 +26,46 @@ internal sealed class ExperienceStore
     public ExperienceStore(string directory)
     {
         this.directory = directory;
+        Hooks = new HostPolicy(directory);
         Tree = new ProjectTree(directory);
         Directory.CreateDirectory(directory);
+        ReadTurns();
+    }
+
+    private void ReadTurns()
+    {
         foreach (var path in Directory.EnumerateFiles(directory, "*.json"))
         {
             var entry = JsonSerializer.Deserialize<Entry>(File.ReadAllText(path)) ?? throw new InvalidDataException("Invalid project turn.");
             if (!Guid.TryParseExact(entry.Turn.Id, "N", out _) || Path.GetFileNameWithoutExtension(path) != entry.Turn.Id)
                 throw new InvalidDataException("Invalid project turn ID.");
             Index(entry);
+        }
+    }
+
+    public bool HasSource(string id) => turns.GetValueOrDefault(id) is { Status: "completed", Conflict: false };
+
+    // Held under the registry lock. Only the parsed journal and its private links are in
+    // scope. Never recurse into knowledge objects or clear hook continuation guards.
+    public int ClearJournal()
+    {
+        var count = turns.Count;
+        try
+        {
+            foreach (var id in turns.Keys) File.Delete(Path.Combine(directory, id + ".json"));
+            var links = Path.Combine(directory, "organization", "links.json");
+            if (File.Exists(links)) File.Delete(links);
+            return count;
+        }
+        finally
+        {
+            // If removal was interrupted, rebuild every derived view from what remains.
+            turns.Clear();
+            events.Clear();
+            receipts.Clear();
+            index = new();
+            Tree = new ProjectTree(directory);
+            ReadTurns();
         }
     }
 
@@ -147,7 +180,10 @@ internal sealed class ExperienceStore
             throw AtlasProblem.Conflict("Project evidence changed after selection. Ask again for current evidence.");
         var package = ProjectRecall.Package(sources.Select(t => t!).ToArray(), entry.Turn.Prompt!, recall.Cautions, legacy: recall.Version < 2);
         if (recall.FetchedAt is null)
+        {
+            index.ValidateFetch(entry.Turn.SessionId, recall);
             Save(entry with { Turn = entry.Turn with { Recall = recall with { FetchedAt = DateTime.UtcNow } } });
+        }
         return package;
     }
 }

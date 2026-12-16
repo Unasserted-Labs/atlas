@@ -3,6 +3,7 @@ import { test, expect } from '@playwright/test';
 test('create, specialize, correct and reopen an independent historical chat', async ({ page }) => {
   await page.goto('/');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Research library').click();
   await button('Specialists').click();
   async function add(name: string, text: string, parent?: string) {
     await button('Add knowledge').click();

@@ -11,7 +11,7 @@ public sealed record HookReply(string? Receipt = null, int Count = 0);
 
 public static class ProjectEndpoints
 {
-    public sealed record Create(string Name, string Root);
+    public sealed record Create(string Name, string Root, bool Writable = false, bool AutoContinue = false, bool CaptureText = false);
     public sealed record Pause(bool Paused);
     public sealed record Recall(string Receipt);
 
@@ -23,12 +23,13 @@ public static class ProjectEndpoints
             ctx.HttpContext.Response.Headers.CacheControl = "no-store";
             return await next(ctx);
         });
+        KnowledgeEndpoints.MapOwner(group);
         group.MapGet("", (ProjectRegistry projects, AgentApiHost host) =>
             new { Projects = projects.List(), AgentUrl = host.Url });
         group.MapPost("", async (Create input, ProjectRegistry projects, AgentApiHost host, CancellationToken ct) =>
         {
             await host.EnsureStartedAsync(ct);
-            return projects.Create(input.Name, input.Root, host.Url);
+            return projects.Create(input.Name, input.Root, host.Url, new(input.Writable, input.AutoContinue, input.CaptureText));
         });
         group.MapPost("/{id}/rotate", async (string id, ProjectRegistry projects, AgentApiHost host, CancellationToken ct) =>
         {
@@ -55,10 +56,13 @@ public static class ProjectEndpoints
     public static void MapProjectAdapter(this WebApplication app, ProjectRegistry projects)
     {
         var group = app.MapGroup("/agent/v1/project");
+        HostEvents.MapHostEvents(group, projects);
+        KnowledgeEndpoints.MapAgent(group, projects);
         group.MapPost("/event", async (ProjectEvent input, HttpContext http, CancellationToken ct) =>
         {
             var project = (Project)http.Items[typeof(Project)]!;
             if (!GitBinding.Contains(project.Root, input.Cwd)) throw Connections.Unauthorized();
+            if (!project.CaptureText || project.Pin != null) throw Connections.Unauthorized();
             if (input.Kind == "SessionStart") return new HookReply();
             if (input.Kind == "PostToolUse")
             {
@@ -72,6 +76,10 @@ public static class ProjectEndpoints
             return projects.Access(project, store => store.Capture(input, state));
         });
         group.MapPost("/recall", (Recall input, HttpContext http) =>
-            projects.Access((Project)http.Items[typeof(Project)]!, store => store.Fetch(input.Receipt)));
+        {
+            var project = (Project)http.Items[typeof(Project)]!;
+            if (!project.CaptureText || project.Pin != null) throw Connections.Unauthorized();
+            return projects.Access(project, store => store.Fetch(input.Receipt));
+        });
     }
 }

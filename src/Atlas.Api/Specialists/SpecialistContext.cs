@@ -17,7 +17,7 @@ public sealed partial class SpecialistLibrary
     {
         Queue<string> queue = new(roots);
         HashSet<string> visited = [];
-        while (visited.Count < 64 && queue.TryDequeue(out var id))
+        while (queue.TryDequeue(out var id))
         {
             if (!visited.Add(id)) continue;
             var item = Resolve(id, scope);
@@ -64,13 +64,7 @@ public sealed partial class SpecialistLibrary
         var snapshots = Walk(roots, scope).ToArray();
         var records = snapshots.SelectMany(s => s.Revision.Records!.Select(r => (Snapshot: s, Record: r))).ToArray();
         var stale = records.Select(x => x.Record.Item.Record?.Supersedes).OfType<string>().ToHashSet();
-        int Matches(RecordView record)
-        {
-            var item = record.Item;
-            var words = ExpertiseRouter.Terms($"{item.Text} {item.Constraints} {item.Record?.Code?.Repository} " +
-                $"{item.Record?.Code?.Path} {string.Join(" ", item.Sources.Select(s => s.Title))}");
-            return words.Count(terms.Contains);
-        }
+        int Matches(RecordView record) => ExpertiseRouter.RecordTerms(record.Item).Count(terms.Contains);
 
         // A correction can replace the wording people still search for. Only collect matches
         // from the authorized, pinned walk. Prior versions affect ranking but never enter evidence.
@@ -130,11 +124,7 @@ public sealed partial class SpecialistLibrary
             }
             omitted.Add(item.Record.ArtifactId);
         }
-        var visited = snapshots.Select(s => s.Id).ToHashSet();
-        var limited = snapshots.Length == 64 && snapshots.Any(s =>
-            s.Revision.Previous is { } previous && !visited.Contains(previous) ||
-            s.Revision.Parents.Any(p => !visited.Contains(p)));
-        var truncated = omitted.Count > 0 || limited;
+        var truncated = omitted.Count > 0;
         var correctionGap = corrections.Any(x => !artifacts.Contains(x.Record.ArtifactId));
         var headGap = heads.Any(x => !evidence.Contains(x.Snapshot.Id));
         return new(task, roots, [.. evidence], [.. artifacts], text.ToString(),
@@ -146,7 +136,7 @@ public sealed partial class SpecialistLibrary
             (truncated ? " Some records did not fit. Acknowledge any gaps." : ""),
             truncated, ContextPolicy.EstimateTokens(text.ToString()), [.. omitted.Take(8)],
             snapshots.Where(s => roots.Contains(s.Id)).Select(s => s.Revision.SpecialistId).ToArray(),
-            omitted.Count, additional, limited);
+            omitted.Count, additional);
     }
 
     public object Consult(Lookup lookup, string[]? scope = null)

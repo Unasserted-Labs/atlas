@@ -21,7 +21,6 @@ for required_tool in dotnet node npm; do
   command -v "$required_tool" >/dev/null || { echo "Install $required_tool before building Atlas." >&2; exit 2; }
 done
 
-node "$repo_root/scripts/prepare-embeddings.mjs"
 npm --prefix "$repo_root/src/Atlas.Web" ci
 npm --prefix "$repo_root/src/Atlas.Web" run build
 dotnet publish "$repo_root/src/Atlas.Api/Atlas.Api.csproj" \

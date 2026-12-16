@@ -135,9 +135,9 @@ public sealed partial class SpecialistLibrary
                 items = Consolidate(run, existing, items);
             else if (existing is not null)
             {
-                var recent = store.Lineage(existing.SnapshotId, p.Readable).Take(64)
+                var prior = store.Lineage(existing.SnapshotId, p.Readable)
                     .SelectMany(x => x.Snapshot.Artifacts).Select(a => store.Artifact(a, p.Readable)).ToArray();
-                items.RemoveAll(i => i.Record?.Supersedes is null && i.Record?.Contradicts is null && recent.Any(a =>
+                items.RemoveAll(i => i.Record?.Supersedes is null && i.Record?.Contradicts is null && prior.Any(a =>
                     a.Actor == run.Actor && a.Item.Kind == i.Kind && a.Item.Text == i.Text && a.Item.Constraints == i.Constraints &&
                     a.Item.Provenance == i.Provenance && a.Item.Record?.Code == i.Record?.Code && a.Item.Sources.SequenceEqual(i.Sources)));
             }

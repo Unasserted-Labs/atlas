@@ -8,7 +8,7 @@ test('project specialists emerge across sessions and preserve original turns thr
   const cwd = mkdtempSync(join(tmpdir(), 'atlas-tree-'));
   const button = (name: string) => page.getByRole('button', {name, exact: true});
   const field = (name: string) => page.getByLabel(name, {exact: true});
-  const tree = page.getByRole('region', {name: 'Knowledge tree'});
+  const tree = page.getByRole('region', {name: 'Journal groups'});
   const timeline = page.getByRole('region', {name: 'Timeline'});
   const first = 'Keep editor navigation on the left.';
   const next = 'Use editor navigation in the inspector.';
@@ -16,7 +16,7 @@ test('project specialists emerge across sessions and preserve original turns thr
   try {
     execFileSync('git', ['init', '--quiet', cwd]);
     mkdirSync(join(cwd, 'src', 'layout'), {recursive: true});
-    const create = await request.post('/api/projects', {data: {name: 'Tree demo', root: cwd}});
+    const create = await request.post('/api/projects', {data: {name: 'Tree demo', root: cwd, captureText: true}});
     expect(create.ok()).toBeTruthy();
     const {agentUrl, project, token} = await create.json();
     url = '/api/projects/' + project.id;
@@ -33,8 +33,8 @@ test('project specialists emerge across sessions and preserve original turns thr
     await emit('b', 'Stop', {answer: 'Moving controls into the inspector.'});
 
     await page.goto('/');
-    await button('Projects').click();
     await button('Tree demo').click();
+    await button('Journal').click();
     await expect(tree.getByRole('button', {name: /src\/layout/})).toBeVisible();
     await tree.getByRole('button', {name: /editor navigation/i}).first().click();
     await expect(timeline.getByText(/2 sessions/)).toBeVisible();
@@ -80,8 +80,8 @@ test('project specialists emerge across sessions and preserve original turns thr
     // Push the original turns beyond the latest page without paying for inference.
     for (let i = 0; i < 100; i++) await emit('later-' + i, 'UserPromptSubmit', {prompt: 'A pending task.'});
     await page.reload();
-    await button('Projects').click();
     await button('Tree demo').click();
+    await button('Journal').click();
     await tree.getByRole('button', {name: /UI history/}).click();
     await timeline.getByText(/Earlier sources/).click();
     const {turns} = await (await request.get(url + '/timeline')).json();

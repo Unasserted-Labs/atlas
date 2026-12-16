@@ -26,7 +26,7 @@ public sealed partial class ProjectContinuityTests : IDisposable
         var root = Path.Combine(directory, name);
         Directory.CreateDirectory(Path.Combine(root, ".git", "objects"));
         File.WriteAllText(Path.Combine(root, ".git", "HEAD"), "ref: refs/heads/main\n");
-        var response = await owner.PostAsJsonAsync("/api/projects", new { name, root });
+        var response = await owner.PostAsJsonAsync("/api/projects", new { name, root, captureText = true });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         Assert.True(response.Headers.CacheControl?.NoStore);
         return (await response.Content.ReadFromJsonAsync<ProjectSetup>())!;
@@ -172,6 +172,28 @@ public sealed partial class ProjectContinuityTests : IDisposable
     }
 
     [Fact]
+    public async Task Skipped_hints_do_not_spend_budget_or_hide_evidence_and_stale_receipts_cannot_double_fetch()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var setup = await Bind(owner, "skipped");
+        using var client = Adapter(setup);
+        var root = setup.Project.Root;
+        await Capture(client, setup, "prior", Decision, answer: new string('x', 450));
+        var prompt = new ProjectEvent("UserPromptSubmit", root, "reader", "1", Question);
+        var skipped = await Send(client, prompt);
+        Assert.NotNull(skipped.Receipt);
+        for (int i = 2; i <= 10; i++)
+            Assert.NotNull((await Send(client, prompt with { TurnId = i.ToString() })).Receipt);
+        var latest = await Send(client, prompt with { TurnId = "11" });
+        Assert.Equal(Decision, Assert.Single((await Fetch(client, latest)).Evidence).Prompt);
+        Assert.Equal(Decision, Assert.Single((await Fetch(client, latest)).Evidence).Prompt);
+        Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsJsonAsync(Recall, new { skipped.Receipt })).StatusCode);
+        Assert.Null((await Send(client, prompt with { TurnId = "12" })).Receipt);
+        Assert.Single(await Timeline(owner, setup), t => t.Recall?.FetchedAt != null);
+    }
+
+    [Fact]
     public async Task Context_budget_is_shared_across_prompts_and_omissions_are_visible()
     {
         using var host = new AtlasFactory(Data);
@@ -185,7 +207,10 @@ public sealed partial class ProjectContinuityTests : IDisposable
             await Send(client, new("Stop", root, "history", i.ToString(), Answer: new string('z', 500)));
         }
         for (int i = 0; i < 5; i++)
-            await Send(client, new("UserPromptSubmit", root, "consumer", i.ToString(), Question));
+        {
+            var hint = await Send(client, new("UserPromptSubmit", root, "consumer", i.ToString(), Question));
+            if (hint.Receipt != null) await Fetch(client, hint);
+        }
         var receipts = (await Timeline(owner, setup)).Where(t => t.SessionId == "consumer").Select(t => t.Recall!).ToArray();
         Assert.InRange(receipts.Sum(r => r.Tokens), 1, 800);
         Assert.Contains(receipts, r => r.Omitted > 0);

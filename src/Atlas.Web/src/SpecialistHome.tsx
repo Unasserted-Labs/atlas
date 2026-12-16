@@ -16,7 +16,7 @@ const navigation = [['Chat', MessageCircle], ['Projects', FolderGit2], ['Special
 export default function SpecialistHome() {
   const [subject, setSubject] = useState('');
   const [library, setLibrary] = useState<Library>();
-  const [view, setView] = useState<View>('Chat');
+  const [view, setView] = useState<View>(/[?&](auth=|connect=chatgpt)/.test(window.location.search) ? 'Chat' : 'Projects');
   const [selected, setSelected] = useState('');
   const [activity, setActivity] = useState<Activity[]>([]);
   const [offset, setOffset] = useState(0);
@@ -42,6 +42,7 @@ export default function SpecialistHome() {
     setActivity(events);
   }, [offset]);
   useEffect(() => {
+    if (view === 'Projects') return;
     void refresh().catch(e => setError(errorMessage(e)));
     const timer = setInterval(() => {
       if (!document.hidden) void refresh().catch(e => setError(errorMessage(e)));
@@ -127,6 +128,7 @@ export default function SpecialistHome() {
   const sample = library?.specialists.find(h => !h.catalog.archived);
   const demo = library?.provider.mode === 'demo';
   const recent = activity.filter((row, index) => activity.findIndex(t => t.sessionId === row.sessionId) === index).slice(0, 9);
+  if (view === 'Projects') return <ProjectTimeline research={() => setView('Chat')}/>;
   return <div className="library-shell">
     <aside className="sp-rail">
       <div className="sp-brand"><AtlasMark/> ATLAS</div>
@@ -221,7 +223,6 @@ export default function SpecialistHome() {
             </div>}
           </div>}
       </div>}
-      {view === 'Projects' && <ProjectTimeline/>}
       {view === 'Specialists' && library && <SpecialistBrowser heads={library.specialists}
         selected={selected} inspect={inspect} start={start} refresh={refresh}/>}
       {view === 'Activity' && <div className="sp-scroll"><div className="sp-page">

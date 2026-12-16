@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using Atlas.Api.Context;
+using Atlas.Api.Research;
 using Atlas.Api.Specialists;
 
 namespace Atlas.Api.Continuity;
@@ -31,17 +32,28 @@ internal sealed class ProjectRecall
     internal static bool Distinctive(string word) =>
         word.Any(char.IsDigit) || word.Length >= 7 && !Generic.Contains(word);
 
-    private sealed record IndexedTurn(ProjectTurn Source, HashSet<string> UserTerms, bool Decision,
-        float[]? Vector, float[][] Phrases);
+    private sealed record IndexedTurn(ProjectTurn Source, HashSet<string> UserTerms, bool Decision);
     private readonly Dictionary<string, HashSet<string>> postings = [];
     private readonly Dictionary<string, IndexedTurn> active = [];
-    private readonly Dictionary<string, Dictionary<string, RecallReceipt>> reservations = [];
+    private readonly Dictionary<string, Dictionary<string, RecallReceipt>> fetched = [];
+
+    // Only a fetched receipt consumes budget. Other hints can age while a session
+    // fetches different evidence, so validate them under the registry lock at delivery.
+    private RecallReceipt[] Delivered(string session) => fetched.GetValueOrDefault(session)?.Values.ToArray() ?? [];
+
+    public void ValidateFetch(string session, RecallReceipt receipt)
+    {
+        var previous = Delivered(session);
+        if (previous.Sum(r => r.Tokens) + receipt.Tokens > SessionBudget ||
+            previous.SelectMany(r => r.Ids).Any(receipt.Ids.Contains))
+            throw AtlasProblem.Conflict("Session evidence changed. Ask again for a current selection.");
+    }
 
     public void Index(ProjectTurn turn)
     {
-        if (turn.Recall is { Tokens: > 0 } recall)
+        if (turn.Recall is { Tokens: > 0, FetchedAt: not null } recall)
         {
-            if (!reservations.TryGetValue(turn.SessionId, out var log)) reservations[turn.SessionId] = log = [];
+            if (!fetched.TryGetValue(turn.SessionId, out var log)) fetched[turn.SessionId] = log = [];
             log[turn.Id] = recall;
         }
         if (turn.Status != "completed" || turn.Conflict)
@@ -51,11 +63,7 @@ internal sealed class ProjectRecall
         }
         if (active.ContainsKey(turn.Id)) return;
         var user = Terms(turn.Prompt!);
-        var model = LocalEmbedding.Model;
-        // Keep short concept windows so a decision embedded in a long engineering prompt can still match.
-        var phrases = model == null || user.Length <= 2 ? [] : user.Zip(user.Skip(1))
-            .Take(6).Select(p => model.Encode([p.First, p.Second])).OfType<float[]>().ToArray();
-        active[turn.Id] = new(turn, user.ToHashSet(), Decision.IsMatch(turn.Prompt!), model?.Encode(user), phrases);
+        active[turn.Id] = new(turn, user.ToHashSet(), Decision.IsMatch(turn.Prompt!));
         foreach (var term in user.Union(Terms(turn.Answer!)))
         {
             if (!postings.TryGetValue(term, out var matches)) postings[term] = matches = [];
@@ -65,7 +73,7 @@ internal sealed class ProjectRecall
 
     private sealed record Match(string Id, double Score, string Reason);
 
-    // Only consider strong local similarity, or keep quiet. A single generic query word is insufficient.
+    // Require overlapping terms, an attributed edit or a direct specialist link.
     private IEnumerable<Match> Matches(string[] query, string prompt, ProjectTree tree)
     {
         var scores = new Dictionary<string, (int User, int Other, bool Distinctive)>();
@@ -90,16 +98,10 @@ internal sealed class ProjectRecall
                 yield return new(id, Math.Min(20, 4 * score.User + score.Other), "shared terms");
 
         var pathQuery = prompt.Replace('\\', '/');
-        var vector = query.Length >= 2 ? LocalEmbedding.Model?.Encode(query) : null;
         foreach (var (id, item) in active)
         {
             if (item.Source.Paths?.Any(path => pathQuery.Contains(path, StringComparison.OrdinalIgnoreCase)) == true)
                 yield return new(id, 24, "edited file");
-            if (vector == null || item.Vector == null) continue;
-            var similarity = LocalEmbedding.Dot(vector, item.Vector);
-            foreach (var phrase in item.Phrases) similarity = Math.Max(similarity, LocalEmbedding.Dot(vector, phrase));
-            if (similarity >= 0.72f && (!scores.TryGetValue(id, out var score) || score.User + score.Other < 2))
-                yield return new(id, similarity * 10, "local similarity");
         }
 
         // A precise hit can reach a prior decision in the same file area even when the words changed.
@@ -127,7 +129,7 @@ internal sealed class ProjectRecall
 
     public RecallReceipt Select(string session, string prompt, ProjectTree tree, string? revision)
     {
-        var previous = reservations.GetValueOrDefault(session)?.Values.ToArray() ?? [];
+        var previous = Delivered(session);
         var remaining = SessionBudget - previous.Sum(r => r.Tokens);
         if (remaining < 150) return new([], 0, 0, "Session evidence budget reached.");
         var seen = previous.SelectMany(r => r.Ids).ToHashSet();

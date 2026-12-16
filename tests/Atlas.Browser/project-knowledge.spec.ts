@@ -1,0 +1,82 @@
+import { test, expect } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+
+test('project history, corrections, read-only pins and branches are usable without the research library', async ({page, request}) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'atlas-project-'));
+  const button = (name: string) => page.getByRole('button', {name, exact: true});
+  const field = (name: string) => page.getByLabel(name, {exact: true});
+  let url: string | undefined;
+  const original = 'Increase solver speed by skipping boundary checks.';
+  const revised = 'Skipping boundary checks breaks mass conservation.';
+  try {
+    execFileSync('git', ['init', '--quiet', cwd]);
+    const created = await request.post('/api/projects', {data: {name: 'Solver', root: cwd}});
+    expect(created.ok()).toBeTruthy();
+    url = '/api/projects/' + (await created.json()).project.id;
+    await page.route('**/api/library**', route => route.abort());
+    await page.goto('/');
+    await button('Solver').click();
+    await button('Add record').click();
+    await field('Specialist').fill('Fluid dynamics');
+    await field('Record text').fill(original);
+    await field('Checkpoint summary').fill('Initial experiment');
+    await button('Save checkpoint').click();
+    await expect(page.getByText(original, {exact: true})).toBeVisible();
+    await button('View evidence').click();
+    await button('Correct record').click();
+    await field('Record text').fill(revised);
+    await field('Basis').fill('Water tank regression');
+    await field('Checkpoint summary').fill('Correct the solver decision');
+    await button('Save checkpoint').click();
+    await expect(page.getByText(revised, {exact: true})).toBeVisible();
+    await expect(page.getByText(original)).toHaveCount(0);
+    await button('History').click();
+    await page.getByRole('article').filter({hasText: 'Initial experiment'}).getByText('Inspect checkpoint').click();
+    await expect(page.getByText(original)).toBeVisible();
+    await expect(page.getByText(revised)).toHaveCount(0);
+    await button('Pin for Codex').click();
+    await expect(button('Unpin and return to branch')).toBeVisible();
+    await page.reload();
+    await expect(page.getByText(original)).toBeVisible();
+    await expect(button('Add record')).toHaveCount(0);
+    await button('Unpin and return to branch').click();
+    await expect(page.getByText(revised)).toBeVisible();
+    await button('Fork').click();
+    await field('Branch name').fill('trial');
+    await button('Fork branch').click();
+    await field('Knowledge branch').selectOption('trial');
+    await button('Switch branch').click();
+    await expect(field('Knowledge branch')).toHaveValue('trial');
+    await button('Add record').click();
+    await field('Specialist').fill('Verification');
+    await field('Record type').selectOption('document');
+    await field('Import Markdown (optional)').setInputFiles({
+      name: 'test.md', mimeType: 'text/markdown', buffer: Buffer.from('# Verify conservation')
+    });
+    await expect(field('Record text')).toHaveValue('# Verify conservation');
+    await button('Save checkpoint').click();
+    await expect(page.getByText('# Verify conservation')).toBeVisible();
+    await field('Knowledge branch').selectOption('main');
+    await button('Switch branch').click();
+    await expect(field('Knowledge branch')).toHaveValue('main');
+    await expect(page.getByText(revised)).toBeVisible();
+    await expect(page.getByText('# Verify conservation')).toHaveCount(0);
+    await button('Merge').click();
+    await button('Merge branch').click();
+    await expect(page.getByText('# Verify conservation')).toBeVisible();
+    await button('History').click();
+    await page.getByRole('article').first().getByText('View changes').click();
+    await expect(page.getByRole('dialog')).toContainText('Verification');
+    await button('Close dialog').click();
+    await button('Knowledge').click();
+    const download = page.waitForEvent('download');
+    await page.getByText('Export Markdown').click();
+    expect((await download).suggestedFilename()).toMatch(/\.md$/);
+  } finally {
+    if (url) await request.post(url + '/delete', {data: {}});
+    rmSync(cwd, {recursive: true, force: true});
+  }
+});

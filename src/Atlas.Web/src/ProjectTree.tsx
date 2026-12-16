@@ -80,9 +80,9 @@ export default function ProjectTree({projectId}: {projectId: string}) {
   }
 
   return <>
-    <section aria-label="Knowledge tree">
+    <section aria-label="Journal groups">
       <div className="sp-actions project-head">
-        <h2>Knowledge tree</h2>
+        <h2>Journal groups</h2>
         <button className="sp-chip" disabled={loading} onClick={() => setRevision(value => value + 1)}>
           <RefreshCw size={13}/>Refresh</button>
         {turns.length > 0 && <button className="sp-chip" disabled={loading} onClick={() => setEdit('new')}>
@@ -92,7 +92,7 @@ export default function ProjectTree({projectId}: {projectId: string}) {
       {error && <p role="alert">{error}</p>}
       {tree && <>
         <small>{tree.semantic}</small>
-        {!visible.length && <p className="sp-note">Recurring topics and file paths across sessions appear here automatically. Each turn can belong to several specialists.</p>}
+        {!visible.length && <p className="sp-note">Group captured turns here for review. Journal groups stay separate from knowledge checkpoints.</p>}
         <div className="project-branches">
           {branches.map(({kind, label, Icon}) => {
             const items = visible.filter(s => s.kind === kind);
@@ -122,7 +122,7 @@ export default function ProjectTree({projectId}: {projectId: string}) {
         <small>{active.named ? 'Named' : 'Automatic'} · {active.sessionCount} {active.sessionCount === 1 ? 'session' : 'sessions'} · {active.turnIds.length} {active.turnIds.length === 1 ? 'turn' : 'turns'}
           {active.aliases.length > 0 && ' · Also known as ' + active.aliases.join(', ')}</small>
         {active.hidden && <p className="sp-note">Hidden from specialist matching. The original turns stay on the timeline.</p>}
-      </> : !turns.length ? <p>No turns captured yet. After connecting Codex, send a message in this checkout and refresh.</p> :
+      </> : !turns.length ? <p>No turns captured yet. Turn on conversation capture in Project settings to store prompts and answers.</p> :
         <small>Showing up to 100 turns · Newest first</small>}
       {timeline.map(t => <article key={t.id} className="sp-claim">
         <small>{new Date(t.created).toLocaleString()} · {t.status}{t.conflict && ' · Conflicting event'} · {t.branch || 'Unknown branch'}

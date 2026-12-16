@@ -1,0 +1,90 @@
+.projects .sp-page { width: min(1060px, calc(100% - 80px)); }
+.projects .connect-form { max-width: 570px; margin: 18px auto; }
+.projects .connect-form > svg { color: var(--sp-tint); }
+.projects .connect-form input { padding: 10px 12px; font-size: 14px; background: var(--panel); }
+.projects .connect-form h1 { margin-bottom: 12px; }
+.projects .connect-form h2 { margin: 10px 0 0; font-size: 16px; }
+.projects .connect-form p, .projects li, .projects p, .projects .checkbox-field { line-height: 1.6; }
+.projects .connect-form p, .projects .checkbox-field, .projects li { color: var(--secondary-text); }
+.projects .connect-form p { margin: 0 0 10px; font-size: 15px; }
+.projects .sp-links select { background: transparent; border: none; padding-inline: 8px; }
+.projects .sp-links option { background: var(--panel); }
+.projects .sp-rail nav { min-height: 0; overflow: auto; }
+.projects .sp-rail nav button span { text-overflow: ellipsis; white-space: nowrap; overflow: hidden; }
+.projects .kicker, .projects h2.kicker {
+  display: flex; gap: 7px; align-items: center; margin: 0; color: var(--sp-tint);
+  font-size: 11px; font-weight: 650; letter-spacing: .09em; text-transform: uppercase;
+}
+.projects nav .kicker, .projects .project-directory .kicker { margin: 16px 10px 10px; color: var(--muted); }
+.project-title { display: flex; justify-content: space-between; flex-wrap: wrap; align-items: center; gap: 12px; }
+.project-title > div { min-width: 0; }
+.project-title h1 { margin: 10px 0 6px; }
+.project-title code, .branch-bar code, .checkpoint-history code { font-size: 13px; color: var(--muted); user-select: all; }
+.project-tabs { display: flex; gap: 24px; border-bottom: 1px solid var(--line); margin: 24px 0; overflow-x: auto; }
+.project-tabs button { display: flex; align-items: center; gap: 7px; color: var(--muted); font-size: 14px; padding: 12px 0; border-bottom: 2px solid transparent; white-space: nowrap; }
+.project-tabs button:hover { color: var(--text); }
+.projects .project-tabs [aria-current] { border-color: var(--sp-tint); background: none; color: var(--text); }
+.projects [role=status] { color: var(--sp-tint); font-size: 14px; }
+.projects .sp-chip { border-radius: 8px; font-size: 13px; }
+.projects .danger { color: var(--error); }
+.projects .modal { overflow-wrap: anywhere; }
+.projects .modal pre { padding: 8px 0; background: transparent; margin: 0; white-space: pre-wrap; font-size: 12px; }
+.projects .modal header { margin-bottom: 15px; }
+.projects .modal details summary { margin-bottom: 12px; }
+.projects .branch-bar { padding-bottom: 14px; gap: 10px; color: var(--secondary-text); }
+.projects .branch-bar select { max-width: min(250px, 48%); }
+.projects .branch-bar code { margin-right: auto; }
+.projects .knowledge-actions { padding-bottom: 18px; margin-bottom: 8px; border-bottom: 1px solid var(--line-soft); }
+.projects .sp-main a.sp-chip { text-decoration: none; }
+.projects .empty-knowledge { max-width: 410px; text-align: center; margin: 68px auto; }
+.projects .empty-knowledge svg { color: var(--sp-tint); margin-bottom: 14px; }
+.projects .empty-knowledge p { color: var(--muted); font-size: 14px; }
+.projects .health { display: grid; grid-template-columns: repeat(auto-fit,minmax(190px,1fr)); gap: 20px; padding: 18px; background: var(--panel); border-radius: 10px; }
+.projects .health dt { color: var(--muted); font-size: 13px; }
+.projects .health dd { margin: 6px 0 0; font-size: 14px; font-variant-numeric: tabular-nums; }
+.projects .project-workspace ol li { margin-top: 12px; padding-left: 4px; }
+.projects .project-workspace ol { padding-left: 18px; }
+.knowledge-layout { display: grid; grid-template-columns: minmax(178px, 24%) minmax(0,1fr); gap: 28px; }
+.project-directory { padding-right: 14px; border-right: 1px solid var(--line-soft); }
+.project-directory ul { list-style: none; padding: 0; margin: 0; }
+.project-directory ul ul { padding-left: 9px; border-left: 1px solid var(--line); }
+.project-directory :is(li,aside) > button, .project-directory > button {
+  width: 100%; padding: 8px 9px; display: flex; gap: 6px; align-items: center; justify-content: space-between;
+  text-align: left; border-radius: 7px; font-size: 14px; line-height: 1.5;
+}
+.project-directory button[aria-pressed=true], .project-directory li button:hover, .project-directory > button:hover { background: var(--panel-raised); color: var(--sp-tint); }
+.projects .knowledge-search { padding: 12px 0 20px; }
+.projects .knowledge-search input[type=search] { min-width: 135px; }
+.projects .knowledge-search label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); }
+.projects .knowledge-search .button { padding: 8px 12px; font-size: 13px; }
+.projects .knowledge-record { padding: 20px 0; border-top: 1px solid var(--line-soft); }
+.knowledge-record strong { font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--sp-tint); }
+.knowledge-record p { white-space: pre-wrap; margin: 8px 0 12px; }
+.projects .pager { margin-top: 16px; }
+.checkpoint-history { margin: 12px 0 0 6px; }
+.checkpoint-history article { position: relative; padding: 0 0 28px 26px; border-left: 1px solid var(--line); }
+.checkpoint-history article:last-of-type { border-left-color: transparent; }
+.checkpoint-history article::before {
+  content: ""; position: absolute; width: 10px; height: 10px; border-radius: 50%;
+  left: -7px; top: 1px; border: 1px solid var(--subtle); background: var(--bg); box-shadow: 0 0 0 4px var(--bg);
+}
+.checkpoint-history article:first-of-type::before { background: var(--sp-tint); border-color: var(--sp-tint); }
+.checkpoint-history article p { color: var(--muted); font-size: 13px; margin: 2px 0; }
+.checkpoint-history article > .sp-actions:last-child { margin-top: 10px; }
+@media (max-width: 1060px) {
+  .projects .sp-page { width: calc(100% - 40px); }
+  .project-tabs { gap: 16px; }
+  .knowledge-layout { gap: 16px; }
+}
+@media (max-width: 830px) {
+  .projects .sp-rail nav { overflow: visible; }
+  .projects .sp-rail nav .kicker { display: none; }
+  .projects .sp-rail nav button { width: auto; }
+  .projects .sp-rail nav button span { max-width: 150px; }
+  .projects .sp-links > * { margin: 0; }
+  .projects .sp-page { padding-top: 18px; width: calc(100% - 32px); }
+}
+@media (max-width: 665px) {
+  .knowledge-layout { display: block; }
+  .project-directory { max-height: 200px; overflow: auto; border-right: none; }
+}

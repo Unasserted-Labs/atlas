@@ -118,12 +118,12 @@ def check_mcp(executable, environment, grant, base, output):
         process.stdout.close()
 
 
-def check_local_embeddings(base, directory):
-    # Exercise both packaged weights and the MCP evidence boundary without a provider, SDK or Git executable.
+def check_project_recall(base, directory):
+    # Exercise the project recall boundary without a provider, SDK or Git executable.
     root = (directory / "project").resolve()
     (root / ".git" / "objects").mkdir(parents=True)
     (root / ".git" / "HEAD").write_text("ref: refs/heads/main\n")
-    setup = json.loads(request(base, "/api/projects", data={"name": "Local test", "root": str(root)})[0])
+    setup = json.loads(request(base, "/api/projects", data={"name": "Local test", "root": str(root), "captureText": True})[0])
     owner = "/api/projects/" + setup["project"]["id"]
 
     def call(action, body):
@@ -139,8 +139,8 @@ def check_local_embeddings(base, directory):
     try:
         send("prior", "UserPromptSubmit", prompt="Keep photo resizing.")
         send("prior", "Stop", answer="Agreed.")
-        assert "potion-base" in json.loads(request(base, owner + "/specialists")[0])["semantic"]
-        selected = send("new", "UserPromptSubmit", prompt="Improve image resize.")
+        assert not send("paraphrase", "UserPromptSubmit", prompt="Improve image resize.")["count"]
+        selected = send("new", "UserPromptSubmit", prompt="Improve photo resizing.")
         assert selected["count"] == 1 and selected["receipt"]
         evidence = call("recall", {"receipt": selected["receipt"]})["evidence"]
         assert len(evidence) == 1 and evidence[0]["prompt"] == "Keep photo resizing."
@@ -217,7 +217,7 @@ def main():
                     payload, _ = request(base, "/api/connections", data={
                         "name": "Packaged MCP verification", "specialists": [owner]})
                     check_mcp(executable, environment, json.loads(payload), base, output)
-                    check_local_embeddings(base, directory)
+                    check_project_recall(base, directory)
                     assert json.loads(request(base, "/api/connections")[0])["connections"] == []
                     for retired in ("/api/workspaces", "/research"):
                         try:

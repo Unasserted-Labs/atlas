@@ -10,11 +10,9 @@ test('a project captures local turns, explains recall and can be paused or delet
   try {
     execFileSync('git', ['init', '--quiet', '--initial-branch=editor', cwd]);
     await page.goto('/');
-    await button('Projects').click();
     await page.getByLabel('Project name').fill('Simulation');
     await page.getByLabel('Absolute path to Git root').fill(cwd);
-    await button('Connect project').click();
-    await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toHaveCount(0);
+    await expect(page.getByRole('checkbox', {name: /Allow ATLAS to save/})).not.toBeChecked();
     await page.getByRole('checkbox', {name: /Allow ATLAS to save/}).check();
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
     await button('Connect project').click();
@@ -25,6 +23,7 @@ test('a project captures local turns, explains recall and can be paused or delet
     await expect(page.locator('pre')).not.toContainText(token);
     await button('I’ve saved the token').click();
     await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toHaveCount(0);
+    await button('Journal').click();
     await expect(page.getByText(/No turns captured yet/)).toBeVisible();
 
     const headers = {Authorization: 'Bearer ' + token};
@@ -50,27 +49,30 @@ test('a project captures local turns, explains recall and can be paused or delet
 
     await recall.getByRole('button', {name: /View source/}).click();
     await expect(source.getByText(/implementation will keep Box3D/)).toBeVisible();
-    await button('Pause capture').click();
-    await expect(button('Resume capture')).toBeVisible();
+    await button('Pause access').click();
+    await expect(button('Resume access')).toBeVisible();
     await page.reload();
-    await button('Projects').click();
-    await expect(button('Resume capture')).toBeVisible();
+    await button('Journal').click();
+    await expect(button('Resume access')).toBeVisible();
     await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toHaveCount(0);
     await expect(page.getByText(prompt, {exact: true})).toBeVisible();
-    await button('Resume capture').click();
-    await expect(button('Pause capture')).toBeVisible();
-    await page.getByText('Connect Codex', {exact: true}).click();
+    await button('Resume access').click();
+    await expect(button('Pause access')).toBeVisible();
+    await button('Codex Desktop').click();
     await button('Replace project token').click();
     await button('Replace token').click();
     await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toBeVisible();
     expect(await page.getByLabel('ATLAS_PROJECT_TOKEN').inputValue()).not.toBe(token);
     expect((await event('old', 'UserPromptSubmit', {prompt})).status()).toBe(401);
     await button('I’ve saved the token').click();
+    await button('Project settings').click();
     await button('Delete project').click();
     await button('Cancel').click();
+    await button('Journal').click();
     await expect(page.getByText(prompt, {exact: true})).toBeVisible();
+    await button('Project settings').click();
     await button('Delete project').click();
-    await button('Delete timeline').click();
+    await button('Delete project data').click();
     await expect(page.getByLabel('Project name')).toBeVisible();
     await expect(page.getByText(prompt, {exact: true})).toHaveCount(0);
   } finally {

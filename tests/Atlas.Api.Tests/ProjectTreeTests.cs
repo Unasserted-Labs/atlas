@@ -79,7 +79,7 @@ public sealed partial class ProjectContinuityTests
     }
 
     [Fact]
-    public async Task Distinct_vocabulary_semantic_match_uses_local_resources_or_abstains_in_plain_source_build()
+    public async Task No_bundled_model_and_unlinked_vocabulary_abstains()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
@@ -88,16 +88,11 @@ public sealed partial class ProjectContinuityTests
         await Capture(client, setup, "a", "Keep photo resizing.");
         await Capture(client, setup, "b", "Collect monthly revenue.");
         var reply = await Send(client, new("UserPromptSubmit", setup.Project.Root, "c", "1", "Improve image resize."));
-        var state = (await Tree(owner, setup)).Semantic;
-        if (!typeof(ProjectRegistry).Assembly.GetManifestResourceNames().Contains("AtlasEmbedding/model.safetensors"))
-        {
-            Assert.Contains("unavailable", state);
-            Assert.Null(reply.Receipt);
-            return;
-        }
-        Assert.Contains("potion-base", state);
-        Assert.Equal("Keep photo resizing.", Assert.Single((await Fetch(client, reply)).Evidence).Prompt);
-        Assert.Contains("local similarity", (await Timeline(owner, setup)).First().Recall!.Reason);
+        Assert.DoesNotContain(typeof(ProjectRegistry).Assembly.GetManifestResourceNames(),
+            name => name.StartsWith("AtlasEmbedding/", StringComparison.Ordinal));
+        Assert.Null(reply.Receipt);
+        var direct = await Send(client, new("UserPromptSubmit", setup.Project.Root, "c", "2", "Improve photo resizing."));
+        Assert.Equal("Keep photo resizing.", Assert.Single((await Fetch(client, direct)).Evidence).Prompt);
         Assert.Null((await Send(client, new("UserPromptSubmit", setup.Project.Root, "d", "1", "Apply server patches."))).Receipt);
     }
 

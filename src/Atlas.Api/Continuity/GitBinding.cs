@@ -74,6 +74,16 @@ public static class GitBinding
         return path;
     }
 
+    internal static string NewWorktreePath(string root)
+    {
+        var path = LocalPath(root);
+        CheckAncestors(Path.GetDirectoryName(path) ?? throw new IOException());
+        // Exists also reports dangling symbolic links on supported platforms.
+        if (Path.Exists(path) || new DirectoryInfo(path).LinkTarget != null)
+            throw AtlasProblem.Conflict("Choose a new directory. The destination already exists.");
+        return path;
+    }
+
     private static bool PlainDirectory(DirectoryInfo dir) =>
         (File.GetAttributes(dir.FullName) & (FileAttributes.Directory | FileAttributes.ReparsePoint)) == FileAttributes.Directory;
 
@@ -87,7 +97,7 @@ public static class GitBinding
     }
 
     // Only standard Git layouts. A linked worktree must point back to this checkout.
-    private static (string Head, string Common) Checkout(string root)
+    internal static (string Head, string Common, string Git) Checkout(string root)
     {
         CheckAncestors(root);
         var marker = Path.Join(root, ".git");
@@ -107,7 +117,7 @@ public static class GitBinding
                 throw new IOException();
         }
         if (!PlainDirectory(new DirectoryInfo(Path.Join(common, "objects")))) throw new IOException();
-        return (ReadSmall(Path.Join(git, "HEAD")), common);
+        return (ReadSmall(Path.Join(git, "HEAD")), common, git);
     }
 
     private static string ResolvePointer(string directory, string value)
@@ -142,7 +152,7 @@ public static class GitBinding
         string? branch = null, revision = null;
         try
         {
-            var (head, common) = Checkout(LocalPath(root));
+            var (head, common, _) = Checkout(LocalPath(root));
             const string prefix = "ref: refs/heads/";
             if (head.StartsWith(prefix, StringComparison.Ordinal))
             {

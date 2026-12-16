@@ -16,8 +16,6 @@ foreach ($requiredTool in @('dotnet', 'node', 'npm')) {
     }
 }
 
-& node (Join-Path $repoRoot 'scripts/prepare-embeddings.mjs')
-if ($LASTEXITCODE -ne 0) { throw 'Local embedding model preparation failed.' }
 & npm --prefix (Join-Path $repoRoot 'src/Atlas.Web') ci
 if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
 & npm --prefix (Join-Path $repoRoot 'src/Atlas.Web') run build

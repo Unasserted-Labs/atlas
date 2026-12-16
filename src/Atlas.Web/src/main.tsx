@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import SpecialistHome from './SpecialistHome';
 import './styles.css';
 import './specialists.css';
+import './projects.css';
 import { applyTheme, readTheme } from './theme';
 applyTheme(readTheme());
 window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (readTheme() === 'system') applyTheme('system'); });

@@ -156,6 +156,34 @@ public sealed partial class ExpertiseTests
     }
 
     [Fact]
+    public async Task A_term_older_than_64_revisions_finds_the_active_record_within_scope_and_preserves_historical_pins()
+    {
+        using var host = new AtlasFactory();
+        using var owner = host.CreateClient();
+        var library = host.Services.GetRequiredService<SpecialistLibrary>();
+        var original = (await Turn(owner, new("Always archive with zebracloud.", "first", "remember",
+            Specialist: "Archiving"))).Result!.Published!;
+        for (int i = 0; i < 65; i++)
+            await Turn(owner, new($"Archive retention test {i}", $"retention-{i}", "remember", Specialist: "Archiving"));
+        const string query = "zebracloud";
+        var active = library.Context(new(query));
+        Assert.Contains(original.Id, active.EvidenceSnapshotIds);
+        Assert.True(active.Truncated);
+        Assert.False(active.TraversalLimited);
+        Assert.Empty(library.Context(new(query), []).SnapshotIds);
+
+        var newer = (await Turn(owner, new("Update the storage decision", "replace", "remember",
+            Specialist: "Archiving", Lessons: [new("Keep local copies.", "correction",
+                Supersedes: original.Revision.ArtifactIds.Single())]))).Result!.Published!;
+        var corrected = library.Context(new(query));
+        Assert.Contains(newer.Id, corrected.EvidenceSnapshotIds);
+        Assert.DoesNotContain(original.Id, corrected.EvidenceSnapshotIds);
+        var pinned = library.Context(new(query, [original.Id]));
+        Assert.Contains(original.Id, pinned.EvidenceSnapshotIds);
+        Assert.DoesNotContain(newer.Id, pinned.EvidenceSnapshotIds);
+    }
+
+    [Fact]
     public async Task Correction_preserves_identity_and_historical_context_and_rejects_the_entire_stale_batch()
     {
         using var host = new AtlasFactory();

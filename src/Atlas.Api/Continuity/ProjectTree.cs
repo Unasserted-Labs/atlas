@@ -115,7 +115,7 @@ internal sealed class ProjectTree
         var groups = result.OrderByDescending(s => s.Named).ThenByDescending(s => s.SessionCount)
             .ThenByDescending(s => s.Name.Length).ThenBy(s => s.Name, StringComparer.Ordinal)
             .Where(s => s.Kind != "topic" || signatures.Add(string.Join(',', s.TurnIds)) || s.Named).ToArray();
-        return view = new(groups, LocalEmbedding.Status);
+        return view = new(groups, "Exact terms, paths and aliases");
     }
 
     private static string Label(string value)
@@ -146,6 +146,13 @@ internal sealed class ProjectTree
         Commit(edits with { Groups = groups });
         return View();
     }
+
+    // Missing or quarantined evidence is filtered from View(). Include it in
+    // migration diagnostics without exposing titles, text or private identifiers.
+    internal int UnavailableReferences() => edits.Groups.Values.SelectMany(group => group.Include)
+        .Concat(edits.Links.Keys)
+        .Concat(edits.Links.Values.Select(link => link.Supersedes ?? link.Contradicts!))
+        .Distinct().Count(id => id != null && !available.ContainsKey(id));
 
     public ProjectTurn Describe(ProjectTurn turn) => edits.Links.TryGetValue(turn.Id, out var link)
         ? turn with { Supersedes = link.Supersedes, Contradicts = link.Contradicts } : turn;

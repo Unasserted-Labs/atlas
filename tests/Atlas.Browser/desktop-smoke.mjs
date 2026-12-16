@@ -32,6 +32,8 @@ test('packaged desktop starts its own Atlas, isolates links, retains knowledge a
     try {
       const page = await client.firstWindow({ timeout: 30_000 });
       await page.waitForURL(origin + '/', { timeout: 45_000 });
+      await expect(page.getByRole('heading', { name: 'Connect a repository' })).toBeVisible();
+      await page.getByRole('button', { name: 'Research library' }).click();
       await expect(page.getByRole('textbox', { name: 'Message Atlas' })).toBeVisible();
       assert.equal(await page.evaluate(() => typeof window.require), 'undefined');
       const prefs = await client.evaluate(({ BrowserWindow }) => {

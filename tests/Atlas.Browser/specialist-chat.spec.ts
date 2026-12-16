@@ -1,7 +1,8 @@
 import { test, expect } from '@playwright/test';
 
-test('start from chat, distinguish demo research from evidence, reconnect and revoke an agent', async ({page}) => {
+test('open research, distinguish demo research from evidence, reconnect and revoke an agent', async ({page}) => {
   await page.goto('/');
+  await page.getByRole('button', {name: 'Research library'}).click();
   const button = (name: string) => page.getByRole('button', {name, exact: true});
   const input = page.getByLabel('Message Atlas');
   const send = async (text: string) => { await input.fill(text); await input.press('Enter'); };
@@ -17,6 +18,7 @@ test('start from chat, distinguish demo research from evidence, reconnect and re
   await expect(button('Saved Tracing · v1')).toBeVisible();
   await expect(page.locator('.sp-diagnostics').last()).toContainText('1 added');
   await page.reload();
+  await button('Research library').click();
   await send('What did we learn about tracing?');
   await expect(button('Used Tracing')).toBeVisible();
   await expect(page.locator('.sp-answer')).toContainText('trace identifiers');
@@ -57,6 +59,7 @@ test('start from chat, distinguish demo research from evidence, reconnect and re
 
 test('a selected snapshot without usable evidence is never labeled as used', async ({page}) => {
   await page.goto('/');
+  await page.getByRole('button', {name: 'Research library'}).click();
   await page.getByLabel('Message action').selectOption('remember');
   await page.getByLabel('Specialist name').fill('Forecasting');
   await page.getByLabel('Message Atlas').fill('Forecasting ' + '観測'.repeat(3000));

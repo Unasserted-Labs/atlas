@@ -80,7 +80,7 @@ def main():
         original = "Keep Box3D for solid matter. We rejected writing a custom solver."
         paraphrase = "Optimize rigid body performance."
         with launch() as (base, listener):
-            setup = request(base, {"name": "Fixture", "root": str(root)})
+            setup = request(base, {"name": "Fixture", "root": str(root), "captureText": True})
             token, project, listener = setup["token"], setup["project"]["id"], setup["agentUrl"]
             seed("original", original)
             seed("other", "Improve database performance.")
@@ -94,8 +94,8 @@ def main():
             assert all(p == original for p in single)
             mode = request(base + "/" + project + "/specialists")["semantic"]
             print(mode)
-            if "potion-base" in mode:
-                assert probe("semantic-only", "Improve image resize.") == ["Keep photo resizing."]
+            assert not probe("unlinked-image-paraphrase", "Improve image resize.")
+            assert probe("exact-image-terms", "Improve photo resizing.") == ["Keep photo resizing."]
             # A later engineering session connects the terms. No fixture-specific aliases in product code.
             seed("solver", "Profile rigid body contacts in solid matter.")
             linked = probe("linked-domain-paraphrase", paraphrase)

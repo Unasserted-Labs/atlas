@@ -26,11 +26,16 @@ internal static class ExpertiseRouter
     public static string Name(string? name) => IsName(name?.Trim()) ? Required(name, 160)
         : throw AtlasProblem.Invalid("Choose an enduring subject, without commands or unresolved references.");
 
-    public static string[] Terms(string text)
-    {
-        return Regex.Matches(text.ToLowerInvariant(), @"[\p{L}\p{N}]+")
-            .Select(m => m.Value).Where(t => t.Length > 1 && !Stop.Contains(t)).Distinct().Take(128).ToArray();
-    }
+    private static IEnumerable<string> Words(string text) =>
+        Regex.Matches(text.ToLowerInvariant(), @"[\p{L}\p{N}]+")
+            .Select(m => m.Value).Where(t => t.Length > 1 && !Stop.Contains(t)).Distinct();
+
+    public static string[] Terms(string text) => Words(text).Take(128).ToArray();
+
+    // Keep query expansion bounded, but index the entire record, including paths at its end.
+    public static IEnumerable<string> RecordTerms(KnowledgeItem item) => Words(
+        $"{item.Text} {item.Constraints} {item.Record?.Code?.Repository} {item.Record?.Code?.Path} " +
+        string.Join(" ", item.Sources.Select(s => s.Title)));
 
     public static bool Equivalent(string x, string y)
     {
@@ -69,26 +74,32 @@ internal static class ExpertiseRouter
 public sealed partial class SpecialistLibrary
 {
     // Content addresses make the derived index disposable. Authorization precedes lookup, including cache hits.
-    private readonly Dictionary<string, HashSet<string>> index = [];
+    private readonly Dictionary<string, (string Head, HashSet<string> Words)> index = [];
     private string[] Discover(string task, string[]? scope)
     {
         var terms = ExpertiseRouter.Terms(task);
         if (terms.Length == 0) return [];
         int Rank(SpecialistHead head)
         {
-            if (!index.TryGetValue(head.SnapshotId, out var words))
+            if (!index.TryGetValue(head.SpecialistId, out var cached) || cached.Head != head.SnapshotId)
             {
-                words = [];
-                foreach (var view in store.Lineage(head.SnapshotId, scope).Take(64))
-                foreach (var id in view.Snapshot.Artifacts)
+                HashSet<string> words = [];
+                foreach (var view in store.Lineage(head.SnapshotId, scope))
                 {
-                    var item = store.Artifact(id, scope).Item;
-                    words.UnionWith(ExpertiseRouter.Terms($"{item.Text} {item.Record?.Code?.Repository} {item.Record?.Code?.Path}"));
+                    // Each snapshot stores only its own additions. Reuse the unchanged tail
+                    // once we reach the previous indexed head, even across many publications.
+                    if (view.SnapshotId == cached.Head)
+                    {
+                        words.UnionWith(cached.Words);
+                        break;
+                    }
+                    foreach (var id in view.Snapshot.Artifacts)
+                        words.UnionWith(ExpertiseRouter.RecordTerms(store.Artifact(id, scope).Item));
                 }
                 if (index.Count >= 1024) index.Clear();
-                index.Add(head.SnapshotId, words);
+                index[head.SpecialistId] = cached = (head.SnapshotId, words);
             }
-            return 5 * ExpertiseRouter.Terms(head.Name).Count(terms.Contains) + terms.Count(words.Contains);
+            return 5 * ExpertiseRouter.Terms(head.Name).Count(terms.Contains) + terms.Count(cached.Words.Contains);
         }
         return store.List(scope).Select(h => (Head: h, Score: Rank(h)))
             .Where(x => x.Score > 0).OrderByDescending(x => x.Score)
