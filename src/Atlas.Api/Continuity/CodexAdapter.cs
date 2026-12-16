@@ -17,7 +17,7 @@ public sealed class CodexAdapter(string url, string token, HttpMessageHandler? h
         {
             using var adapter = new CodexAdapter(Environment.GetEnvironmentVariable("ATLAS_AGENT_URL") ?? "",
                 Environment.GetEnvironmentVariable("ATLAS_PROJECT_TOKEN") ?? "");
-            using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(1500));
+            using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(4));
             // Some hosts keep stdin open after writing. Never hold up a turn, including on synchronous console reads.
             var ct = timeout.Token;
             output = await Task.Run(() => adapter.HandleAsync(Console.OpenStandardInput(), ct), ct).WaitAsync(ct);

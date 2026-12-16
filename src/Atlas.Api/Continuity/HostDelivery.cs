@@ -14,7 +14,8 @@ internal sealed class HostDelivery(string token, string? retryDirectory)
         var directory = Path.Combine(root, HostEvent.Key(token, evt.Cwd));
         // Reserve time to spool before the adapter's outer deadline.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
-        timeout.CancelAfter(TimeSpan.FromMilliseconds(1000));
+        // The first local request pays cold-start costs while the host is also launching MCP.
+        timeout.CancelAfter(TimeSpan.FromSeconds(evt.Kind is "start" or "prompt" ? 3 : 1));
         HostReply? reply;
         try
         {

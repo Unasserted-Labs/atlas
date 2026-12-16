@@ -5,7 +5,7 @@ ATLAS saves project knowledge through [MCP](project-mcp.md). Codex decides what 
 ## Connect a checkout
 
 1. Start ATLAS. Choose **Add project** and enter the absolute root of a trusted local Git checkout. Each registered checkout has its own token. Separate clones never share data by name or remote. Register [linked worktrees](worktrees.md) explicitly.
-2. Choose permissions. Enable **Let Codex save knowledge checkpoints** for agent writes. Enable the extra reminder only if you want a continuation after a supported edit without a checkpoint.
+2. Choose permissions. Enable **Let Codex save expertise checkpoints** for agent writes. Enable the extra reminder only if you want a continuation after a supported edit without a checkpoint.
 3. Copy the token once. Set `ATLAS_PROJECT_TOKEN` and `ATLAS_AGENT_URL` for the Codex Desktop process using this checkout. Use the origin shown by ATLAS, normally `http://127.0.0.1:5189`. Keep credentials out of the checkout, tracked files, command arguments and logs. A single environment variable pair applies to that process. Isolate environments for different credentials. Replacing a token invalidates its predecessor.
 4. Make the backend `Atlas` or `Atlas.exe` available on PATH, including for GUI launches. In desktop distributions it is under the application's resources. In development use the built Atlas.Api apphost and substitute its path in the command entries. Under **Codex Desktop**, copy the generated TOML and merge into the checkout's local `.codex/config.toml`. Review the checkout path, MCP environment and commands. Preserve unrelated entries and avoid duplicate hooks. ATLAS does not silently rewrite client files.
 5. Restart Codex Desktop with that environment. Trust only the intended project and [review the hooks](https://developers.openai.com/codex/hooks/). Use a fresh local thread. Check both MCP availability and hook approval. Local command hooks require local execution.
@@ -15,7 +15,7 @@ ATLAS saves project knowledge through [MCP](project-mcp.md). Codex decides what 
 
 Use a disposable checkout for this test. With writes enabled, ask Codex to compare two implementations, verify one concrete failure and record the decision with its evidence. Confirm the failure is visible. Close that conversation. In a fresh thread, describe the problem in different words without mentioning ATLAS. Check whether the agent found the earlier failure before choosing an approach. Verify a later correction in a third thread. Pin the earlier checkpoint and start another fresh thread to check that future evidence is absent. Remove the disposable binding when finished. Deleting a project removes its ATLAS data and keeps the code checkout intact.
 
-Use **History** to inspect without changing the client. A binding pin constrains agent reads to that checkpoint and its ancestors and blocks writes. A model may remember evidence already in its conversation. After changing a branch, pin or permissions, start a fresh session. The owner can inspect and export other branches. A knowledge branch does not change your Git checkout.
+Use **History** to inspect without changing the client. A binding pin constrains agent reads to that checkpoint and its ancestors and blocks writes. A model may remember evidence already in its conversation. After changing a branch, pin or permissions, start a fresh session. The owner can inspect other branches and clone the repository. A knowledge branch does not change your Git checkout.
 
 ## Troubleshooting
 

@@ -128,7 +128,7 @@ def trust_fixture_hooks(repo, env, command):
     events = ["SessionStart", "UserPromptSubmit", "Stop", "Interrupt"]
     with path.open("a") as config:
         for event in events:
-            print(f'[[hooks.{event}]]\n[[hooks.{event}.hooks]]\ntype = "command"\ncommand = {json.dumps(command)}\ntimeout = 3', file=config)
+            print(f'[[hooks.{event}]]\n[[hooks.{event}.hooks]]\ntype = "command"\ncommand = {json.dumps(command)}\ntimeout = 6', file=config)
     with subprocess.Popen(["codex", "app-server"], cwd=repo, env=env,
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True) as server:
         timer = threading.Timer(15, server.kill)
