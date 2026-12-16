@@ -21,13 +21,13 @@ test('project history, corrections, read-only pins and branches are usable witho
     await button('Solver').click();
     await button('Add record').click();
     await field('Specialist').fill('Fluid dynamics');
-    await field('Record text').fill(original);
+    await page.getByRole('textbox', {name: 'Record text', exact: true}).fill(original);
     await field('Checkpoint summary').fill('Initial experiment');
     await button('Save checkpoint').click();
     await expect(page.getByText(original, {exact: true})).toBeVisible();
     await button('View evidence').click();
     await button('Correct record').click();
-    await field('Record text').fill(revised);
+    await page.getByRole('textbox', {name: 'Record text', exact: true}).fill(revised);
     await field('Basis').fill('Water tank regression');
     await field('Checkpoint summary').fill('Correct the solver decision');
     await button('Save checkpoint').click();
@@ -56,7 +56,7 @@ test('project history, corrections, read-only pins and branches are usable witho
     await field('Import Markdown (optional)').setInputFiles({
       name: 'test.md', mimeType: 'text/markdown', buffer: Buffer.from('# Verify conservation')
     });
-    await expect(field('Record text')).toHaveValue('# Verify conservation');
+    await expect(page.getByRole('textbox', {name: 'Record text', exact: true})).toHaveValue('# Verify conservation');
     await button('Save checkpoint').click();
     await expect(page.getByText('# Verify conservation')).toBeVisible();
     await field('Knowledge branch').selectOption('main');

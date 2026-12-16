@@ -17,14 +17,17 @@ internal sealed partial class KnowledgeRepository
             if (source == Empty || ancestors.Contains(source)) return new(head, true, []);
             if (head == Empty) return new(source, false, []);
             var shared = Walk(source).Where(x => ancestors.Contains(x.Id)).ToArray();
-            var baseId = shared.FirstOrDefault().Id ?? Empty;
-            // If there are independent common ancestors, choosing either silently can drop a resolution.
-            var lineage = Walk(baseId).Select(x => x.Id).ToHashSet();
-            if (shared.Any(x => !lineage.Contains(x.Id)))
+            // DFS can visit an older common ancestor before a more recent second parent.
+            // The shared set is ancestor-closed, so discard every parent in that set.
+            var parents = shared.SelectMany(x => x.Value.Parents).ToHashSet();
+            var bases = shared.Where(x => !parents.Contains(x.Id)).ToArray();
+            if (bases.Length > 1)
                 throw AtlasProblem.Conflict("Multiple merge bases. Reconcile the branches on a new fork.");
+            var baseId = bases.Length == 0 ? Empty : bases[0].Id;
             var basis = At(baseId).Topics;
             var ours = At(head).Topics;
             var theirs = At(source).Topics;
+            var names = ours.ToDictionary(t => Get<Topic>(t.Value).Name, t => t.Key, Names);
             var conflicts = new List<string>();
             foreach (var (id, incoming) in theirs)
             {
@@ -32,8 +35,11 @@ internal sealed partial class KnowledgeRepository
                 var local = ours.GetValueOrDefault(id);
                 if (incoming == original || incoming == local) continue;
                 var other = Get<Topic>(incoming);
-                var collision = ours.FirstOrDefault(t => t.Key != id && Names.Equals(Get<Topic>(t.Value).Name, other.Name));
-                if (collision.Key == null)
+                var collision = names.GetValueOrDefault(other.Name);
+                if (collision == id) collision = null;
+                if (collision != null && (local != null || basis.ContainsKey(collision)))
+                    throw AtlasProblem.Conflict("A rename collides with another specialist. Give them distinct names before merging.");
+                if (collision == null)
                 {
                     if (original == local) { ours[id] = incoming; continue; }
                     if (original != null && local != null && Combine(original, local, other) is { } combined)
@@ -46,7 +52,7 @@ internal sealed partial class KnowledgeRepository
                 {
                     case "ours": break;
                     case "theirs":
-                        if (collision.Key != null) ours.Remove(collision.Key);
+                        if (collision != null) ours.Remove(collision);
                         ours[id] = incoming;
                         break;
                     default: conflicts.Add(other.Name); break;

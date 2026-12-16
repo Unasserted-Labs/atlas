@@ -32,8 +32,8 @@ public sealed partial class ProjectContinuityTests
             new("Sub", "decision", "Choice", Parent: "Main", Paths: ["dir/file.cpp"])]);
         var other = change with { RetryKey = "other", Summary = "Alternative" };
         var results = await Task.WhenAll(owner.PostAsJsonAsync(checkpoint, change), owner.PostAsJsonAsync(checkpoint, other));
-        Assert.Single(results.Where(x => x.StatusCode == HttpStatusCode.Conflict));
-        var saved = await Assert.Single(results.Where(x => x.IsSuccessStatusCode)).Content.ReadFromJsonAsync<CheckpointResult>();
+        Assert.Single(results, x => x.StatusCode == HttpStatusCode.Conflict);
+        var saved = await Assert.Single(results, x => x.IsSuccessStatusCode).Content.ReadFromJsonAsync<CheckpointResult>();
         var accepted = results[0].IsSuccessStatusCode ? change : other;
         var head = saved!.Head;
         Assert.Equal(head, (await KnowledgeCall(owner, checkpoint, accepted)).GetProperty("head").GetString());
@@ -95,5 +95,49 @@ public sealed partial class ProjectContinuityTests
         var current = await KnowledgeCall(owner, path + "/read", new {});
         Assert.Equal("GPU", Assert.Single(current.GetProperty("records").EnumerateArray()).GetProperty("text").GetString());
         Assert.Contains("CPU", (await KnowledgeCall(owner, path + "/read", new { pin = cpu })).GetRawText());
+    }
+
+    [Fact]
+    public async Task Back_merge_uses_the_newest_shared_parent_and_preserves_both_experiments()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var path = "/api/projects/" + (await Bind(owner, "backmerge")).Project.Id;
+        async Task<string> Save(string head, string key) => (await KnowledgeCall(owner, path + "/checkpoint",
+            new CheckpointRequest(head, key, Changes: [new("Physics", "measurement", key)]))).GetProperty("head").GetString()!;
+        var first = await Save("empty", "baseline");
+        await KnowledgeCall(owner, path + "/fork", new { name = "experiment", pin = first });
+        var main = await Save(first, "cpu");
+        await KnowledgeCall(owner, path + "/options", new { branch = "experiment" });
+        var experiment = await Save(first, "gpu");
+        var merged = await KnowledgeCall(owner, path + "/merge", new MergeRequest(experiment, "main", "update"));
+        await KnowledgeCall(owner, path + "/options", new { branch = "main" });
+        var latest = await Save(main, "simd");
+        await KnowledgeCall(owner, path + "/merge", new MergeRequest(latest, "experiment", "return",
+            SourceHead: merged.GetProperty("head").GetString()));
+        var data = await KnowledgeCall(owner, path + "/read", new {});
+        Assert.Equal(["baseline", "cpu", "gpu", "simd"], data.GetProperty("records").EnumerateArray()
+            .Select(r => r.GetProperty("text").GetString()).Order().ToArray());
+    }
+
+    [Fact]
+    public async Task Renaming_over_a_different_identity_cannot_silently_replace_two_topics()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var path = "/api/projects/" + (await Bind(owner, "rename")).Project.Id;
+        async Task<string> Save(string head, string key, params KnowledgeChange[] changes) =>
+            (await KnowledgeCall(owner, path + "/checkpoint", new CheckpointRequest(head, key, Changes: changes)))
+                .GetProperty("head").GetString()!;
+        var first = await Save("empty", "init", new KnowledgeChange("Physics", "decision", "original"));
+        await KnowledgeCall(owner, path + "/fork", new { name = "experiment", pin = first });
+        var main = await Save(first, "main", new("Physics", "decision", "change"), new("Solids", "decision", "second"));
+        await KnowledgeCall(owner, path + "/options", new { branch = "experiment" });
+        var other = await Save(first, "rename", new KnowledgeChange("Physics", "decision", "rename", RenameTo: "Solids"));
+        await KnowledgeCall(owner, path + "/options", new { branch = "main" });
+        using var response = await owner.PostAsJsonAsync(path + "/merge",
+            new MergeRequest(main, "experiment", "merge", new() { ["Solids"] = "theirs" }, other));
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Equal(main, (await KnowledgeCall(owner, path + "/open", new {})).GetProperty("head").GetString());
     }
 }
