@@ -14,7 +14,7 @@ public sealed partial class SpecialistLibrary
             run.Publication is null ? null : Resolve(run.Publication.SnapshotId, plan.Readable), run.Usage,
             run.Changes?.Select(c => Resolve(c.SnapshotId, plan.Readable)).ToArray()) : null;
         return new(run.Id, run.SessionId, run.Actor, run.CreatedAt, run.Status, plan, result, run.Error,
-            progress.GetValueOrDefault(run.Id));
+            progress.GetValueOrDefault(run.Id), run.Context, run.Knowledge, run.Usage, run.OfferResearch);
     }
 
     private SpecialistRun Require(string id, string actor = "owner")
@@ -33,7 +33,7 @@ public sealed partial class SpecialistLibrary
     {
         lock (Gate) return store.Runs().OrderByDescending(r => r.CreatedAt).Skip(Math.Max(0, offset)).Take(50)
             .Select(r => new { r.Id, r.SessionId, r.Actor, Created = r.CreatedAt,
-                r.Status, Text = Clip(r.Plan.Text, 100), r.Plan.Mode, r.Plan.Decision, Changed = r.Changes?.Length, r.Usage, SnapshotId = r.Publication?.SnapshotId, r.Error }).ToArray();
+                r.Status, Text = Clip(r.Plan.Text, 100), r.Plan.Mode, r.Plan.Decision, Changed = r.Changes?.Length, r.Usage, r.Knowledge, SnapshotId = r.Publication?.SnapshotId, r.Error }).ToArray();
     }
 
     public Execution[] Session(string session, int offset = 0, int limit = 20)
@@ -104,6 +104,11 @@ public sealed partial class SpecialistLibrary
         lock (Gate) progress[id] = Clip(text, 12000);
     }
 
+    internal void ReportUsage(string id, ResearchUsage usage)
+    {
+        lock (Gate) store.SaveRun(Require(id) with { Usage = usage });
+    }
+
     internal Execution End(string id, string status, string? error, string actor = "owner")
     {
         lock (Gate)
@@ -116,14 +121,18 @@ public sealed partial class SpecialistLibrary
         }
     }
 
-    internal void Complete(string id, string answer, Contribution? added, ResearchUsage? usage, CancellationToken ct)
+    internal void Complete(string id, string answer, Contribution? added, ResearchUsage? usage, bool offerResearch, CancellationToken ct)
     {
         lock (Gate)
         {
             ct.ThrowIfCancellationRequested();
             var run = Require(id);
             progress.Remove(id);
-            if (run.Status == "running") Finish(run, answer, added, usage);
+            if (run.Status != "running") return;
+            // A semantic suggestion from the ordinary chat response can never spend another call.
+            var offer = offerResearch && run.Actor == "owner" && run.Plan.Automatic && run.Plan.Mode == "ask"
+                && run.Plan.Pins.Length == 0 && store.Policy.Enabled;
+            Finish(run with { OfferResearch = offer }, answer, added, usage);
         }
     }
 
@@ -132,37 +141,45 @@ public sealed partial class SpecialistLibrary
         Check(answer);
         var plan = run.Plan;
         var deltas = added is null ? [] : Curate(run, added);
+        var items = deltas.SelectMany(d => d.Items).ToArray();
+        var considered = run.Plan.Mode == "remember" ? run.Plan.Lessons?.Length ?? 1 : added?.Findings.Length ?? 0;
+        var knowledge = run.Plan.Mode == "ask" ? null : new ChangeSummary(
+            items.Count(i => i.Record?.Supersedes is null),
+            items.Count(i => i.Record?.Change == "support"),
+            items.Count(i => i.Record?.Change == "refine"),
+            items.Count(i => i.Record?.Supersedes is not null && i.Record.Change is not ("support" or "refine")),
+            Math.Max(0, considered - items.Length));
         Publication[] published = deltas.Length == 0 ? [] : store.PublishMany("learn:" + run.Id,
-            run.Actor, run.Fingerprint, deltas, run.Actor == "owner" ? null : plan.TargetId ?? throw AtlasProblem.Conflict("Missing specialist destination."));
+            run.Actor, run.Fingerprint, deltas, run.Actor == "owner" ? null : plan.TargetId ?? throw AtlasProblem.Conflict("Missing specialist destination."), knowledge);
         if (published.Length == 0 && added is not null)
             answer = (run.Plan.Mode == "learn" ? answer + "\n\n" : "") + "No distinct reusable lesson was saved.";
         var finished = run with { Status = "completed", Answer = answer, Publication = published.FirstOrDefault(),
-            Changes = published, Usage = usage };
+            Changes = published, Usage = usage ?? run.Usage, Knowledge = knowledge };
         store.SaveRun(finished);
         return finished;
     }
 
-    private ChatTurn[] Recent(string session, int tokens)
-    {
-        List<ChatTurn> history = [];
-        foreach (var t in store.Runs().Where(t => t.SessionId == session && t.Status == "completed" && t.Answer is not null)
-            .OrderByDescending(t => t.CreatedAt).Take(16))
-        {
-            ChatTurn[] pair = [new("user", t.Plan.Text), new("assistant", t.Answer!)];
-            var cost = Atlas.Api.Context.ContextPolicy.EstimateTokens(Encode(pair));
-            if (cost > tokens) continue;
-            history.InsertRange(0, pair);
-            tokens -= cost;
-        }
-        return [.. history];
-    }
-
-    internal (Package Context, ChatTurn[] History) Inputs(Execution run, int budget)
+    internal (Package Context, ChatTurn[] History, string SelectedRoots) Inputs(Execution run, int budget)
     {
         lock (Gate)
         {
-            var history = Recent(run.SessionId, Math.Min(4000, budget / 3));
-            return (Build(run.Plan.ResolvedTask ?? run.Plan.Text, run.Plan.Basis, run.Plan.Readable, Math.Min(3000, budget / 3)), history);
+            var plan = run.Plan;
+            var history = Recent(run.SessionId, Math.Min(4000, budget / 3), plan.Text);
+            var limit = Math.Min(plan.Mode == "learn" ? 6000 : 4500, budget / 3);
+            var package = Build(plan.ResolvedTask ?? plan.Text, plan.Basis, plan.Readable,
+                Math.Min(3000, limit), expansion: Math.Max(0, limit - 3000));
+            var context = new ContextDiagnostics(history.Tokens, history.Excerpted, history.Omitted,
+                package.EstimatedTokens, package.EvidenceSnapshotIds, package.ArtifactIds, package.AdditionalRecords,
+                package.OmittedCount, package.Omitted ?? [], package.TraversalLimited);
+            store.SaveRun(Require(run.Id) with { Context = context });
+            // Use snapshot-local labels even after a rename. Older records in the
+            // package may come from a different revision than the permitted root.
+            var roots = plan.Basis.Select(id =>
+            {
+                var revision = store.Snapshot(id, plan.Readable).Snapshot;
+                return new { id, revision.Name, version = revision.Revision };
+            });
+            return (package, history.Turns, Encode(roots));
         }
     }
 }

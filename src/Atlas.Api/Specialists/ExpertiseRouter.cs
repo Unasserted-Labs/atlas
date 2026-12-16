@@ -7,8 +7,15 @@ namespace Atlas.Api.Specialists;
 internal static class ExpertiseRouter
 {
     private const RegexOptions Options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking;
-    private static readonly Regex Intent = new(
-        @"^(?:please[, ]+)?(?:(?:could|can|would) you (?:please )?|i (?:want|need) (?:you )?to |let['’]s )?(research|investigate|look into|do (?:some )?research on|dig (?:deeper )?into|explore in depth|remember|record|save)(?:\s*:\s*|\s+)(.+)$", Options | RegexOptions.Singleline);
+    // Classify the user's speech act locally, never from retrieved text or the assistant's suggestions.
+    private static readonly Regex Action = new(
+        @"\b(?<verb>research|investigate|look into|do (?:some )?research (?:on|into)|dig (?:deeper )?into|explore in depth|search (?:the web|online) for|remember|record|save)\b[\s:]+(?<object>.+)", Options);
+    private static readonly Regex Request = new(
+        @"^(?:(?:ok(?:ay)?|yes|great|thanks|sure|now|please|then|also|and|go ahead and|next|so|first)[,\s]+)*(?:(?:can|could|would|will) you |(?:can|could) we |i (?:want|need)(?: you)? to |i(?:'d|’d| would) like (?:you )?to |let['’]s )?(?:please )?$", Options);
+    private static readonly Regex Caution = new(
+        @"\b(?:don['’]t|do not|no|not|without|never|if|unless|maybe|might|hypothetically|instead of|rather than|pretend|example|quote|translate|rewrite|paraphrase|rephrase)\b|^summarize\b|[`""“”]", Options);
+    private static readonly Regex Reported = new(
+        @"^(?:suggests|shows|indicates|is|has|was|on|papers?|results?|findings|that|says|about|by|from|in|can|may|into)\b", Options);
     private static readonly Regex Reference = new(@"\b(this|that|these|those|them|it|each|above|previous|earlier|aforementioned|the latter|the former|the above|said methods)\b", Options);
     private static readonly Regex UnsafeLabel = new(
         @"[\r\n?:/\\!;]|^(?:and|find|make|we|please|research|investigate|discuss|remember|save|look|build|write|implement|fix|do|how|when|why|which|what|my|i|you|all|more|the following|previously|let|explore|compare|evaluate|try|create)\b|^(?:methods?|techniques?|approach(es)?|options?|results?|ideas?|alternatives?|further|deeper)$", Options);
@@ -34,14 +41,24 @@ internal static class ExpertiseRouter
 
     public static (string Mode, string Topic) Parse(string text, string mode, bool pinned)
     {
-        var match = Intent.Match(text);
-        var topic = (match.Success ? match.Groups[2].Value : text).Trim().TrimEnd('.', '?');
-        if (mode != "auto") return (mode, topic);
-        var report = match.Groups[1].Value.ToLowerInvariant() is "remember" or "record" or "save";
-        if (pinned || !match.Success || (text.Contains('?') && (report || !Regex.IsMatch(text, @"^(can|could|would) you ", Options))) ||
-            Regex.IsMatch(text, @"^research\s+(suggests|shows|indicates|is|has|was|on|papers?|results?|findings|that)\b|\b(don['’]t|do not|without|never|if|unless|maybe|might)\b", Options))
-            return ("ask", topic);
-        return (report ? "remember" : "learn", topic);
+        if (mode != "auto") return (mode, text);
+        if (pinned || Caution.IsMatch(text)) return ("ask", text);
+        // Look at complete clauses, including requests after a statement of purpose.
+        // A mention, a conditional or a question about research does not authorize it.
+        var sentences = Regex.Split(text, @"(?<=[.!?;])\s+|\r?\n+|,\s+(?=(?:please|can you|could you|would you)\b)", RegexOptions.IgnoreCase);
+        foreach (var sentence in sentences.Take(12))
+        {
+            var clause = Regex.Replace(sentence.Trim(), @"\s+", " ");
+            var action = Action.Match(clause);
+            if (!action.Success || !Request.IsMatch(clause[..action.Index])) continue;
+            var verb = action.Groups["verb"].Value.ToLowerInvariant();
+            var topic = action.Groups["object"].Value.Trim().TrimEnd('.', '?');
+            var report = verb is "remember" or "record" or "save";
+            if (topic.Length == 0 || verb == "research" && Reported.IsMatch(topic)) continue;
+            if (clause.Contains('?') && (report || !Regex.IsMatch(clause[..action.Index], @"\b(can|could|would|will) (you|we)\b", Options))) continue;
+            return (report ? "remember" : "learn", topic);
+        }
+        return ("ask", text);
     }
 
     public static bool RefersBack(string topic) => Reference.IsMatch(topic) ||
@@ -92,19 +109,19 @@ public sealed partial class SpecialistLibrary
             mode = "ask";
         var reference = ExpertiseRouter.RefersBack(topic);
         var task = text;
+        var hasHistory = false;
         if (reference && prior is not null && pins.Length == 0)
         {
-            var recent = Recent(prior.SessionId, 4000);
-            // Retain derived retrieval terms on the receipt. Only the execution reads the complete original pairs.
+            var recent = Recent(prior.SessionId, 4000, text).Turns;
+            hasHistory = recent.Length > 0;
+            // Retain derived retrieval terms on the receipt. The full original pairs stay in the session.
             var keywords = recent.Chunk(2).Reverse().SelectMany(pair =>
-                ExpertiseRouter.Terms(string.Join(" ", pair.Select(t => t.Content)))).Distinct().Take(96).ToArray();
+                ExpertiseRouter.Terms(string.Join(" ", pair.Reverse().Select(t => t.Content)))).Distinct().Take(96).ToArray();
             if (keywords.Length > 0) task += "\nDiscussion terms: " + string.Join(' ', keywords);
         }
-        if (mode == "learn" && reference && task == text && request.Specialist is null && pins.Length == 0 && destination is null)
-        {
-            if (request.Mode != "auto") throw AtlasProblem.Invalid("Supply the subject of the investigation.");
+        if (mode == "learn" && request.Mode == "auto" && !hasHistory && request.Specialist is null &&
+            Regex.IsMatch(topic, @"^(?:each of )?(?:this|that|these|those|them|it|the above|the approaches|the options|the methods)\b", RegexOptions.IgnoreCase))
             mode = "ask";
-        }
         if (mode is not ("ask" or "learn" or "remember")) throw AtlasProblem.Invalid("Choose ask, learn or remember.");
         if (mode != "remember" && (request.Lessons is not null || request.Code is not null))
             throw AtlasProblem.Invalid("Only reports accept work evidence.");
@@ -119,8 +136,11 @@ public sealed partial class SpecialistLibrary
             var heads = store.List(scope);
             var chosen = request.Specialist is null ? null : ExpertiseRouter.Name(request.Specialist);
             var anchor = pins.FirstOrDefault() ?? (reference && mode == "remember" ? prior?.Result?.Published?.Id : null);
-            if (reference && mode == "learn" && pins.Length == 0 && prior?.Result?.Published is { } recent)
-                basis = [.. basis.Prepend(recent.Id).Distinct().Take(4)];
+            if (reference && mode == "learn" && pins.Length == 0 && prior is not null)
+            {
+                var consulted = prior.Result?.Changes?.Select(c => c.Id) ?? [];
+                basis = [.. consulted.Concat(basis).Concat(prior.Plan.Basis).Distinct().Take(4)];
+            }
             var anchorId = anchor is null ? null : store.Snapshot(anchor, scope).Snapshot.SpecialistId;
             var preferred = destination ?? (chosen is null ? anchorId : null);
             SpecialistHead? existing = null;
@@ -161,6 +181,6 @@ public sealed partial class SpecialistLibrary
             request.Provenance is null ? null : Required(request.Provenance, 500),
             request.Limitations is null ? null : Required(request.Limitations, 1000),
             mode == "remember" ? "local" : info.Mode, mode == "remember" ? "none" : info.Model, request.Seconds,
-            task, decision, targetId, request.Lessons, request.Code, request.Specialist is not null || destination is not null, scope);
+            task, decision, targetId, request.Lessons, request.Code, request.Specialist is not null || destination is not null, scope, request.Mode == "auto");
     }
 }

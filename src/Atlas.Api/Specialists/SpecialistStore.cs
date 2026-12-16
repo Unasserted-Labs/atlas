@@ -15,7 +15,7 @@ public sealed record SpecialistRevision(string SpecialistId, string Name, string
 public sealed record SnapshotView(string SnapshotId, SpecialistRevision Snapshot);
 public sealed record SpecialistHead(string SpecialistId, string Name, string Description, string SnapshotId, int Revision, CatalogEntry? Catalog = null);
 public sealed record Publication(string SnapshotId, string SpecialistId, int Revision);
-public sealed record PublicationReceipt(string Fingerprint, Publication Result, Publication[]? Changes = null);
+public sealed record PublicationReceipt(string Fingerprint, Publication Result, Publication[]? Changes = null, ChangeSummary? Knowledge = null);
 public sealed record SpecialistManifest(Dictionary<string, string> Heads, Dictionary<string, PublicationReceipt> Receipts)
 {
     public Dictionary<string, CatalogEntry> Catalog { get; init; } = [];
@@ -23,7 +23,8 @@ public sealed record SpecialistManifest(Dictionary<string, string> Heads, Dictio
 }
 public sealed record SpecialistRun(string Id, string Actor, string Fingerprint, string SessionId,
     DateTime CreatedAt, string Status, Plan Plan, string? Answer = null,
-    Publication? Publication = null, string? Error = null, ResearchUsage? Usage = null, Publication[]? Changes = null);
+    Publication? Publication = null, string? Error = null, ResearchUsage? Usage = null, Publication[]? Changes = null,
+    ContextDiagnostics? Context = null, ChangeSummary? Knowledge = null, bool OfferResearch = false);
 
 /// <summary>Single local owner, append-only content-addressed objects and atomic manifest publication.
 /// No execution receives a filesystem capability. The lease prevents concurrent API hosts sharing a library.</summary>
@@ -31,7 +32,7 @@ public sealed partial class SpecialistStore : IDisposable
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { WriteIndented = true };
     private static readonly Regex Secret = new(@"(?i)(atlas_agent_[a-z0-9_-]{20,}|sk-(?:proj-)?[a-z0-9_-]{20,}|gh[pousr]_[a-z0-9]{20,}|Bearer\s+[a-z0-9_.-]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----)", RegexOptions.Compiled);
-    private static readonly HashSet<string> Kinds = new(["fact", "failure", "finding", "benchmark", "observation", "rejectedApproach", "hypothesis", "decision", "correction", "procedure", "limitation", "source", "interpretation"], StringComparer.Ordinal);
+    private static readonly HashSet<string> Kinds = new(["fact", "failure", "finding", "benchmark", "observation", "rejectedApproach", "hypothesis", "decision", "correction", "procedure", "limitation", "source", "interpretation", "recommendation", "risk"], StringComparer.Ordinal);
     private readonly object gate = new();
     internal object Sync => gate;
     private readonly string root;
@@ -173,7 +174,7 @@ public sealed partial class SpecialistStore : IDisposable
         if (!Manifest().Receipts.TryGetValue(receiptId, out var receipt) || receipt.Fingerprint != run.Fingerprint) return null;
         var revision = Snapshot(receipt.Result.SnapshotId, run.Plan.Readable);
         var item = Artifact(revision.Snapshot.Artifacts[0], run.Plan.Readable);
-        return run with { Status = "completed", Publication = receipt.Result, Changes = receipt.Changes, Answer = item.Item.Text, Error = null };
+        return run with { Status = "completed", Publication = receipt.Result, Changes = receipt.Changes, Knowledge = receipt.Knowledge, Answer = item.Item.Text, Error = null };
     }
 
     internal IEnumerable<SpecialistRun> Runs() => Directory.EnumerateFiles(Dir("runs"), "*.json").Select(Load<SpecialistRun>);

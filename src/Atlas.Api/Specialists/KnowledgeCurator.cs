@@ -42,16 +42,29 @@ public sealed partial class SpecialistLibrary
         var p = run.Plan;
         var heads = store.List(p.Readable);
         var report = p.Mode == "remember";
-        var target = p.Target;
+        // A model may choose only the exact roots selected for this execution. Explicit
+        // pins, the user's destination and a connection's fixed scope take precedence.
+        SpecialistHead? Selected(string? snapshot)
+        {
+            if (string.IsNullOrWhiteSpace(snapshot)) return null;
+            if (!p.Basis.Contains(snapshot)) throw AtlasProblem.Invalid("Select a consulted snapshot.");
+            var id = store.Snapshot(snapshot, p.Readable).Snapshot.SpecialistId;
+            return heads.SingleOrDefault(h => h.SpecialistId == id)
+                ?? throw AtlasProblem.Conflict("The selected specialist is archived.");
+        }
+        var organize = !report && run.Actor == "owner" && p.Pins.Length == 0 && p.Parent is null && !p.Named;
+        var reuse = organize ? Selected(contribution.ReuseSnapshot) : null;
+        var target = p.Target ?? reuse?.Name;
         if (!report && target is null && ExpertiseRouter.IsName(contribution.Subject))
         {
-            // Research proposes a durable concept in its structured response. It cannot name a hidden target.
             var proposal = ExpertiseRouter.Name(contribution.Subject);
-            var match = heads.FirstOrDefault(h => ExpertiseRouter.Equivalent(h.Name, proposal));
-            // An existing name may have advanced during research. Publish against that identity's
-            // latest head while retaining the exact evidence snapshots the worker started with.
-            target = match?.Name ?? proposal;
+            target = heads.FirstOrDefault(h => ExpertiseRouter.Equivalent(h.Name, proposal))?.Name ?? proposal;
         }
+        var parentPin = p.Parent;
+        var related = organize ? Selected(contribution.RelatedSnapshot) : null;
+        if (organize && !heads.Any(h => h.Name.Equals(target, StringComparison.OrdinalIgnoreCase)) &&
+            Selected(contribution.InheritSnapshot) is not null)
+            parentPin = contribution.InheritSnapshot;
         var groups = new Dictionary<string, List<KnowledgeItem>>(StringComparer.OrdinalIgnoreCase);
         var status = report ? "reported, unverified" : contribution.Kind == "simulated research"
             ? "simulation" : "provider-observed URL, unverified interpretation";
@@ -63,12 +76,12 @@ public sealed partial class SpecialistLibrary
                 .Select(s => new EvidenceSource(s.Title, s.Url, s.Excerpt)).ToArray() ?? [];
             var metadata = new RecordMetadata(Guid.NewGuid().ToString(), 1, run.Id,
                 p.Text, p.Provider, p.Model, status, claim?.Confidence ?? "unrated",
-                lesson.Supersedes, lesson.Contradicts, p.Code);
+                lesson.Supersedes, lesson.Contradicts, p.Code, claim?.Action);
             var record = new KnowledgeItem(lesson.Kind, lesson.Text, contribution.Provenance,
                 lesson.Constraints ?? contribution.Limitations, sources, claim is null ? null :
                     [claim with { SourceIndexes = Enumerable.Range(0, sources.Length).ToArray(), Topic = topic }], Record: metadata);
             if (!groups.TryGetValue(topic, out var list)) groups.Add(topic, list = []);
-            if (!list.Any(x => x.Text == record.Text && x.Kind == record.Kind && x.Constraints == record.Constraints &&
+            if (claim is not null || !list.Any(x => x.Text == record.Text && x.Kind == record.Kind && x.Constraints == record.Constraints &&
                 x.Record?.Supersedes == lesson.Supersedes && x.Record?.Contradicts == lesson.Contradicts &&
                 x.Sources.SequenceEqual(sources))) list.Add(record);
         }
@@ -86,32 +99,41 @@ public sealed partial class SpecialistLibrary
         }
         else
         {
-            var topics = contribution.Findings.Where(c => ExpertiseRouter.IsName(c.Topic))
+            var topics = contribution.Findings.Where(c => c.Action == "add" && ExpertiseRouter.IsName(c.Topic))
                 .GroupBy(c => c.Topic!.Trim(), StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => g.Select(c => c.Text).Distinct().Count(), StringComparer.OrdinalIgnoreCase);
             foreach (var claim in contribution.Findings)
             {
-                var kind = claim.Kind is "procedure" or "decision" or "hypothesis" or "failure" or "limitation"
-                    ? claim.Kind : "interpretation";
+                if (claim.Action == "unchanged") continue;
+                var kind = claim.Kind switch
+                {
+                    "decision" or "recommendation" => "recommendation",
+                    "failure" or "risk" => "risk",
+                    "procedure" or "hypothesis" or "limitation" => claim.Kind,
+                    _ => "interpretation"
+                };
                 var subject = target;
-                if (!p.Named && p.Pins.Length == 0 && claim.Topic?.Trim() is { } topic && topics.TryGetValue(topic, out var count))
+                if (organize && claim.Action == "add" && claim.Topic?.Trim() is { } topic && topics.TryGetValue(topic, out var count))
                 {
                     var selected = heads.FirstOrDefault(h => Key(h.Name) == Key(topic));
                     if ((selected is null ? count >= 2 && topics.Count > 1 : p.Basis.Contains(selected.SnapshotId)) &&
                         ExpertiseRouter.Terms(topic).Intersect(ExpertiseRouter.Terms(claim.Text)).Any())
                         subject = selected?.Name ?? topic;
                 }
-                if (subject is not null) Add(subject, new(claim.Text, kind), claim);
+                if (subject is not null) Add(subject, new(claim.Text, kind), claim with { Kind = kind });
             }
         }
 
         List<Delta> deltas = [];
-        foreach (var (name, items) in groups)
+        foreach (var (name, proposals) in groups)
         {
+            var items = proposals;
             var existing = heads.FirstOrDefault(h => Key(h.Name) == Key(name));
             var main = target is not null && Key(target) == Key(name);
-            var parent = main ? p.Parent : null;
-            if (existing is not null)
+            var parent = main ? parentPin : null;
+            if (!report)
+                items = Consolidate(run, existing, items);
+            else if (existing is not null)
             {
                 var recent = store.Lineage(existing.SnapshotId, p.Readable).Take(64)
                     .SelectMany(x => x.Snapshot.Artifacts).Select(a => store.Artifact(a, p.Readable)).ToArray();
@@ -121,7 +143,9 @@ public sealed partial class SpecialistLibrary
             }
             if (items.Count > 0)
                 deltas.Add(new(name, main ? p.TargetId ?? existing?.SpecialistId : existing?.SpecialistId,
-                    parent is null ? [] : [parent], name, DefaultInstructions, [.. items], contribution.Kind, p.Basis));
+                    parent is null ? [] : [parent], name, DefaultInstructions, [.. items], contribution.Kind, p.Basis,
+                    main && related?.SpecialistId != existing?.SpecialistId ? related?.SpecialistId : null,
+                    main && p.Parent is not null));
         }
         return [.. deltas];
     }

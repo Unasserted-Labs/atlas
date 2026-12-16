@@ -291,6 +291,12 @@ public sealed class SpecialistTests
             Assert.True(response.IsError != true, result);
             return JsonSerializer.Deserialize<JsonElement>(result);
         }
+        var researchCalls = 0;
+        host.Engine.ResearchHandler = (_, _) =>
+        {
+            ++researchCalls;
+            return Task.FromResult(new ResearchOutput("No new material.", [], []));
+        };
         var data = new { text = "Simulated solver 12 ms", provenance = "mock bench", idempotencyKey = "one" };
         var receipt = await Call("atlas_remember", data);
         Assert.Equal(receipt.GetProperty("id").GetString(), (await Call("atlas_remember", data)).GetProperty("id").GetString());
@@ -303,9 +309,21 @@ public sealed class SpecialistTests
         Assert.Equal(data.provenance, record.GetProperty("artifact").GetProperty("item").GetProperty("provenance").GetString());
         Assert.Contains("mock bench", (await Call("atlas_consult", new { question = "solver" })).GetProperty("answer").GetString());
         Assert.Contains("12 ms", await (await read.PostAsJsonAsync(Agent + "inspect", new { id = context.GetProperty("snapshotIds")[0] })).Content.ReadAsStringAsync());
+        Assert.Equal(0, researchCalls);
+        Assert.Equal(2, host.Services.GetRequiredService<SpecialistLibrary>().Heads().Single().Version);
         var run = await Call("atlas_learn", new { task = "Granular solver", idempotencyKey = "two" });
         var status = await Call("atlas_execution", new { id = run.GetProperty("id") });
         Assert.Equal(run.GetProperty("id").GetString(), status.GetProperty("id").GetString());
+        for (var i = 0; i < 100 && status.GetProperty("status").GetString() is "queued" or "running"; i++)
+        {
+            await Task.Delay(25);
+            status = await Call("atlas_execution", new { id = run.GetProperty("id") });
+        }
+        Assert.Equal("completed", status.GetProperty("status").GetString());
+        Assert.Equal(1, researchCalls);
+        Assert.True(status.GetProperty("context").GetProperty("artifactIds").GetArrayLength() >= 1);
+        Assert.Equal(0, status.GetProperty("knowledge").GetProperty("added").GetInt32());
+        Assert.Equal(2, host.Services.GetRequiredService<SpecialistLibrary>().Heads().Single().Version);
         Assert.DoesNotContain(grant.Token, JsonSerializer.Serialize(host.Services.GetRequiredService<SpecialistLibrary>().Export()));
     }
 }

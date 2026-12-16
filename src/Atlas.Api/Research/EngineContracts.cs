@@ -5,9 +5,12 @@ public record EvidenceFinding(string Text, int[] SourceIndexes, string Confidenc
 {
     public string? Topic { get; init; }
     public string? Kind { get; init; }
+    public string Action { get; init; } = "add";
+    public string? ArtifactId { get; init; }
 }
 public record ResearchInput(string Title, string Question, string Instructions, string Context)
 {
+    public bool ExplicitResearch { get; init; }
     public EngineInfo? ExpectedProvider { get; init; }
     [System.Text.Json.Serialization.JsonIgnore]
     public Func<ChatProgress, CancellationToken, Task>? Progress { get; init; }
@@ -23,6 +26,9 @@ public record ChatProgress(string Kind, int Ordinal, string? Text = null, string
 public record ResearchOutput(string Summary, IReadOnlyList<EvidenceSource> Sources, IReadOnlyList<EvidenceFinding> Findings, ResearchUsage? Usage = null)
 {
     public string? Subject { get; init; }
+    public string? ReuseSnapshot { get; init; }
+    public string? RelatedSnapshot { get; init; }
+    public string? InheritSnapshot { get; init; }
 }
 public record ChatInput(string Question, string Instructions, string Context, IReadOnlyList<ChatTurn> History)
 {
@@ -34,7 +40,7 @@ public record ChatInput(string Question, string Instructions, string Context, IR
     public Func<ChatProgress, CancellationToken, Task>? Progress { get; init; }
 }
 public record ChatTurn(string Role, string Content);
-public record ChatOutput(string Content, ResearchUsage? Usage = null);
+public record ChatOutput(string Content, ResearchUsage? Usage = null, bool OfferResearch = false);
 public record ResearchInvocationObservation(int Ordinal, string Outcome, ResearchUsage? Usage = null, string? ResponseId = null);
 public record EngineInfo(string Mode, string Label, bool Configured, string Detail, string Model);
 public interface IResearchEngine

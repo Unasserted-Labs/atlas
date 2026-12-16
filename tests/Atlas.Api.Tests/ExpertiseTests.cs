@@ -9,7 +9,7 @@ using Xunit;
 
 namespace Atlas.Api.Tests;
 
-public sealed class ExpertiseTests
+public sealed partial class ExpertiseTests
 {
     private const string Library = "/api/library";
     private const string Tools = "/agent/v1/library/";
@@ -26,6 +26,62 @@ public sealed class ExpertiseTests
         }
         Assert.True(run.Status == "completed", run.Error);
         return run;
+    }
+
+    [Fact]
+    public async Task Oversized_previous_answer_retains_all_three_prototypes_and_the_complete_transcript()
+    {
+        using var host = new AtlasFactory();
+        using var owner = host.CreateClient();
+        var library = host.Services.GetRequiredService<SpecialistLibrary>();
+        var padding = string.Concat(Enumerable.Repeat("Long explanation of constraints and tradeoffs. ", 220));
+        var answer = $"{padding}\n### Three recommended prototypes\n1. Alternating block solver\n{padding}\n" +
+            $"2. Sparse granular grid\n{padding}\n3. Hybrid boundary coupling\n{padding}";
+        host.Engine.ChatHandler = (_, _) => Task.FromResult(new ChatOutput(answer));
+        string? context = null;
+        host.Engine.ResearchHandler = (input, _) =>
+        {
+            context = input.Context;
+            return Task.FromResult(new ResearchOutput("Synthetic", [], [new("Boundary constraints", [], "low")])
+                { Subject = "Prototype evaluation" });
+        };
+        var first = await Turn(owner, new("Which prototypes should we build?", "start"));
+        var next = await Turn(owner, new("Ok research those 3 topics.", "next", SessionId: first.SessionId));
+        Assert.Equal("learn", next.Plan.Mode);
+        Assert.Contains("Alternating block solver", context);
+        Assert.Contains("Sparse granular grid", context);
+        Assert.Contains("Hybrid boundary coupling", context);
+        Assert.Contains("Excerpts", context);
+        Assert.True(next.Context!.Excerpted);
+        Assert.InRange(next.Context.HistoryTokens, 1, 4000);
+        Assert.InRange(context!.Length, 1, 12500);
+        Assert.Equal(answer, library.Session(first.SessionId).First().Result!.Answer);
+    }
+
+    [Theory]
+    [InlineData("I want to understand how to build a fully destructible three-dimensional matter simulation. Investigate the most promising approaches and preserve what we learn for future implementation work.", "learn")]
+    [InlineData("My team needs to forecast revenue. Could you please look into seasonal effects?", "learn")]
+    [InlineData("Given our constraints, could you investigate payment providers and summarize the differences?", "learn")]
+    [InlineData("Okay, let's investigate deployment rollbacks.", "learn")]
+    [InlineData("Could you explain the research on seasonal effects?", "ask")]
+    [InlineData("What does research say about pricing?", "ask")]
+    [InlineData("Do not search. Investigate new options only if needed.", "ask")]
+    [InlineData("Rewrite this sentence. Research the options.", "ask")]
+    [InlineData("Ok research those 3 topics.", "ask")]
+    public async Task Natural_intent_respects_authorization(string prompt, string expected)
+    {
+        using var host = new AtlasFactory();
+        using var owner = host.CreateClient();
+        var calls = 0;
+        host.Engine.ResearchHandler = (_, _) =>
+        {
+            ++calls;
+            return Task.FromResult(new ResearchOutput("Demo", [], []));
+        };
+        Assert.Equal(expected, (await Turn(owner, new(prompt, "auto"))).Plan.Mode);
+        Assert.Equal("ask", (await Turn(owner, new(prompt, "ask", "ask"))).Plan.Mode);
+        Assert.Equal(expected == "learn" ? 1 : 0, calls);
+        Assert.Equal("learn", (await Turn(owner, new(prompt, "learn", "learn"))).Plan.Mode);
     }
 
     [Fact]
@@ -191,13 +247,15 @@ public sealed class ExpertiseTests
             var file = Path.Combine(directory, "library", "runs", run.Id + ".json");
             var interrupted = JsonNode.Parse(await File.ReadAllTextAsync(file))!;
             interrupted["status"] = "queued";
-            interrupted["publication"] = interrupted["changes"] = interrupted["answer"] = null;
+            interrupted["publication"] = interrupted["changes"] = interrupted["answer"] = interrupted["knowledge"] = null;
             await File.WriteAllTextAsync(file, interrupted.ToJsonString());
         }
         using (var host = new AtlasFactory(directory))
         using (var owner = host.CreateClient())
         {
-            Assert.Equal(ids, (await Turn(owner, request)).Result!.Changes!.Select(s => s.Id));
+            var recovered = await Turn(owner, request);
+            Assert.Equal(ids, recovered.Result!.Changes!.Select(s => s.Id));
+            Assert.Equal(2, recovered.Knowledge!.Added);
             Assert.All(host.Services.GetRequiredService<SpecialistLibrary>().Heads(), h => Assert.Equal(1, h.Version));
         }
     }
