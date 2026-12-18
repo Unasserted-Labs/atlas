@@ -131,19 +131,6 @@ def mcp(executable, environment, grant, output, local=False):
         process.stdout.close()
 
 
-def git_path(directory):
-    git = shutil.which("git")
-    if not git:
-        raise SystemExit("Git is required for ATLAS.")
-    if os.name == "nt":
-        # Git for Windows needs its cmd launcher in the original installation.
-        return os.path.dirname(git)
-    tools = directory / "tools"
-    tools.mkdir()
-    (tools / "git").symlink_to(git)
-    return str(tools)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("executable", type=Path)
@@ -158,6 +145,12 @@ def main():
         install.mkdir()
         executable = install / source.name
         shutil.copy2(source, executable)
+        shutil.copytree(source.parent / "atlas-git", install / "atlas-git", symlinks=True)
+        # Only the test harness uses the machine's Git to prepare and inspect the fixture.
+        system_git = shutil.which("git")
+        assert system_git
+        private_path = directory / "empty-path"
+        private_path.mkdir()
         executable.chmod(executable.stat().st_mode | 0o100)
         data_dir = directory / "data"
         data_dir.mkdir()
@@ -179,7 +172,7 @@ def main():
             if key.upper().startswith(("DOTNET_ROOT", "ASPNETCORE_URLS", "ASPNETCORE_HTTP_PORTS", "ASPNETCORE_HTTPS_PORTS")):
                 environment.pop(key)
         environment.update({
-            "PATH": git_path(directory),
+            "PATH": str(private_path if os.name != "nt" else Path(os.environ["SystemRoot"]) / "System32"),
             "GIT_CONFIG_NOSYSTEM": "1",
             "GIT_CONFIG_GLOBAL": os.devnull,
             "DOTNET_CLI_TELEMETRY_OPTOUT": "1",
@@ -187,10 +180,10 @@ def main():
             "Integrations__AgentPort": str(agent_port),
         })
 
-        assert not any(shutil.which(tool, path=environment["PATH"]) for tool in ("node", "dotnet"))
+        assert not any(shutil.which(tool, path=environment["PATH"]) for tool in ("node", "dotnet", "git"))
 
         def git(cwd, *args):
-            return subprocess.check_output(["git", *args], cwd=cwd, env=environment, text=True, timeout=20).strip()
+            return subprocess.check_output([system_git, *args], cwd=cwd, env={**environment, "PATH": os.environ["PATH"]}, text=True, timeout=20).strip()
 
         root = directory / "source with spaces"
         git(directory, "init", "-q", "-b", "main", str(root))
@@ -270,6 +263,15 @@ def main():
                             assert e.code == 404
                 finally:
                     stop(process)
+            plain = directory / "Plain project"
+            plain.mkdir()
+            direct = json.loads(subprocess.check_output(
+                [str(executable), "init", "--write", "--data-dir", str(directory / "plain-data")],
+                cwd=plain, env=environment, timeout=30))
+            with log.open("ab") as output, mcp(executable, environment, direct, output, local=True) as tool:
+                initial = tool("atlas_contribute", **failure)["head"]
+                assert tool("atlas_context")["head"] == initial
+            assert not list(plain.iterdir()), "ATLAS wrote to the selected folder"
             # Exercise the generated direct configuration with both listeners stopped.
             local = json.loads(subprocess.check_output(
                 [str(executable), "init", "--from", str(expertise), "--data-dir", str(directory / "direct")],

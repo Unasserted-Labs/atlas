@@ -45,7 +45,7 @@ internal sealed partial class KnowledgeRepository
         var index = Index(head);
         var writable = p.Writable && p.Pin == null && head == Head(p.Branch);
         var outline = index.Directory.Select(t => new { t.Id, t.Name, t.Parent, t.Count, t.Description });
-        return new { Head = head, p.Branch, Writable = writable, Git = git, Health = health, RepositoryPath,
+        return new { Head = head, p.Branch, Writable = writable, Git = git, Health = health, RepositoryPath, CheckpointRevision = index.Info.Git.Revision,
             Branches = Branches(), Specialists = outline };
     }
 
