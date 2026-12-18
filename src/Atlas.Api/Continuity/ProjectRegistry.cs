@@ -179,13 +179,14 @@ public sealed class ProjectRegistry(AtlasData settings)
         return repo;
     }
 
-    internal T WithKnowledge<T>(string id, Project? grant, Func<Project, HostPolicy, KnowledgeRepository, T> action)
+    internal T WithKnowledge<T>(string id, Project? grant, Func<Project, HostPolicy, KnowledgeRepository, IReadOnlySet<string>, T> action)
     {
         lock (gate)
         {
-            var project = List().SingleOrDefault(p => p.Id == id) ?? throw AtlasProblem.NotFound("Project");
+            var entries = Load();
+            var project = entries.SingleOrDefault(e => e.Project.Id == id)?.Project ?? throw AtlasProblem.NotFound("Project");
             if (grant != null && (project != grant || project.Paused)) throw AtlasProblem.Unauthorized();
-            return action(project, Hooks(id), Knowledge(project));
+            return action(project, Hooks(id), Knowledge(project), RegisteredRoots(entries));
         }
     }
 
@@ -227,7 +228,7 @@ public sealed class ProjectRegistry(AtlasData settings)
         string url, CancellationToken ct)
     {
         branch = LibraryText.Required(branch, 80);
-        var (source, revision) = WithKnowledge(id, null, (p, _, repo) =>
+        var (source, revision) = WithKnowledge(id, null, (p, _, repo, _) =>
         {
             CheckTarget(root);
             if (pin == "empty" || repo.Head(branch) != pin)

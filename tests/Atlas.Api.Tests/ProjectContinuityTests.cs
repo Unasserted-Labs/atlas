@@ -92,6 +92,14 @@ public sealed partial class ProjectContinuityTests : IDisposable
         (await owner.PostAsJsonAsync($"/api/projects/{child.Project.Id}/pause", new { paused = true })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized, (await outer.PostAsJsonAsync(Route + "host", prompt)).StatusCode);
 
+        // Checking evidence must not reveal whether a file in the child exists.
+        File.WriteAllText(Path.Join(cwd, "file.cs"), "child only");
+        const string reference = "child/src/file.cs";
+        await KnowledgeCall(outer, Route + "contribute", new CheckpointRequest("empty", "ref",
+            Changes: [new("Parent", "decision", "Review evidence.", Sources: [reference])]));
+        var inspected = await KnowledgeCall(outer, Route + "inspect", new { specialist = "Parent" });
+        Assert.Equal(reference, inspected.GetProperty("records")[0].GetProperty("missingSources")[0].GetString());
+
         // A parent session can report edits from its own folder, including relative file paths.
         var local = prompt with { Cwd = parent };
         var handle = (await Report(outer, local)).Handle;

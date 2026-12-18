@@ -141,7 +141,7 @@ def main():
 
     with tempfile.TemporaryDirectory(prefix="atlas-standalone-smoke-") as temporary:
         directory = Path(temporary).resolve()
-        install = directory / "install"
+        install = directory / "ATLAS install"
         install.mkdir()
         executable = install / source.name
         shutil.copy2(source, executable)
@@ -152,6 +152,10 @@ def main():
         private_path = directory / "empty-path"
         private_path.mkdir()
         executable.chmod(executable.stat().st_mode | 0o100)
+        def installation_files():
+            return {file: file.lstat().st_mtime_ns for file in install.rglob("*")}
+
+        installed = installation_files()
         data_dir = directory / "data"
         data_dir.mkdir()
         original = data_dir / "atlas.db"
@@ -287,9 +291,9 @@ def main():
                 print(log.read_text(encoding="utf-8", errors="replace")[-12000:])
             raise
 
-        assert list(install.iterdir()) == [executable], "The app wrote runtime data beside its executable."
+        assert installation_files() == installed, "The app wrote runtime data beside its executable."
         print("PASS: packaged UI and project MCP, real Git history, pinned reads, corrections, restart, "
-              "retry, permissions and token rotation without SDK or Node.")
+              "retry, permissions and token rotation without system Git, SDK or Node.")
 
 
 if __name__ == "__main__":
