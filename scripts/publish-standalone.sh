@@ -21,7 +21,6 @@ for required_tool in dotnet node npm; do
   command -v "$required_tool" >/dev/null || { echo "Install $required_tool before building Atlas." >&2; exit 2; }
 done
 
-node "$repo_root/scripts/prepare-embeddings.mjs"
 npm --prefix "$repo_root/src/Atlas.Web" ci
 npm --prefix "$repo_root/src/Atlas.Web" run build
 dotnet publish "$repo_root/src/Atlas.Api/Atlas.Api.csproj" \
@@ -37,5 +36,5 @@ if [[ ! -f "$publish_dir/$executable" ]]; then
   echo "Publish did not produce $publish_dir/$executable." >&2
   exit 1
 fi
-echo "Standalone executable: $publish_dir/$executable"
-echo 'Copy that executable to its own directory to run Atlas. Knowledge is stored separately in your application-data directory.'
+node "$repo_root/scripts/package-git.mjs" "$runtime_id" "$publish_dir"
+echo "ATLAS package: $publish_dir. Keep the executable and atlas-git together."

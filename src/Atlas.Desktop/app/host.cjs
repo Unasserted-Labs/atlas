@@ -61,7 +61,27 @@ function webUrl(raw) {
 
 function browserLink(raw, origin) {
   const url = webUrl(raw);
-  if (url && (url.origin !== origin || url.href === origin + '/?connect=chatgpt')) return url.href;
+  if (url && url.origin !== origin) return url.href;
 }
 
-module.exports = { options, startHost, webUrl, browserLink };
+function folderPicker(window, origin, dialog) {
+  let pending = false;
+  return async event => {
+    const frame = event.senderFrame;
+    const allowed = () => !window.isDestroyed() && event.sender === window.webContents &&
+      frame && frame === window.webContents.mainFrame && webUrl(frame.url)?.origin === origin;
+    if (pending || !allowed()) return null;
+    pending = true;
+    try {
+      const result = await dialog.showOpenDialog(window, {
+        title: 'Choose a folder', properties: ['openDirectory'],
+      });
+      if (!allowed() || result.canceled || result.filePaths.length !== 1) return null;
+      return result.filePaths[0];
+    } finally {
+      pending = false;
+    }
+  };
+}
+
+module.exports = { options, startHost, webUrl, browserLink, folderPicker };

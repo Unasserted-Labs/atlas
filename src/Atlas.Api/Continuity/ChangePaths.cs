@@ -1,40 +1,18 @@
 using System.Text.RegularExpressions;
-using Atlas.Api.Research;
-using Atlas.Api.Specialists;
 
 namespace Atlas.Api.Continuity;
 
 public static class ChangePaths
 {
-    private const int Limit = 32;
+    internal const int Limit = 32;
     private static readonly Regex Sensitive = new(
         @"(?:^|[/._ -])(?:credentials?|secrets?|tokens?|passwords?|passwd|api[-_]?key|private[-_]?key|id_rsa|id_ed25519)(?:[/._ -]|$)|\.(?:pfx|p12|pem|key|jks|kdbx|env)$",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.NonBacktracking);
 
-    // Codex's apply_patch success summary is a list of paths. Do not inspect patch text or infer changes from shell output.
-    internal static string[] Reported(string? response)
+    // Treat the hook as untrusted. Revalidate each path against the authorized project folder before offering a checkpoint reminder.
+    public static string[] Relative(string root, string cwd, string[]? paths, IReadOnlySet<string>? registeredRoots = null)
     {
-        if (string.IsNullOrEmpty(response)) return [];
-        using var reader = new StringReader(response);
-        if (reader.ReadLine() != "Exit code: 0" || reader.ReadLine() is not { } timing ||
-            !Regex.IsMatch(timing, @"^Wall time: [0-9]+(?:\.[0-9]+)? seconds$", RegexOptions.NonBacktracking) ||
-            reader.ReadLine() != "Output:" || reader.ReadLine() != "Success. Updated the following files:") return [];
-
-        List<string> paths = [];
-        while (reader.ReadLine() is { } line)
-        {
-            if (line is not ['A' or 'M' or 'D', ' ', _, ..]) return [];
-            if (paths.Count == Limit) continue;
-            var path = line[2..];
-            if (Candidate(path)) paths.Add(path);
-        }
-        return [..paths];
-    }
-
-    // Treat the hook as untrusted. Revalidate each path against the authorized checkout before persisting it.
-    public static string[] Relative(string root, string cwd, string[]? paths)
-    {
-        if (paths is not { Length: > 0 } || !GitBinding.Contains(root, cwd)) return [];
+        if (paths is not { Length: > 0 } || !GitBinding.Contains(root, cwd, registeredRoots)) return [];
         HashSet<string> result = new(OperatingSystem.IsWindows() ? StringComparer.OrdinalIgnoreCase : StringComparer.Ordinal);
         foreach (var path in paths.Take(Limit))
         {
@@ -42,7 +20,7 @@ public static class ChangePaths
             try
             {
                 var file = Path.GetFullPath(path, cwd);
-                if (Path.GetDirectoryName(file) is not { } parent || !GitBinding.Contains(root, parent)) continue;
+                if (Path.GetDirectoryName(file) is not { } parent || !GitBinding.Contains(root, parent, registeredRoots)) continue;
                 var relative = Path.GetRelativePath(root, file).Replace(Path.DirectorySeparatorChar, '/');
                 if (relative.Length > 512 || !Candidate(relative)) continue;
                 try
@@ -57,7 +35,7 @@ public static class ChangePaths
         return [..result.Order(StringComparer.Ordinal)];
     }
 
-    private static bool Candidate(string? path)
+    internal static bool Candidate(string? path)
     {
         if (string.IsNullOrWhiteSpace(path) || path.Length > 4096 || path.Any(char.IsControl) ||
             !OperatingSystem.IsWindows() && path.Contains('\\')) return false;

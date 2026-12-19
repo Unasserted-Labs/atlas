@@ -16,8 +16,6 @@ foreach ($requiredTool in @('dotnet', 'node', 'npm')) {
     }
 }
 
-& node (Join-Path $repoRoot 'scripts/prepare-embeddings.mjs')
-if ($LASTEXITCODE -ne 0) { throw 'Local embedding model preparation failed.' }
 & npm --prefix (Join-Path $repoRoot 'src/Atlas.Web') ci
 if ($LASTEXITCODE -ne 0) { throw 'Frontend dependency installation failed.' }
 & npm --prefix (Join-Path $repoRoot 'src/Atlas.Web') run build
@@ -35,5 +33,6 @@ $publishedExecutable = Join-Path $OutputDirectory $executable
 if (-not (Test-Path -LiteralPath $publishedExecutable -PathType Leaf)) {
     throw "Publish did not produce $publishedExecutable."
 }
-Write-Host "Standalone executable: $publishedExecutable"
-Write-Host 'Copy that executable to its own directory to run Atlas. Knowledge is stored separately in your application-data directory.'
+& node (Join-Path $repoRoot 'scripts/package-git.mjs') $Runtime $OutputDirectory
+if ($LASTEXITCODE -ne 0) { throw 'Bundling Git failed.' }
+Write-Host "ATLAS package: $OutputDirectory. Keep the executable and atlas-git together."
