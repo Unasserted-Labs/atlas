@@ -1,6 +1,6 @@
 # Running and building ATLAS
 
-Follow the [installation table](../README.md#install) for packaged builds. Windows and Linux x64 artifacts are unsigned development builds retained by Actions for 14 days. Linux desktop needs a graphical session and the system libraries required by Chromium. Run as an ordinary user. Use the standalone browser build on hosts without Electron support.
+Follow the [installation table](../README.md#install) for packaged builds. The Windows and Linux x64 beta builds are unsigned. Use the linked releases for downloads. Linux desktop needs a graphical session and the system libraries required by Chromium. Run as an ordinary user. Use the standalone browser build on hosts without Electron support.
 
 ATLAS Desktop starts its own packaged `Atlas` service, waits for readiness over a private pipe and stops it on exit. The renderer uses a sandbox, context isolation and no Node integration. If you previously ran a standalone copy, close that process before launching the desktop app with the same data or port.
 
