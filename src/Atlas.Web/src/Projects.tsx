@@ -75,7 +75,7 @@ function ProjectFields({busy, setBusy, setError}: {
           aria-label="Browse for project folder" onClick={() => void pick(setRoot)}><FolderOpen size={16}/>Browse…</button>}
       </div>
     </div>
-    <label>Project name<input name="name" maxLength={100} required placeholder="Simulation editor" autoComplete="off"
+    <label>Project name<input name="name" maxLength={100} required placeholder="Inventory dashboard" autoComplete="off"
       value={name ?? suggestedName} onChange={e => setName(e.target.value)}
       onBlur={() => { if (!name?.trim()) setName(undefined); }}/></label>
     <details>

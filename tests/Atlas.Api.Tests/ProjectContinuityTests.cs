@@ -121,7 +121,7 @@ public sealed partial class ProjectContinuityTests : IDisposable
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
         Assert.Empty((await owner.GetFromJsonAsync<JsonElement>("/api/projects")).GetProperty("projects").EnumerateArray());
-        var setup = await Bind(owner, "sandbox");
+        var setup = await Bind(owner, "example");
         Assert.False(setup.Project.Writable);
         Assert.False(setup.Project.AutoContinue);
         var bindings = File.ReadAllText(Path.Combine(Data, "expertise", "projects", "bindings.json"));
@@ -145,7 +145,7 @@ public sealed partial class ProjectContinuityTests : IDisposable
         var session = await Report(first, new HostEvent("fixture", "start", a.Project.Root, "s", null, "e"));
         Assert.NotNull(session.Handle);
         var request = new CheckpointRequest("empty", "test-a", Handle: session.Handle,
-            Changes: [new("Fluids", "failure", "Uncapped transfers created mass.", Basis: "3 units became 5.")]);
+            Changes: [new("Inventory", "failure", "Uncapped transfers inflated stock.", Basis: "3 units became 5.")]);
         using var result = await first.PostAsJsonAsync(Route + "contribute", request);
         result.EnsureSuccessStatusCode();
         var pin = (await result.Content.ReadFromJsonAsync<CheckpointResult>())!.Head;

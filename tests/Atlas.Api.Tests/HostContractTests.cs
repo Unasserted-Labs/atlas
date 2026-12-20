@@ -109,7 +109,7 @@ public sealed partial class ProjectContinuityTests
         Assert.Null(reviewed.LastCheckpoint);
 
         var write = new CheckpointRequest("empty", "record", Handle: handle, Changes: [
-            new("Fluids", "measurement", "Updated transfer stays within budget.", Basis: "Measured at 6 ms.")]);
+            new("Inventory", "measurement", "Updated transfer stays within budget.", Basis: "Measured at 6 ms.")]);
         (await agent.PostAsJsonAsync(Route + "contribute", write)).EnsureSuccessStatusCode();
         Assert.NotNull((await Health()).LastCheckpoint);
     }
@@ -151,8 +151,8 @@ public sealed partial class ProjectContinuityTests
             foreach (var file in Directory.EnumerateFiles(Data, "*.json", SearchOption.AllDirectories))
             {
                 var json = File.ReadAllText(file);
-                Assert.DoesNotContain("Fixed overlapping cells.", json);
-                Assert.DoesNotContain("Check the conservation test.", json);
+                Assert.DoesNotContain("Fixed duplicate orders.", json);
+                Assert.DoesNotContain("Check the inventory test.", json);
                 Assert.DoesNotContain("Solver.cs", json);
                 Assert.DoesNotContain("thread-one", json);
             }

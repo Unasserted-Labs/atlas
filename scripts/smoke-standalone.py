@@ -253,7 +253,7 @@ def main():
                     setup = json.loads(request(base, "/api/projects", data={"name": "Fixture", "root": str(root)})[0])
                     owner = "/api/projects/" + setup["project"]["id"]
                     failure = dict(expectedHead="empty", retryKey="initial", changes=[{
-                        "specialist": "Fluids", "kind": "failure", "text": "Uncapped demand creates mass.",
+                        "specialist": "Inventory", "kind": "failure", "text": "Uncapped demand inflates stock.",
                         "basis": "Transferring 5 from 3 left 0 and credited 5.", "appliesWhen": "Demand exceeds supply",
                         "check": "Assert total after transfer is 3."}])
                     with mcp(executable, environment, setup, output) as tool:
@@ -264,13 +264,13 @@ def main():
                         item, = tool("atlas_search", query="uncapped")["records"]
                         assert tool("atlas_inspect", id=item["id"])["records"][0]["check"] == failure["changes"][0]["check"]
                         correction = dict(expectedHead=first, retryKey="revision", changes=[{
-                            "specialist": "Fluids", "kind": "correction", "text": "Cap the shared transfer.",
+                            "specialist": "Inventory", "kind": "correction", "text": "Cap the shared transfer.",
                             "supersedes": item["id"], "basis": "This case now totals 3."}])
                         second = tool("atlas_contribute", **correction)["head"]
                         assert second != first
                         assert tool("atlas_search", query="uncapped")["records"][0]["kind"] == "correction"
                         assert not tool("atlas_search", query="typography")["records"]
-                        assert tool("atlas_inspect", specialist="Fluids", pin=first)["records"][0]["kind"] == "failure"
+                        assert tool("atlas_inspect", specialist="Inventory", pin=first)["records"][0]["kind"] == "failure"
                     expertise = Path(json.loads(request(base, owner + "/open", data={})[0])["repositoryPath"])
                     assert expertise.is_relative_to(data_dir / "expertise")
                     assert git(expertise, "rev-parse", "main") == second

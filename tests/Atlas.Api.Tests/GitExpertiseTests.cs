@@ -30,11 +30,11 @@ public sealed partial class ProjectContinuityTests
         async Task<string> Save(string current, string key, KnowledgeChange change) =>
             (await KnowledgeCall(owner, path + "/checkpoint", new CheckpointRequest(current, key, Changes: [change])))
                 .GetProperty("head").GetString()!;
-        var pin = await Save("empty", "original", new("Fluids", "failure", "Clamping the donor creates mass",
-            Basis: "3 became 5", AppliesWhen: "Overdraft", Check: "Recheck mass", Sources: ["tests/run.json"]));
+        var pin = await Save("empty", "original", new("Inventory", "failure", "Clamping stock alone permits overshipping",
+            Basis: "3 became 5", AppliesWhen: "Overdraft", Check: "Recheck stock", Sources: ["tests/run.json"]));
         var original = (await KnowledgeCall(owner, path + "/read", new { })).GetProperty("records")[0].GetProperty("id").GetString();
-        var linked = await Save(pin, "add", new("GPU", "link", "", Parent: "Fluids", LinkId: original));
-        var tip = await Save(linked, "fix", new("Fluids", "correction", "Cap both sides once", Supersedes: original));
+        var linked = await Save(pin, "add", new("Shipping", "link", "", Parent: "Inventory", LinkId: original));
+        var tip = await Save(linked, "fix", new("Inventory", "correction", "Cap both sides once", Supersedes: original));
         var repo = (await KnowledgeCall(owner, path + "/open", new { })).GetProperty("repositoryPath").GetString()!;
         Assert.Equal(tip, ExpertiseGit(repo, "rev-parse", "refs/heads/main"));
         Assert.Equal("3", ExpertiseGit(repo, "rev-list", "--count", "main"));
@@ -64,12 +64,12 @@ public sealed partial class ProjectContinuityTests
         var open = await KnowledgeCall(agent, "/agent/v1/project/context", new { });
         Assert.Equal(tip, open.GetProperty("head").GetString());
         Assert.False(open.TryGetProperty("repositoryPath", out _));
-        var read = await KnowledgeCall(agent, "/agent/v1/project/inspect", new { specialist = "GPU" });
+        var read = await KnowledgeCall(agent, "/agent/v1/project/inspect", new { specialist = "Shipping" });
         var current = Assert.Single(read.GetProperty("records").EnumerateArray());
         Assert.Equal("Cap both sides once", current.GetProperty("text").GetString());
-        var earlier = await KnowledgeCall(agent, "/agent/v1/project/inspect", new { specialist = "GPU", pin = linked });
+        var earlier = await KnowledgeCall(agent, "/agent/v1/project/inspect", new { specialist = "Shipping", pin = linked });
         Assert.Contains("Overdraft", earlier.GetRawText());
-        Assert.Contains("Recheck mass", earlier.GetRawText());
+        Assert.Contains("Recheck stock", earlier.GetRawText());
         Assert.DoesNotContain("Cap both", earlier.GetRawText());
         var found = await KnowledgeCall(agent, "/agent/v1/project/search", new { query = "overdraft" });
         Assert.Equal("Cap both sides once", Assert.Single(found.GetProperty("records").EnumerateArray()).GetProperty("text").GetString());
@@ -89,7 +89,7 @@ public sealed partial class ProjectContinuityTests
             path = "/api/projects/" + (await Bind(owner, "restart")).Project.Id;
             original = (await KnowledgeCall(owner, path + "/checkpoint", request)).GetProperty("head").GetString()!;
             tip = (await KnowledgeCall(owner, path + "/checkpoint", request with { ExpectedHead = original,
-                RetryKey = "later", Changes = [new("Physics", "measurement", "12 ms")] })).GetProperty("head").GetString()!;
+                RetryKey = "later", Changes = [new("Shipping", "measurement", "12 ms")] })).GetProperty("head").GetString()!;
         }
         using var next = new AtlasFactory(Data);
         using var client = next.CreateClient();

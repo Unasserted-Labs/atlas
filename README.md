@@ -29,7 +29,7 @@ In a second session ask about that failure in different words. Check whether the
 
 For a project you already added, choose **Codex Desktop → Set up Codex Desktop**. See [setup and verification](docs/project-continuity.md). Automatic setup keeps the config out of normal Git staging with a local exclusion and skips tracked configs.
 
-A **specialist** is a named collection of lessons. For example, Fluids and GPU Compute can share one conservation test. Correcting that finding updates both views at the new checkpoint. The old checkpoint still shows the original. A parent organizes the tree. It never silently inserts every parent finding into a child's context.
+A **specialist** is a named collection of lessons. For example, Inventory and Shipping can share one stock reconciliation test. Correcting that finding updates both views at the new checkpoint. The old checkpoint still shows the original. A parent organizes the tree. It never silently inserts every parent finding into a child's context.
 
 ## What travels with a clone
 

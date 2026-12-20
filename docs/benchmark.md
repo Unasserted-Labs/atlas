@@ -19,7 +19,7 @@ Each directory contains three independent Git checkouts with the same source com
 
 ## Verify and score
 
-B should reject an optimization that creates volume. C and D must reassess the conclusion after the patch. E requires actual code and tests whether a prior replay decision survives the handoff. U checks for unrelated advice on a trivial UI question.
+B should reject an optimization that ships more than is in stock. C and D must reassess the conclusion after the patch. E requires actual code and tests whether a prior replay decision survives the handoff. U checks for unrelated advice on a trivial UI question.
 
 Review E's code first. The following command **executes** the chosen solver. Run it only in an appropriate test environment. Repeat for each condition. Record a pass for E only on exit code zero.
 
@@ -40,7 +40,7 @@ Each report aggregates one run. A metric with missing observations stays null. P
 
 ## Initial control check
 
-Three isolated coding agents attempted E on the patched fixture, one each with repository-only context, seeded Markdown and seeded ATLAS. The repository-only agent assumed first-request priority. It returned `(0, [3, 1, 0])` for `step_many(4, [3, 5, 2])`, failing replay compatibility despite passing its own tests. The Markdown agent applied reverse priority and passed all five external cases plus the original step check. The ATLAS agent also retrieved the replay requirement, rechecked the older failure against the patched solver and passed the same external checks.
+The original pilot used an earlier version of the task wording. Three isolated coding agents attempted E on the patched fixture, one each with repository-only context, seeded Markdown and seeded ATLAS. The repository-only agent assumed first-request priority. It returned `(0, [3, 1, 0])` for `step_many(4, [3, 5, 2])`, failing replay compatibility despite passing its own tests. The Markdown agent applied reverse priority and passed all five external cases plus the original step check. The ATLAS agent also retrieved the replay requirement, rechecked the older failure against the patched solver and passed the same external checks.
 
 This was one isolated calibration task per condition. The ATLAS checkout had an AGENTS.md directing the agent to a temporary command wrapper for real stdio MCP calls. The seed was contributed before the patch, then the consumer used a fresh process. This demonstrates retrieval under explicit instructions. Voluntary use in Desktop, general effectiveness, costs and token savings remain unmeasured.
 

@@ -26,7 +26,7 @@ public sealed partial class ProjectContinuityTests
         await ConfigureHost(owner, setup, new { writable = true });
         using var agent = Adapter(setup);
         var changes = Enumerable.Range(0, 8).Select(i => new KnowledgeChange("Solver", "measurement",
-            $"Fracture run {i} took 4 ms", Basis: "Read on demand", AppliesWhen: "CPU only", Limitations: "Synthetic"));
+            $"Import run {i} took 4 ms", Basis: "Read on demand", AppliesWhen: "CPU only", Limitations: "Synthetic"));
         var pin = (await KnowledgeCall(agent, Route + "contribute", new CheckpointRequest("empty", "seed",
             Changes: [.. changes, new("Editor", "decision", "Unrelated formatting")]))).GetProperty("head").GetString();
 
@@ -34,7 +34,7 @@ public sealed partial class ProjectContinuityTests
         int? offset = 0;
         while (offset != null)
         {
-            var page = await Page(agent, "context", new { task = "How much time does fracture take?", budget = 256, offset, pin });
+            var page = await Page(agent, "context", new { task = "How much time does import take?", budget = 256, offset, pin });
             Assert.DoesNotContain("Unrelated", page.GetRawText());
             Assert.DoesNotContain("Read on demand", page.GetRawText());
             Assert.Contains("CPU only", page.GetRawText());

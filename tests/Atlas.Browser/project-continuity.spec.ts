@@ -91,7 +91,7 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await expect(page.getByRole('button', {name: 'Browse for project folder'})).toHaveCount(0);
     await page.getByLabel('Project folder', {exact:true}).fill(cwd);
     await expect(page.getByLabel('Project name')).toHaveValue(basename(cwd));
-    await page.getByLabel('Project name').fill('Simulation');
+    await page.getByLabel('Project name').fill('Inventory demo');
     await page.getByRole('checkbox', {name:'Set up Codex Desktop'}).uncheck();
     await expect(page.getByRole('checkbox', {name: /Let Codex save/})).not.toBeChecked();
     await page.getByRole('checkbox', {name: /Let Codex save/}).check();
@@ -129,7 +129,7 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await expect(button('Resume access')).toBeVisible();
     expect((await call('context', {})).status()).toBe(401);
     await page.reload();
-    await page.getByRole('button', {name: /^Simulation/}).click();
+    await page.getByRole('button', {name: /^Inventory demo/}).click();
     await expect(button('Resume access')).toBeVisible();
     await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toHaveCount(0);
     await expect(page.getByText('Compare the frame times.')).toBeVisible();
@@ -150,7 +150,7 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await button('Cancel').click();
     await button('Delete project').click();
     await button('Delete project data').click();
-    await expect(button('Simulation')).toHaveCount(0);
+    await expect(button('Inventory demo')).toHaveCount(0);
     expect(readdirSync(cwd)).toEqual([]);
     url = undefined;
   } finally {

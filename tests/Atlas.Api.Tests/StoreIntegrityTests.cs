@@ -21,15 +21,15 @@ public sealed partial class ProjectContinuityTests
         async Task Save(string key, KnowledgeChange change) =>
             head = (await KnowledgeCall(owner, path + "/checkpoint", new CheckpointRequest(head, key, Changes: [change])))
                 .GetProperty("head").GetString()!;
-        await Save("first", new("Fluids", "failure", "Loses mass"));
+        await Save("first", new("Inventory", "failure", "Loses stock"));
         var id = (await KnowledgeCall(owner, path + "/read", new { })).GetProperty("records")[0].GetProperty("id").GetString();
-        await Save("link", new("GPU", "link", "", LinkId: id));
-        await Save("fix", new("Fluids", "correction", "Conserved", Supersedes: id));
+        await Save("link", new("Shipping", "link", "", LinkId: id));
+        await Save("fix", new("Inventory", "correction", "Conserved", Supersedes: id));
 
         var clone = Path.Join(directory, "donor");
         ExpertiseGit(directory, "clone", "--no-local", repo, clone);
         var file = Directory.GetFiles(Path.Join(clone, "specialists"))
-            .Single(f => JsonNode.Parse(File.ReadAllText(f))!["name"]!.GetValue<string>() == "GPU");
+            .Single(f => JsonNode.Parse(File.ReadAllText(f))!["name"]!.GetValue<string>() == "Shipping");
         var topic = JsonNode.Parse(File.ReadAllText(file))!;
         topic["records"]!.AsArray().RemoveAt(1);
         File.WriteAllText(file, topic.ToJsonString());
