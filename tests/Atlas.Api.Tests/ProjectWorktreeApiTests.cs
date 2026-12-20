@@ -95,7 +95,7 @@ public sealed partial class ProjectWorktreeTests
         Assert.Equal(pin, inherited.GetProperty("head").GetString());
         Assert.Equal(branch, inherited.GetProperty("branch").GetString());
         var baseline = await Post<JsonElement>(experiment, api + "inspect", new { specialist = "Solver" });
-        Assert.Contains("CPU baseline", baseline.GetRawText());
+        Assert.Contains("Import baseline", baseline.GetRawText());
         var change = new CheckpointRequest(pin, "second-run", Changes: [new("Solver", "discovery", "Batch import loses stock.", Basis: "Inventory regression.")]);
         Assert.False((await experiment.PostAsJsonAsync(api + "contribute", change)).IsSuccessStatusCode);
         await Post<Project>(owner, linked + "/options", new { writable = true, branch });
