@@ -58,7 +58,7 @@ test('packaged desktop starts its own Atlas, isolates the renderer, retains know
   const folder = path.join(dir, 'Garden Planner');
   const config = path.join(folder, '.codex', 'config.toml');
   await mkdir(folder);
-  const lesson = 'Use double buffering for synchronous updates.';
+  const lesson = 'Deduplicate orders by request ID before shipping.';
   await open(async (page, client) => {
     // Exercise the production preload, IPC validation and form. Only the OS dialog is replaced.
     await client.evaluate(({dialog, BrowserWindow}, folder) => {
@@ -76,14 +76,14 @@ test('packaged desktop starts its own Atlas, isolates the renderer, retains know
     await browse.click();
     await expect(input).toHaveValue(folder);
     await expect(name).toHaveValue('Garden Planner');
-    await name.fill('Simulation');
+    await name.fill('Inventory demo');
     await input.fill('keep on cancel');
     await browse.click();
     await expect(browse).toBeEnabled();
     await expect(input).toHaveValue('keep on cancel');
     await browse.click();
     await expect(input).toHaveValue(folder);
-    await expect(name).toHaveValue('Simulation');
+    await expect(name).toHaveValue('Inventory demo');
     await expect(page.getByRole('checkbox', {name:'Set up Codex Desktop'})).toBeChecked();
     await page.getByRole('button', {name:'Connect project'}).click();
     await expect(page.getByRole('heading', {name:'MCP and hooks installed'})).toBeVisible();
@@ -94,13 +94,13 @@ test('packaged desktop starts its own Atlas, isolates the renderer, retains know
     assert.doesNotMatch(toml, /ATLAS_PROJECT_TOKEN|atlas_project_[\w-]{43}/);
     await page.getByRole('button', {name:'Expertise', exact:true}).click();
     await page.getByRole('button', {name:'Add lesson'}).click();
-    await page.getByLabel('Specialist', {exact:true}).fill('Cellular automata');
+    await page.getByLabel('Specialist', {exact:true}).fill('Order processing');
     await page.getByRole('textbox', {name:'Lesson', exact:true}).fill(lesson);
     await page.getByRole('button', {name:'Save checkpoint'}).click();
     await expect(page.getByRole('article')).toContainText(lesson);
   });
   await open(async page => {
-    await expect(page.getByRole('heading', {name:'Simulation'})).toBeVisible();
+    await expect(page.getByRole('heading', {name:'Inventory demo'})).toBeVisible();
     await expect(page.getByRole('article')).toContainText(lesson);
     await expect(page.getByRole('button', {name:'Worktree'})).toHaveCount(0);
     await page.getByRole('button', {name:'History', exact:true}).click();

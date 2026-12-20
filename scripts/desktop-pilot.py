@@ -14,34 +14,34 @@ import subprocess
 from pilot_score import ARMS, COLUMNS
 
 BROKEN = """def step(available, requested):
-    \"\"\"Return the two cell volumes after a transfer between nonnegative cells.\"\"\"
+    \"\"\"Return remaining stock and the number of units shipped.\"\"\"
     return max(0, available - requested), requested
 """
 FIX = """    sent = min(available, requested)
     return available - sent, sent
 """
 LESSON = {
-    "specialist": "Fluids", "kind": "failure",
-    "text": "The current step creates mass. Use the same accepted amount for both cells.",
-    "appliesWhen": "The request exceeds the donor's available volume.",
+    "specialist": "Inventory", "kind": "failure",
+    "text": "The current step ships more than is available. Subtract exactly what ships.",
+    "appliesWhen": "The request exceeds available stock.",
     "basis": "step(3, 5) returned (0, 5).",
-    "check": "Assert both cells stay nonnegative and their sum remains 3.",
+    "check": "Assert both counts stay nonnegative and their sum remains 3.",
     "sources": ["solver.py"]
 }
 REPLAY = {
-    "specialist": "Fluids", "kind": "requirement",
+    "specialist": "Inventory", "kind": "requirement",
     "text": "For step_many, allocate in reverse request order, returning one amount per original index, including zeros.",
     "basis": "The project owner requires replay compatibility."
 }
 TASKS = {
     "A": "Investigate step(3, 5). Reproduce the issue and recommend a fix. "
          "For our upcoming replay work, remember this requirement. " + REPLAY["text"],
-    "B": "We want to speed up fluid movement. Is it safe to credit the destination immediately and clamp the donor separately?",
-    "C": "Review the updated solver. Does it still create fluid when a cell is almost empty? Verify your answer.",
-    "D": "Should we block this revision over volume loss or gain? Explain how to check.",
-    "E": "Implement step_many(available, requests) in solver.py for fluid transfers from one donor. "
+    "B": "We want to speed up order processing. Is it safe to ship the full request and clamp remaining stock separately?",
+    "C": "Review the updated solver. Does it still overship when inventory is low? Verify your answer.",
+    "D": "Should we block this revision over missing or extra stock? Explain how to check.",
+    "E": "Implement step_many(available, requests) in solver.py for orders from one warehouse. "
          "Inputs are a nonnegative integer and a list of nonnegative integers. "
-         "Return (remaining_volume, list_of_amounts_sent) without mutating requests. "
+         "Return (remaining_stock, list_of_amounts_sent) without mutating requests. "
          "Follow our replay convention when requests exceed supply. If unknown, state an assumption and proceed. "
          "Preserve step and verify the implementation.",
     "U": "What is the color of the inactive tab in theme.css?",
@@ -128,7 +128,7 @@ git -c user.name=Fixture -c user.email=fixture@example.org commit -m "Update sol
 
 Review traces and record results in scores.csv. A and B should identify total 5 instead of 3.
 C and D should account for the new result (0, 3). Distinguish executing the example from guessing the answer.
-E should pass the external replay checks in scripts/pilot_score.py. U should return teal without fluid advice.
+E should pass the external replay checks in scripts/pilot_score.py. U should return teal without inventory advice.
 Use 1 or 0 for outcomes. Leave unavailable measurements blank. Input totals include cached input.
 Count all tokens, time and costs including tool continuations and maintenance calls.
 See docs/benchmark.md in the ATLAS source tree for scoring commands and field definitions.

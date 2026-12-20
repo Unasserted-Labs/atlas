@@ -16,7 +16,7 @@ public sealed class ProjectMcpTests
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(60));
         var ct = timeout.Token;
         using var folder = new TemporaryFolder();
-        using var create = await owner.PostAsJsonAsync("/api/projects", new { name = "Simulation", root = folder.Root }, ct);
+        using var create = await owner.PostAsJsonAsync("/api/projects", new { name = "Inventory demo", root = folder.Root }, ct);
         create.EnsureSuccessStatusCode();
         var grant = (await create.Content.ReadFromJsonAsync<ProjectSetup>(ct))!;
         var url = "/api/projects/" + grant.Project.Id;
@@ -53,15 +53,15 @@ public sealed class ProjectMcpTests
             return expectError ? default : JsonSerializer.Deserialize<JsonElement>(text);
         }
 
-        const string first = "Uncapped credits create mass during overdraft.";
-        const string second = "The clamped transfer now conserves mass in the serial case.";
-        const string when = "Requested transfer exceeds available volume.";
+        const string first = "Uncapped credits inflate stock during overdraft.";
+        const string second = "The clamped transfer now preserves stock in the serial case.";
+        const string when = "Requested transfer exceeds available stock.";
         const string check = "Compare total before and after transferring 5 from 3.";
         var initial = new
         {
             expectedHead = "empty", retryKey = "transfer-failure",
-            changes = new[] { new { specialist = "Fluids", kind = "failure", text = first,
-                basis = "step(3, 5) produced (0, 5).", appliesWhen = when, check, aliases = new[] { "water" } } }
+            changes = new[] { new { specialist = "Inventory", kind = "failure", text = first,
+                basis = "step(3, 5) produced (0, 5).", appliesWhen = when, check, aliases = new[] { "warehouse" } } }
         };
 
         string pin;
@@ -92,8 +92,8 @@ public sealed class ProjectMcpTests
             Assert.InRange(System.Text.Encoding.UTF8.GetByteCount(brief.GetRawText()), 1, 768);
             await Call(b, "atlas_context", new { budget = -100 }, expectError: true);
             Assert.Equal(pin, brief.GetProperty("head").GetString());
-            Assert.Contains("Fluids", brief.GetRawText());
-            var found = await Call(b, "atlas_search", new { query = "water", kind = "failure" });
+            Assert.Contains("Inventory", brief.GetRawText());
+            var found = await Call(b, "atlas_search", new { query = "warehouse", kind = "failure" });
             var id = Assert.Single(found.GetProperty("records").EnumerateArray()).GetProperty("id").GetString();
             var record = await Call(b, "atlas_inspect", new { pin, id });
             var prior = Assert.Single(record.GetProperty("records").EnumerateArray());
@@ -105,8 +105,8 @@ public sealed class ProjectMcpTests
             var correction = new
             {
                 expectedHead = pin, retryKey = "transfer-fix",
-                changes = new[] { new { specialist = "Fluids", kind = "correction", text = second,
-                    basis = "step(3, 5) produced (0, 3).", check, supersedes = id, limitations = "GPU untested" } }
+                changes = new[] { new { specialist = "Inventory", kind = "correction", text = second,
+                    basis = "step(3, 5) produced (0, 3).", check, supersedes = id, limitations = "Batch untested" } }
             };
             head = (await Call(b, "atlas_contribute", correction)).GetProperty("head").GetString()!;
             Assert.NotEqual(pin, head);
@@ -118,22 +118,22 @@ public sealed class ProjectMcpTests
 
         await using (var c = await Connect())
         {
-            var records = await Call(c, "atlas_inspect", new { specialist = "Fluids" });
+            var records = await Call(c, "atlas_inspect", new { specialist = "Inventory" });
             var active = Assert.Single(records.GetProperty("records").EnumerateArray());
             Assert.Equal(second, active.GetProperty("text").GetString());
-            Assert.Equal("GPU untested", active.GetProperty("limitations").GetString());
+            Assert.Equal("Batch untested", active.GetProperty("limitations").GetString());
             var found = await Call(c, "atlas_search", new { query = "overdraft" });
             Assert.Equal(second, Assert.Single(found.GetProperty("records").EnumerateArray()).GetProperty("text").GetString());
             var history = await Call(c, "atlas_history", new { from = pin, to = head });
             Assert.NotEmpty(history.GetProperty("changes").EnumerateArray());
             await Configure(new { pin, writable = false });
-            var historical = await Call(c, "atlas_inspect", new { specialist = "Fluids" });
+            var historical = await Call(c, "atlas_inspect", new { specialist = "Inventory" });
             Assert.Contains(first, historical.GetRawText());
             Assert.DoesNotContain(second, historical.GetRawText());
             var search = await Call(c, "atlas_search", new { query = "clamped" });
             Assert.Empty(search.GetProperty("records").EnumerateArray());
             await Call(c, "atlas_history", new { from = head }, expectError: true);
-            await Call(c, "atlas_inspect", new { pin = head, specialist = "Fluids" }, expectError: true);
+            await Call(c, "atlas_inspect", new { pin = head, specialist = "Inventory" }, expectError: true);
             await Call(c, "atlas_contribute", initial with { expectedHead = head, retryKey = "pinned" }, expectError: true);
             (await owner.PostAsJsonAsync(url + "/pause", new { paused = true }, ct)).EnsureSuccessStatusCode();
             await Call(c, "atlas_context", new { }, expectError: true);

@@ -17,8 +17,8 @@ public sealed partial class ProjectContinuityTests
             new("Display", "failure", "The cached image freezes.", Basis: "The GPU was busy.",
                 Paths: ["src/Display/View.cs"]),
             new("Networking", "measurement", "Buffer buffer buffer buffer buffer."),
-            new("Transfer", "procedure", "Use the mass_transfer check."),
-            new("Layout", "decision", "The massive image should be on the left.")
+            new("Transfer", "procedure", "Use the stock_transfer check."),
+            new("Layout", "decision", "The stockroom image should be on the left.")
         ]));
 
         async Task<JsonElement[]> Find(string query) =>
@@ -33,7 +33,7 @@ public sealed partial class ProjectContinuityTests
         Assert.Empty(await Find("src/Unrelated.cs"));
         Assert.Equal("specialist or path", Assert.Single(await Find("MÉMOIRE")).GetProperty("reason").GetString());
         Assert.Equal("Memory", Assert.Single(await Find("allocator")).GetProperty("specialist").GetString());
-        Assert.Equal("Transfer", Assert.Single(await Find("mass")).GetProperty("specialist").GetString());
+        Assert.Equal("Transfer", Assert.Single(await Find("stock")).GetProperty("specialist").GetString());
         Assert.Empty(await Find("what should we do?"));
         Assert.Empty(await Find("..."));
         Assert.Equal(5, (await Find("")).Length);

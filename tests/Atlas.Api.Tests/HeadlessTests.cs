@@ -61,11 +61,11 @@ public sealed class HeadlessTests
             return content;
         }
 
-        var query = new { task = "volume" };
+        var query = new { task = "stock" };
         var save = new
         {
-            expectedHead = "empty", retryKey = "test-volume",
-            changes = new[] { new { specialist = "Fluids", kind = "requirement", text = "Preserve volume." } }
+            expectedHead = "empty", retryKey = "test-stock",
+            changes = new[] { new { specialist = "Inventory", kind = "requirement", text = "Preserve stock." } }
         };
         try
         {
@@ -79,7 +79,7 @@ public sealed class HeadlessTests
             Assert.All(responses, response => Assert.Contains("empty", response));
             var receipt = await Call(second, "atlas_contribute", save);
             Assert.Equal(receipt, await Call(first, "atlas_contribute", save));
-            Assert.Contains("Preserve volume.", await Call(first, "atlas_context", query));
+            Assert.Contains("Preserve stock.", await Call(first, "atlas_context", query));
             await using (var misplaced = await Connect(config with { Cwd = other }))
                 await Call(misplaced, "atlas_context", query, rejected: true);
 
@@ -87,14 +87,14 @@ public sealed class HeadlessTests
             await Setup(other, ["init", "--write"], rejected: true);
             await using (var reader = await Connect(readOnly))
             {
-                Assert.DoesNotContain("Preserve volume.", await Call(reader, "atlas_context", query));
+                Assert.DoesNotContain("Preserve stock.", await Call(reader, "atlas_context", query));
                 await Call(reader, "atlas_contribute", save, rejected: true);
             }
 
             var replacement = await Setup(root, ["rotate"]);
             await Call(first, "atlas_context", query, rejected: true);
             await using var rotated = await Connect(replacement);
-            Assert.Contains("Preserve volume.", await Call(rotated, "atlas_context", query));
+            Assert.Contains("Preserve stock.", await Call(rotated, "atlas_context", query));
             Assert.Empty(Directory.EnumerateFileSystemEntries(root));
             Assert.Empty(Directory.EnumerateFileSystemEntries(other));
         }

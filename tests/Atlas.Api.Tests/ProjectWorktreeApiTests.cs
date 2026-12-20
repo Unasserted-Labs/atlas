@@ -40,7 +40,7 @@ public sealed partial class ProjectWorktreeTests
             sources = [.. sources, "tests/linked.case"];
         }
         var commit = await Post<CheckpointResult>(agent, api + "contribute", new CheckpointRequest("empty", "record",
-            Changes: [new("Solver", "failure", "Uncapped credit inflated mass.", Basis: "3 became 5", Sources: sources)]));
+            Changes: [new("Solver", "failure", "Uncapped credit inflated stock.", Basis: "3 became 5", Sources: sources)]));
         async Task<JsonElement> Read()
         {
             var page = await Post<JsonElement>(agent, api + "inspect", new { specialist = "Solver", pin = commit.Head });
@@ -79,7 +79,7 @@ public sealed partial class ProjectWorktreeTests
         await Post<Project>(owner, url + "/options", new { writable = true });
         using var main = Agent(first);
         var commit = await Post<CheckpointResult>(main, api + "contribute", new CheckpointRequest("empty", "baseline",
-            Changes: [new("Solver", "measurement", "CPU baseline costs 8ms.", Basis: "Manual run")]));
+            Changes: [new("Solver", "measurement", "Import baseline costs 12ms.", Basis: "Manual run")]));
         var pin = commit.Head;
         const string branch = "experiment";
         (await owner.PostAsJsonAsync(url + "/fork", new { name = branch, pin })).EnsureSuccessStatusCode();
@@ -96,7 +96,7 @@ public sealed partial class ProjectWorktreeTests
         Assert.Equal(branch, inherited.GetProperty("branch").GetString());
         var baseline = await Post<JsonElement>(experiment, api + "inspect", new { specialist = "Solver" });
         Assert.Contains("CPU baseline", baseline.GetRawText());
-        var change = new CheckpointRequest(pin, "second-run", Changes: [new("Solver", "discovery", "Simd version loses mass.", Basis: "Conservation regression.")]);
+        var change = new CheckpointRequest(pin, "second-run", Changes: [new("Solver", "discovery", "Batch import loses stock.", Basis: "Inventory regression.")]);
         Assert.False((await experiment.PostAsJsonAsync(api + "contribute", change)).IsSuccessStatusCode);
         await Post<Project>(owner, linked + "/options", new { writable = true, branch });
         var next = await Post<CheckpointResult>(experiment, api + "contribute", change);
@@ -104,10 +104,10 @@ public sealed partial class ProjectWorktreeTests
         var mainOpen = await Post<JsonElement>(main, api + "context", new { });
         Assert.Equal(pin, mainOpen.GetProperty("head").GetString());
         var control = await Post<JsonElement>(main, api + "inspect", new { specialist = "Solver" });
-        Assert.DoesNotContain("loses mass", control.GetRawText());
+        Assert.DoesNotContain("loses stock", control.GetRawText());
         Assert.False((await main.PostAsJsonAsync(api + "inspect", new { pin = next.Head, specialist = "Solver" })).IsSuccessStatusCode);
         var shared = await Post<JsonElement>(owner, url + "/read", new { pin = next.Head, specialist = "Solver" });
-        Assert.Contains("loses mass", shared.GetRawText());
+        Assert.Contains("loses stock", shared.GetRawText());
         (await owner.PostAsJsonAsync(linked + "/pause", new { paused = true })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized, (await experiment.PostAsJsonAsync(api + "context", new { })).StatusCode);
         Assert.Equal(pin, (await Post<JsonElement>(main, api + "context", new { })).GetProperty("head").GetString());
