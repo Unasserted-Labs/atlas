@@ -2,6 +2,7 @@
 """Run the packaged FRAME UI and the exact headless MCP command it installs."""
 
 import argparse
+import errno
 from contextlib import contextmanager
 import json
 import os
@@ -53,7 +54,7 @@ def isolated_environment(directory):
                HOME=str(directory), USERPROFILE=str(directory),
                XDG_CONFIG_HOME=str(directory / "config"), XDG_CACHE_HOME=str(directory / "cache"),
                XDG_DATA_HOME=str(directory / "share"), WEBVIEW2_USER_DATA_FOLDER=str(directory / "webview"),
-               DOTNET_BUNDLE_EXTRACT_BASE_DIR=str(directory / "bundles"), Integrations__AgentPort="0")
+               MESA_SHADER_CACHE_DISABLE="true", DOTNET_BUNDLE_EXTRACT_BASE_DIR=str(directory / "bundles"), Integrations__AgentPort="0")
     assert not any(shutil.which(tool, path=env["PATH"]) for tool in ("git", "node", "dotnet"))
     return env
 
@@ -157,13 +158,13 @@ if __name__ == "__main__":
     try:
         exercise(args.executable.resolve(strict=True), Path(temporary.name).resolve())
     finally:
-        # WebView2 helper processes can briefly hold profile files after the host exits.
+        # WebView2 can hold profile files and Mesa can finish writing its cache after exit.
         for attempt in range(51):
             try:
                 temporary.cleanup()
                 break
-            except PermissionError:
-                if attempt == 50:
+            except OSError as error:
+                if attempt == 50 or error.errno not in (errno.ENOTEMPTY, errno.EACCES, errno.EPERM):
                     raise
                 time.sleep(.2)
     print("PASS packaged FRAME mount, CSP, activation, private Git, restart, MCP and port release")
