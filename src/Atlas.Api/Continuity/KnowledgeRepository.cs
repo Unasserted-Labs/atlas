@@ -33,11 +33,12 @@ internal sealed partial class KnowledgeRepository
     private readonly GitExpertiseStore gitStore;
     public string RepositoryPath { get; }
 
-    public KnowledgeRepository(string directory, string projectId)
+    public KnowledgeRepository(string directory, string projectId, string? checkout = null)
     {
         this.directory = directory;
         project = projectId;
-        RepositoryPath = Path.Combine(directory, "expertise.git");
+        repositoryRoot = checkout;
+        RepositoryPath = checkout == null ? Path.Combine(directory, "expertise.git") : Path.Join(checkout, ".atlas");
         gitStore = new(RepositoryPath);
     }
 
@@ -48,12 +49,18 @@ internal sealed partial class KnowledgeRepository
         catch (IOException) { throw AtlasProblem.Conflict("Publication in progress. Retry with the same key."); }
     }
 
-    public void Initialize() => gitStore.Initialize();
-    public Dictionary<string,string> Branches() => gitStore.Branches();
+    public void Initialize()
+    {
+        if (repositoryRoot == null) gitStore.Initialize();
+        else _ = At(Head("main"));
+    }
+    public Dictionary<string,string> Branches() => repositoryRoot == null ? gitStore.Branches()
+        : new() { ["main"] = Batches().LastOrDefault()?.Head ?? Empty };
     public string Head(string branch) => Branches().GetValueOrDefault(branch) ?? throw AtlasProblem.NotFound("Branch");
 
     public void Import(string clonePath)
     {
+        if (repositoryRoot != null) throw AtlasProblem.Invalid("Use Git to branch or import repository knowledge.");
         using var lease = Lease();
         if (Branches().Values.Any(b => b != Empty)) throw AtlasProblem.Conflict("Use a fresh project for import.");
         gitStore.Fetch(clonePath);
@@ -68,6 +75,7 @@ internal sealed partial class KnowledgeRepository
     private Snapshot At(string head)
     {
         if (head == Empty) return new(new(1, DateTime.UnixEpoch, "", "", new(null,null,null)), [], [], []);
+        if (repositoryRoot != null) return Replay(Batches(head));
         var files = gitStore.Read(head);
         try
         {
@@ -109,6 +117,7 @@ internal sealed partial class KnowledgeRepository
     {
         if (pin is null) return ceiling ?? throw AtlasProblem.Invalid("Specify a checkpoint.");
         if (pin == Empty || pin == ceiling) return pin;
+        if (repositoryRoot != null) return Batches(ceiling).Any(b => b.Head == pin) ? pin : throw AtlasProblem.NotFound("Checkpoint");
         IEnumerable<string> roots = ceiling == null ? Branches().Values : [ceiling];
         return roots.Any(h => gitStore.Contains(h, pin)) ? pin : throw AtlasProblem.NotFound("Checkpoint");
     }
@@ -124,6 +133,7 @@ internal sealed partial class KnowledgeRepository
 
     public void Fork(string name, string pin)
     {
+        if (repositoryRoot != null) throw AtlasProblem.Invalid("Use Git to branch or import repository knowledge.");
         using var lease = Lease();
         name = BranchName(name);
         if (Branches().Keys.Contains(name, Names)) throw AtlasProblem.Conflict("Branch name already exists.");
@@ -194,14 +204,14 @@ internal sealed partial class KnowledgeRepository
         return items;
     }
 
-    private static void Apply(Snapshot snapshot, KnowledgeChange c, Checkpoint info)
+    private static void Apply(Snapshot snapshot, KnowledgeChange c, Checkpoint info, string? stableId = null)
     {
         var topics = snapshot.Topics;
         Topic? Find(string label) => topics.Values.SingleOrDefault(t => Names.Equals(label, t.Name));
         foreach (var value in new[] { c.Specialist, c.Text, c.Basis, c.Limitations, c.Description, c.RenameTo,
             c.AppliesWhen, c.Check }.Concat(c.Aliases ?? [])) LibraryText.CheckPortable(value);
         var name = Label(c.Specialist);
-        var topic = Find(name) ?? new Topic(Guid.NewGuid().ToString("N"), name, "", [], [], null, []);
+        var topic = Find(name) ?? new Topic(stableId ?? Guid.NewGuid().ToString("N"), name, "", [], [], null, []);
         if (c.Parent != null)
             topic = topic with { ParentId = c.Parent == "" ? null : Find(Label(c.Parent))?.Id
                 ?? throw AtlasProblem.NotFound("Parent specialist") };
@@ -225,7 +235,7 @@ internal sealed partial class KnowledgeRepository
                 throw AtlasProblem.Invalid("A correction must reference the lesson it supersedes.");
             if (c.Supersedes != null && (!topic.Records.Contains(c.Supersedes) || replaced.Contains(c.Supersedes)))
                 throw AtlasProblem.Conflict("Only an active lesson in this specialist may be superseded.");
-            id = Guid.NewGuid().ToString("N");
+            id = stableId ?? Guid.NewGuid().ToString("N");
             snapshot.Lessons.Add(id, new(id, name, c.Kind, LibraryText.Required(c.Text, 32000), Optional(c.Basis),
                 Optional(c.Limitations), References(c.Sources, 128, 512), c.Supersedes, info.Created, true,
                 info.Author, info.Git.Revision, Optional(c.AppliesWhen), Optional(c.Check), info.Git.Dirty));
@@ -266,7 +276,8 @@ internal sealed partial class KnowledgeRepository
         {
             var prior = LibraryText.Decode<Receipt>(File.ReadAllText(receipt));
             if (prior.Fingerprint != fingerprint) throw AtlasProblem.Conflict("Retry key already used with different content.");
-            if (prior.Result.NoChange || gitStore.Contains(head, prior.Result.Head)) return prior.Result;
+            if (prior.Result.NoChange || (repositoryRoot == null ? gitStore.Contains(head, prior.Result.Head)
+                : Batches().Any(b => b.Head == prior.Result.Head))) return prior.Result;
         }
         if (head != request.ExpectedHead)
             throw AtlasProblem.Conflict($"Stale checkpoint. Current head {head}. Inspect atlas_history before retrying.");
@@ -281,6 +292,12 @@ internal sealed partial class KnowledgeRepository
         LibraryText.CheckPortable(request.Summary);
         var summary = Optional(request.Summary) ?? $"Updated {Label(changes[0].Specialist)}";
         var info = new Checkpoint(1, DateTime.UtcNow, author.StartsWith("owner", StringComparison.Ordinal) ? "owner" : "agent", summary, git);
+        if (repositoryRoot != null)
+        {
+            var saved = Append(head, info, changes);
+            AtlasData.WritePrivate(receipt, LibraryText.Encode(new Receipt(fingerprint, saved)));
+            return saved;
+        }
         var snapshot = At(head) with { Info = info };
         foreach (var change in changes) Apply(snapshot, change, info);
         Validate(snapshot);

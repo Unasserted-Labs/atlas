@@ -94,7 +94,7 @@ export function Knowledge({base, data, locked, refresh, setup}: Workspace & {set
       </div>}
     {checking && <Evidence base={base} pin={data.head} specialist={checking.specialist} id={checking.id} close={() => setChecking(undefined)}
       correct={locked ? undefined : entry => {setChecking(undefined); setEditing(entry);}}/>}
-    {editing && <RecordEditor base={base} initial={editing === 'new' ? undefined : editing} topics={data.specialists}
+    {editing && <RecordEditor repositoryMode={data.repositoryMode} base={base} initial={editing === 'new' ? undefined : editing} topics={data.specialists}
       selected={specialist} head={data.head} close={() => setEditing(undefined)} refresh={refresh}/>}
     {linking && <LinkLesson base={base} head={data.head} entry={linking} topics={data.specialists}
       close={() => setLinking(undefined)} refresh={refresh}/>}
@@ -134,8 +134,8 @@ function Evidence({base, pin, id, specialist, close, correct}: {
 }
 
 interface DialogProps { base: string; head: string; close: () => void; refresh: () => void }
-function RecordEditor({base, head, topics, selected, initial, close, refresh}: DialogProps & {
-  topics: Specialist[]; selected: string; initial?: Entry;
+function RecordEditor({repositoryMode, base, head, topics, selected, initial, close, refresh}: DialogProps & {
+  repositoryMode?: boolean; topics: Specialist[]; selected: string; initial?: Entry;
 }) {
   const [text, setText] = useState('');
   const [kind, setKind] = useState(initial ? 'correction' : 'decision');
@@ -180,7 +180,7 @@ function RecordEditor({base, head, topics, selected, initial, close, refresh}: D
         <summary>Update specialist details</summary>
         <div className="form-fields">
           <small>Leave fields blank to keep existing values. Entered lists replace previous values.</small>
-          <label>Rename to<input name="renameTo" maxLength={100}/></label>
+          {!repositoryMode && <label>Rename to<input name="renameTo" maxLength={100}/></label>}
           <label>Parent specialist<input name="parent" list="project-topics" maxLength={100}/></label>
           <label>Description<input name="description" maxLength={1000}/></label>
           <label>Aliases, one per line<textarea name="aliases" rows={2}/></label>

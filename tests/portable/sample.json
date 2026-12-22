@@ -1,0 +1,11 @@
+{
+  "id": "1234567890abcdef1234567890abcdef",
+  "generation": 1,
+  "created": "2026-01-01T00:00:00Z",
+  "author": "agent",
+  "summary": "Verify focused test",
+  "changes": [
+    {"specialist":"Testing","kind":"procedure","text":"Use a focused filter for pagination tests.","aliases":["checks"]},
+    {"specialist":"Imports","parent":"Testing","kind":"failure","text":"Missing rows at page boundaries.","basis":"Count mismatch","sources":["README.md"]}
+  ]
+}

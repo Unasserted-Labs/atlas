@@ -27,7 +27,8 @@ internal sealed partial class KnowledgeRepository
         var inspect = operation == "inspect";
         if (operation == "context")
         {
-            page["branch"] = project.Branch;
+            page["branch"] = project.RepositoryMode ? git?.Branch ?? "checkout" : project.Branch;
+            if (project.RepositoryMode) page["storage"] = "repository";
             page["writable"] = project.Writable && project.Pin == null && head == Head(project.Branch);
             page["sourceRevision"] = git?.Revision;
             // No recent-record fallback on misses. A blank task explicitly requests orientation.

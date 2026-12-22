@@ -45,6 +45,7 @@ function ProjectFields({busy, setBusy, setError}: {
 }) {
   const [root, setRoot] = useState('');
   const [name, setName] = useState<string>();
+  const [repositoryMode, setRepositoryMode] = useState(false);
   const [clonePath, setClonePath] = useState('');
   const picker = window.atlasDesktop?.chooseFolder;
   const suggestedName = root.split(/[\\/]/).filter(Boolean).at(-1)?.trim().slice(0, 100) ?? '';
@@ -64,7 +65,7 @@ function ProjectFields({busy, setBusy, setError}: {
   return <>
     <FolderOpen size={34}/>
     <div><h1>Connect a project</h1>
-      <p>Choose a local folder. ATLAS keeps expertise history separately.</p></div>
+      <p>Choose a local folder. Expertise stays private by default.</p></div>
     <div className="folder-field">
       <label htmlFor="project-root">Project folder</label>
       <div>
@@ -78,7 +79,10 @@ function ProjectFields({busy, setBusy, setError}: {
     <label>Project name<input name="name" maxLength={100} required placeholder="Inventory dashboard" autoComplete="off"
       value={name ?? suggestedName} onChange={e => setName(e.target.value)}
       onBlur={() => { if (!name?.trim()) setName(undefined); }}/></label>
-    <details>
+    <label className="checkbox-field"><input type="checkbox" name="repositoryMode" checked={repositoryMode}
+      onChange={e => setRepositoryMode(e.target.checked)}/>Share knowledge in this repository</label>
+    {repositoryMode ? <small>Use this checkout’s .atlas folder. For a new setup ATLAS adds portable tools and AGENTS.md guidance.
+      Review changes before committing. Anyone with repository access can read saved lessons.</small> : <details>
       <summary>Start from an existing expertise repository</summary>
       <div className="folder-field">
         <label htmlFor="expertise-folder">Local path to trusted expertise repository</label>
@@ -91,7 +95,7 @@ function ProjectFields({busy, setBusy, setError}: {
         </div>
       </div>
       <small>Leave blank to start fresh. Verify imported lessons against this project before using them.</small>
-    </details>
+    </details>}
   </>;
 }
 
@@ -157,7 +161,7 @@ export default function Projects() {
             const data = new FormData(event.currentTarget);
             try {
               const setup = await post<ProjectSetup>('/projects', {name: data.get('name'), root: data.get('root'),
-                clonePath: data.get('clonePath') || undefined, ...permissions(data)});
+                repositoryMode: data.has('repositoryMode'), clonePath: data.get('clonePath') || undefined, ...permissions(data)});
               const automatic = data.has('setupCodex');
               let failure = '';
               if (automatic) {
@@ -226,7 +230,7 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
   return <div className="sp-page project-workspace">
     <header className="project-title">
       <div>
-        <div className="kicker"><GitBranch size={14}/> {project.branch} {project.pin && ' · pinned'} · {project.paused ? 'Paused' : project.writable && !project.pin ? 'Codex can contribute' : 'Codex read only'}</div>
+        <div className="kicker"><GitBranch size={14}/> {project.repositoryMode ? 'Repository · ' + (data?.git?.branch || 'checkout') : project.branch} {project.pin && ' · pinned'} · {project.paused ? 'Paused' : project.writable && !project.pin ? 'Codex can contribute' : 'Codex read only'}</div>
         <h1>{project.name}</h1><code>{project.root}</code>
       </div>
       <div className="sp-actions">
@@ -262,7 +266,8 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
       <section>
         <h2>Expertise repository</h2>
         {data?.repositoryPath && <>
-          <p>Clone this local Git repository to carry your expertise to another project folder. Review the history before sharing it.</p>
+          <p>{project.repositoryMode ? 'Review and commit .atlas changes with your code. MCP permissions do not restrict direct file access.' :
+            'Clone this local Git repository to carry your expertise to another project folder. Review the history before sharing it.'}</p>
           <label>Repository path<input readOnly value={data.repositoryPath} onFocus={e => e.currentTarget.select()}/></label>
         </>}
         <div className="sp-actions">
@@ -276,13 +281,13 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
         <button className="sp-chip" disabled={busy} onClick={() => void run(() => options({pin: preview}))}>Pin for Codex</button></div> :
         project.pin ? <div className="sp-actions branch-bar"><strong>Codex pinned to {short(project.pin)}</strong>
           <button className="sp-chip" disabled={busy} onClick={() => void run(() => options({pin: null}))}>Unpin and return to branch</button></div> : null}
-      <Branches {...{base, data, connect, refresh}} locked={!!preview || !!project.pin} switchTo={branch => options({branch, pin: null})}/>
+      {!project.repositoryMode && <Branches {...{base, data, connect, refresh}} locked={!!preview || !!project.pin} switchTo={branch => options({branch, pin: null})}/>}
       {tab === 'History' ? <HistoryPanel {...{base, data}} inspect={id => {setPreview(id); setTab('Expertise');}}/> :
         <Knowledge key={data.head} {...{base, data, refresh}} locked={!!preview || !!project.pin} setup={() => navigate('Codex Desktop')}/>}
     </> : !loadError && <p role="status">Loading expertise…</p>)}
     {confirming && <Modal title={confirmLabels[confirming][0]} onClose={() => {if (!busy) setConfirming(undefined);}}>
       <div className="form-fields">
-        <p>{confirmLabels[confirming][1]}</p>
+        <p>{project.repositoryMode && confirming === 'delete' ? 'Remove this local connection and credentials? Tracked knowledge and instructions stay in your checkout.' : confirmLabels[confirming][1]}</p>
         <div className="sp-actions">
           <button data-autofocus className="button secondary" disabled={busy} onClick={() => setConfirming(undefined)}>Cancel</button>
           <button className="button primary" disabled={busy} onClick={() => void run(async () => {

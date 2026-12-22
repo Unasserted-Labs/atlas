@@ -2,6 +2,15 @@
 
 ATLAS lets Codex save a finding from one coding session and retrieve it in the next. Each lesson can include evidence, the conditions where it applies and a way to check it against the current code.
 
+## Share knowledge with cloud agents
+
+Use [Repository Mode](docs/repository.md) to track lessons alongside code. From
+your project root, run `python3 -I /path/to/atlas.py init` with the reviewed
+[portable script](.atlas/tools/atlas.py), or select **Share knowledge in this
+repository** in a build from this branch. Review and commit AGENTS.md and .atlas.
+A fresh checkout can run `python3 -I .atlas/tools/atlas.py context "your task"`
+without installing ATLAS. Anyone who can clone the repository can read its lessons.
+
 ## Install
 
 | Package | Windows x64 | Linux x64 |
@@ -39,7 +48,7 @@ Search uses keywords. If a lesson is missing, try an exact command, filename or 
 
 ## What travels with a clone
 
-ATLAS stores lessons in a separate local Git repository. Each checkpoint records a version of the lessons. A copy includes their history and evidence references. Source files, credentials and access permissions stay separate. Recheck older findings against the current code.
+In default private mode, ATLAS stores lessons in a separate local Git repository. Each checkpoint records a version of the lessons. A copy includes their history and evidence references. Source files, credentials and access permissions stay separate. Recheck older findings against the current code.
 
 **Back up before removing a project.** Removal deletes its managed expertise. Corrections preserve earlier text in history, so keep secrets out of lessons and review the history before sharing. Codex may send retrieved context to your model provider.
 

@@ -45,7 +45,7 @@ internal sealed partial class KnowledgeRepository
         var index = Index(head);
         var writable = p.Writable && p.Pin == null && head == Head(p.Branch);
         var outline = index.Directory.Select(t => new { t.Id, t.Name, t.Parent, t.Count, t.Description });
-        return new { Head = head, p.Branch, Writable = writable, Git = git, Health = health, RepositoryPath, CheckpointRevision = index.Info.Git.Revision,
+        return new { Head = head, p.Branch, Writable = writable, Git = git, Health = health, p.RepositoryMode, RepositoryPath, CheckpointRevision = index.Info.Git.Revision,
             Branches = Branches(), Specialists = outline };
     }
 
@@ -162,6 +162,9 @@ internal sealed partial class KnowledgeRepository
     }
 
     private IEnumerable<KnowledgeCommit> Commits(string head, KnowledgeQuery q) =>
+        repositoryRoot != null ? Batches(head).Reverse().Skip(q.Offset).Take(q.Limit + 1)
+            .Select(b => new KnowledgeCommit(b.Head, b.Previous == Empty ? [] : [b.Previous],
+                b.Data.Created, b.Data.Author, b.Data.Summary, new(null, null, null))) :
         gitStore.History(head, q.Offset, q.Limit + 1).Select(line =>
         {
             var ids = line.Split(' ');
