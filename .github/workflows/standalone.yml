@@ -6,7 +6,10 @@ on:
       - '.github/workflows/standalone.yml'
       - 'src/Atlas.Api/**'
       - 'src/Atlas.Desktop/**'
-      - 'tests/Atlas.Browser/desktop-smoke.mjs'
+      - 'scripts/smoke-desktop.py'
+      - 'scripts/prepare-frame.py'
+      - 'scripts/publish-desktop.py'
+      - 'NuGet.Config'
       - 'tests/Atlas.Browser/package*.json'
       - 'src/Atlas.Web/**'
       - 'scripts/publish-standalone.*'
@@ -20,7 +23,10 @@ on:
       - '.github/workflows/standalone.yml'
       - 'src/Atlas.Api/**'
       - 'src/Atlas.Desktop/**'
-      - 'tests/Atlas.Browser/desktop-smoke.mjs'
+      - 'scripts/smoke-desktop.py'
+      - 'scripts/prepare-frame.py'
+      - 'scripts/publish-desktop.py'
+      - 'NuGet.Config'
       - 'tests/Atlas.Browser/package*.json'
       - 'src/Atlas.Web/**'
       - 'scripts/publish-standalone.*'
@@ -76,15 +82,21 @@ jobs:
           path: ${{ runner.os == 'Linux' && 'artifacts/Atlas-linux-x64.tar.gz' || 'artifacts/standalone/win-x64/' }}
           if-no-files-found: error
           retention-days: 14
-      - name: Check and package the Electron desktop app
+      - name: Build FRAME and publish the desktop
         run: |
-          npm --prefix src/Atlas.Desktop ci --ignore-scripts
-          npm --prefix src/Atlas.Desktop test
-          npm --prefix src/Atlas.Desktop run package
-          npm --prefix tests/Atlas.Browser ci --ignore-scripts
-      - name: Exercise the packaged desktop window
-        timeout-minutes: 4
-        run: node --test tests/Atlas.Browser/desktop-smoke.mjs
+          python scripts/prepare-frame.py
+          python scripts/publish-desktop.py ${{ matrix.runtime }}
+      - name: Run packaged GTK and WebKit
+        if: runner.os == 'Linux'
+        timeout-minutes: 5
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-0 libnotify4 xvfb xauth
+          xvfb-run -a python scripts/smoke-desktop.py artifacts/desktop/AtlasDesktop-linux-x64/AtlasDesktop
+      - name: Run packaged WebView2
+        if: runner.os == 'Windows'
+        timeout-minutes: 5
+        run: python scripts/smoke-desktop.py artifacts/desktop/AtlasDesktop-win32-x64/AtlasDesktop.exe
       - name: Preserve Linux executable permissions
         if: runner.os == 'Linux'
         run: tar -C artifacts/desktop -czf artifacts/AtlasDesktop-linux-x64.tar.gz AtlasDesktop-linux-x64

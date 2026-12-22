@@ -65,6 +65,11 @@ details[open] summary { margin-bottom: 12px; }
 .sp-rail nav button[aria-current], .project-directory [aria-pressed=true] { background: var(--wash); color: var(--tint); }
 .sp-links { margin-top: auto; }
 .sp-links select { width: 100%; background: var(--soft); font-size: 13px; color: var(--dim); }
+.desktop-controls { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--dim); }
+.desktop-controls button { padding: 7px 8px; white-space: nowrap; }
+.window-actions { display: grid; }
+.window-actions button { justify-content: space-between; }
+.window-actions kbd { color: var(--dim); }
 .sp-main { overflow: auto; }
 .sp-page { width: min(1060px, calc(100% - 8vw)); margin: 0 auto; padding-block: clamp(24px,5vh,56px) 60px; }
 .project-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
@@ -121,7 +126,8 @@ section { margin-top: 28px; display: grid; gap: 14px; max-width: 735px; }
   .sp-rail nav { display: flex; overflow: visible; }
   .sp-rail nav button span { max-width: 132px; }
   .sp-rail .kicker { display: none; }
-  .sp-links { margin: 0 0 0 auto; }
+  .sp-links { margin: 0 0 0 auto; display: flex; gap: 8px; }
+  .desktop-controls { margin-bottom: 0; }
   .sp-links select { width: 124px; }
   .project-tabs { gap: 15px; }
 }

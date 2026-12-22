@@ -1,0 +1,20 @@
+{
+  "id": "7be13b69811449789233e66cc20c2c68",
+  "author": "agent",
+  "created": "2026-12-22T07:45:11.371851Z",
+  "generation": 2,
+  "summary": "Engineering finding",
+  "changes": [
+    {
+      "specialist": "Desktop packaging",
+      "kind": "decision",
+      "text": "In the desktop build resolve generated Codex commands through AtlasBuild.AdapterCommand and Git through AtlasBuild.Resources. Environment.ProcessPath points to the GUI in an in-process host. Launching that path for stdio would open or activate a window instead of running a hook. Keep the independent resources/Atlas executable and resources/atlas-git beside the desktop app when packaging.",
+      "basis": "The packaged host build resolves the generated command to the headless companion. The API harness verified the resources Git path. The desktop smoke test checks the generated MCP command against a restarted service.",
+      "sources": [
+        "src/Atlas.Api/Hosting/AtlasBuild.cs",
+        "src/Atlas.Api/Continuity/CodexConnection.cs",
+        "scripts/smoke-desktop.py"
+      ]
+    }
+  ]
+}

@@ -6,7 +6,7 @@ namespace Atlas.Api.Continuity;
 internal static class GitRuntime
 {
 #if ATLAS_PACKAGED
-    private static readonly string Root = Path.Join(AppContext.BaseDirectory, "atlas-git");
+    private static readonly string Root = Path.Join(Hosting.AtlasBuild.Resources, "atlas-git");
     private static readonly bool Windows = OperatingSystem.IsWindows();
     private static readonly string Prefix = Windows ? Path.Join(Root, "ucrt64") : Root;
     internal static string Executable => Windows ? Path.Join(Root, "cmd", "git.exe") : Path.Join(Root, "bin", "git");

@@ -39,3 +39,4 @@
 # Per-checkout credentials, private receipts and the managed expertise repositories
 **/expertise/projects/
 **/expertise/host.lock
+/.frame/

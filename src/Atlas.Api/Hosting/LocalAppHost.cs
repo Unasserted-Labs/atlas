@@ -95,6 +95,14 @@ public static class LocalAppHost
         if (!HasEmbeddedUi) return;
         var resources = Assembly.GetManifestResourceNames().Where(n => n.StartsWith(ResourcePrefix, StringComparison.Ordinal))
             .ToDictionary(n => n[ResourcePrefix.Length..].Replace('\\', '/'), n => n, StringComparer.Ordinal);
+#if ATLAS_DESKTOP
+        // Keep the browser distribution unchanged. The native bridge must listen before the UI boots.
+        using var reader = new StreamReader(Assembly.GetManifestResourceStream(resources["index.html"])!);
+        var html = reader.ReadToEnd();
+        var firstScript = html.IndexOf("<script", StringComparison.OrdinalIgnoreCase);
+        if (firstScript < 0) throw new InvalidOperationException("The ATLAS application script is missing.");
+        var desktopIndex = System.Text.Encoding.UTF8.GetBytes(html.Insert(firstScript, "<script src=\"/frame.js\"></script>"));
+#endif
         var contentTypes = new FileExtensionContentTypeProvider();
         app.MapFallback("/{**path}", async context =>
         {
@@ -110,6 +118,14 @@ public static class LocalAppHost
             context.Response.ContentType = contentTypes.TryGetContentType(path, out var type) ? type : "application/octet-stream";
             context.Response.Headers.CacheControl = path == "index.html" ? "no-store" : "public,max-age=31536000,immutable";
             context.Response.Headers.XContentTypeOptions = "nosniff";
+#if ATLAS_DESKTOP
+            if (path == "index.html")
+            {
+                context.Response.ContentLength = desktopIndex.Length;
+                if (context.Request.Method != "HEAD") await context.Response.Body.WriteAsync(desktopIndex, context.RequestAborted);
+                return;
+            }
+#endif
             await using var stream = Assembly.GetManifestResourceStream(resource)!;
             context.Response.ContentLength = stream.Length;
             if (context.Request.Method != "HEAD") await stream.CopyToAsync(context.Response.Body, context.RequestAborted);

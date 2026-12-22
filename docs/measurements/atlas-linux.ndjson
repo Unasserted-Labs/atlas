@@ -1,0 +1,18 @@
+{"app":"atlas","label":"electron","run":0,"phase":"environment","cpu":"AMD EPYC 7763 64-Core Processor","cores":4,"kernel":"7.0.0-1024-azure","os":"Ubuntu 26.04.1 LTS","machine":"x86_64","ticks_per_second":100,"settle_seconds":3,"idle_seconds":5}
+{"app":"atlas","label":"electron","run":1,"phase":"start","profile":"fresh","mapped_ms":726,"health_ms":1176.1}
+{"app":"atlas","label":"electron","run":1,"phase":"active","cycle":0,"processes":9,"unreadable":3,"tree_stable":true,"pss_kib":null,"rss_kib":903088,"sampled_seconds":5.007,"cpu_ticks":2,"cpu_one_core_pct":0.399}
+{"app":"atlas","label":"electron","run":1,"phase":"closed","cycle":0,"close_ms":75.5}
+{"app":"atlas","label":"electron","run":1,"phase":"exit","exit_code":0,"port_released":true,"shutdown_ms":139.1}
+{"app":"atlas","label":"electron","run":2,"phase":"start","profile":"reused","mapped_ms":258.5,"health_ms":712.1}
+{"app":"atlas","label":"electron","run":2,"phase":"active","cycle":0,"processes":9,"unreadable":3,"tree_stable":true,"pss_kib":null,"rss_kib":888776,"sampled_seconds":5.007,"cpu_ticks":1,"cpu_one_core_pct":0.2}
+{"app":"atlas","label":"electron","run":2,"phase":"closed","cycle":0,"close_ms":65.7}
+{"app":"atlas","label":"electron","run":2,"phase":"exit","exit_code":0,"port_released":true,"shutdown_ms":97.2}
+{"app":"atlas","label":"frame","run":0,"phase":"environment","cpu":"AMD EPYC 7763 64-Core Processor","cores":4,"kernel":"7.0.0-1024-azure","os":"Ubuntu 26.04.1 LTS","machine":"x86_64","ticks_per_second":100,"settle_seconds":3,"idle_seconds":5}
+{"app":"atlas","label":"frame","run":1,"phase":"start","profile":"fresh","health_ms":471.9,"mapped_ms":908.5}
+{"app":"atlas","label":"frame","run":1,"phase":"active","cycle":0,"processes":6,"unreadable":0,"tree_stable":true,"pss_kib":459951,"rss_kib":691624,"sampled_seconds":5.008,"cpu_ticks":0,"cpu_one_core_pct":0}
+{"app":"atlas","label":"frame","run":1,"phase":"closed","cycle":0,"close_ms":66.6}
+{"app":"atlas","label":"frame","run":1,"phase":"exit","exit_code":0,"port_released":true,"shutdown_ms":98.1}
+{"app":"atlas","label":"frame","run":2,"phase":"start","profile":"reused","health_ms":433.1,"mapped_ms":445.4}
+{"app":"atlas","label":"frame","run":2,"phase":"active","cycle":0,"processes":6,"unreadable":0,"tree_stable":true,"pss_kib":446450,"rss_kib":670132,"sampled_seconds":5.007,"cpu_ticks":1,"cpu_one_core_pct":0.2}
+{"app":"atlas","label":"frame","run":2,"phase":"closed","cycle":0,"close_ms":65.4}
+{"app":"atlas","label":"frame","run":2,"phase":"exit","exit_code":0,"port_released":true,"shutdown_ms":97}

@@ -1,0 +1,69 @@
+name: Desktop comparison
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/desktop-comparison.yml'
+      - 'src/Atlas.Desktop/**'
+      - 'src/Atlas.Api/**'
+      - 'src/Atlas.Web/**'
+      - 'scripts/prepare-frame.py'
+      - 'scripts/publish-desktop.py'
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 18
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Prepare locked measurement harness
+        run: |
+          python3 scripts/prepare-frame.py
+          sudo apt-get update
+          sudo apt-get install -y xvfb xauth xdotool x11-utils openbox libwebkit2gtk-4.1-0 libnotify4
+      - uses: actions/checkout@v4
+        with:
+          ref: 5a2245729ce9c90d8c91743cb705cb12c73102cb
+          path: artifacts/baseline
+      - name: Package original Electron
+        working-directory: artifacts/baseline
+        run: |
+          bash scripts/publish-standalone.sh linux-x64
+          npm --prefix src/Atlas.Desktop ci --ignore-scripts
+          npm --prefix src/Atlas.Desktop run package
+      - name: Measure original on this runner
+        shell: bash
+        run: |
+          export APP="$PWD/artifacts/baseline/artifacts/desktop/AtlasDesktop-linux-x64"
+          du -sb "$APP/resources/atlas-git"
+          du -sb "$APP"
+          tar -czf - -C "$APP" . | wc -c
+          # Electron requires its vendor sandbox helper to be installed by root.
+          # Install only the helper from the pinned control in this disposable runner.
+          sudo install -o root -g root -m 4755 "$APP/chrome-sandbox" /usr/local/lib/atlas-electron-sandbox
+          trap 'sudo rm -f /usr/local/lib/atlas-electron-sandbox' EXIT
+          ln -sf /usr/local/lib/atlas-electron-sandbox "$APP/chrome-sandbox"
+          xvfb-run -a -s "-screen 0 1600x1100x24" bash -c 'openbox & sleep 1; python3 .frame/*/benchmarks/bench_apps.py atlas "$APP/AtlasDesktop" electron' | tee artifacts/electron.ndjson
+      - name: Package FRAME on the same runner
+        run: |
+          bash scripts/publish-standalone.sh linux-x64
+          python3 scripts/publish-desktop.py linux-x64
+      - name: Measure the migration
+        shell: bash
+        run: |
+          export APP="$PWD/artifacts/desktop/AtlasDesktop-linux-x64"
+          du -sb "$APP/resources/atlas-git"
+          du -sb "$APP"
+          tar -czf - -C "$APP" . | wc -c
+          xvfb-run -a -s "-screen 0 1600x1100x24" bash -c 'openbox & sleep 1; python3 .frame/*/benchmarks/bench_apps.py atlas "$APP/AtlasDesktop" frame' | tee artifacts/frame.ndjson
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: atlas-comparison
+          path: artifacts/*.ndjson
