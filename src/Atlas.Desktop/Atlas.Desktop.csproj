@@ -11,9 +11,9 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Atlas.Api/Atlas.Api.csproj" AdditionalProperties="AtlasDesktopBuild=true" />
-    <PackageReference Include="UnassertedLabs.Frame" Version="[0.1.0-dev.3]" />
-    <PackageReference Include="UnassertedLabs.Frame.PhotinoX" Version="[0.1.0-dev.3]" />
-    <PackageReference Include="UnassertedLabs.Frame.AspNetCore" Version="[0.1.0-dev.3]" />
+    <PackageReference Include="UnassertedLabs.Frame" Version="[0.1.0-dev.4]" />
+    <PackageReference Include="UnassertedLabs.Frame.PhotinoX" Version="[0.1.0-dev.4]" />
+    <PackageReference Include="UnassertedLabs.Frame.AspNetCore" Version="[0.1.0-dev.4]" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <None Update="app/atlas.png" Link="atlas.png" CopyToOutputDirectory="PreserveNewest" />
     <None Update="atlas.ico" CopyToOutputDirectory="PreserveNewest" />
