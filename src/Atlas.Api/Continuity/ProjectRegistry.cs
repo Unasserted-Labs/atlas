@@ -6,7 +6,7 @@ namespace Atlas.Api.Continuity;
 
 public sealed record Project(string Id, string Name, string Root, bool Paused, DateTime Created, int GrantVersion = 1,
     bool Writable = false, bool AutoContinue = false, string Branch = "main",
-    string? Pin = null, string? RepositoryId = null);
+    string? Pin = null, string? RepositoryId = null, bool RepositoryMode = false);
 public sealed record ProjectOptions(bool Writable = false, bool AutoContinue = false,
     string Branch = "main", string? Pin = null);
 public sealed record ProjectSetup(Project Project, string Token, string AgentUrl);
@@ -54,8 +54,10 @@ public sealed partial class ProjectRegistry(AtlasData settings)
         }
     }
 
-    public ProjectSetup Create(string name, string root, string url, ProjectOptions? options = null, string? clonePath = null)
+    public ProjectSetup Create(string name, string root, string url, ProjectOptions? options = null, string? clonePath = null, bool repositoryMode = false)
     {
+        if (repositoryMode && !string.IsNullOrWhiteSpace(clonePath))
+            throw AtlasProblem.Invalid("Choose a private import or the checkout knowledge.");
         name = LibraryText.Required(name, 100);
         root = GitBinding.ValidateRoot(root);
         if (!string.IsNullOrWhiteSpace(clonePath)) clonePath = GitBinding.ValidateClonePath(clonePath);
@@ -66,11 +68,12 @@ public sealed partial class ProjectRegistry(AtlasData settings)
             if (entries.Any(e => string.Equals(e.Project.Root, root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
                 throw AtlasProblem.Conflict("This folder is already connected.");
             var project = new Project(Guid.NewGuid().ToString("N"), name, root, false, DateTime.UtcNow,
-                Writable: options?.Writable == true, AutoContinue: options is { AutoContinue: true, Writable: true });
+                RepositoryMode: repositoryMode, Writable: options?.Writable == true, AutoContinue: options is { AutoContinue: true, Writable: true });
             var token = Token();
             try
             {
                 // A portable copy has its own checkout binding. Never load another project's local grants.
+                if (repositoryMode) RepositorySetup.Ensure(root);
                 var library = Knowledge(project);
                 if (!string.IsNullOrWhiteSpace(clonePath)) library.Import(clonePath);
                 else library.Initialize(); // Fail at registration if Git cannot create the repository.
@@ -182,7 +185,7 @@ public sealed partial class ProjectRegistry(AtlasData settings)
     {
         var id = project.RepositoryId ?? project.Id;
         if (!repositories.TryGetValue(id, out var repo))
-            repositories[id] = repo = new KnowledgeRepository(Path.Combine(directory, id), id);
+            repositories[id] = repo = new KnowledgeRepository(Path.Combine(directory, id), id, project.RepositoryMode ? project.Root : null);
         return repo;
     }
 
@@ -237,6 +240,7 @@ public sealed partial class ProjectRegistry(AtlasData settings)
         branch = LibraryText.Required(branch, 80);
         var (source, revision) = WithKnowledge(id, null, (p, _, repo, _) =>
         {
+            if (p.RepositoryMode) throw AtlasProblem.Invalid("Register each checkout separately in repository mode.");
             CheckTarget(root);
             if (pin == "empty" || repo.Head(branch) != pin)
                 throw AtlasProblem.Conflict("The selected branch must point at the requested checkpoint. Fork it first.");

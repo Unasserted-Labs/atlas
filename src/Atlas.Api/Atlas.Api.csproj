@@ -24,6 +24,9 @@
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
     <PackageReference Include="Tomlyn" Version="2.11.2" />
+    <EmbeddedResource Include="../../.atlas/tools/atlas.py" LogicalName="Portable.Tool" />
+    <EmbeddedResource Include="../../.atlas/INSTRUCTIONS.md" LogicalName="Portable.Instructions" />
+    <EmbeddedResource Include="Continuity/RepositoryGuidance.md" LogicalName="Portable.Guidance" />
     <InternalsVisibleTo Include="Atlas.Api.Tests" />
   </ItemGroup>
 </Project>

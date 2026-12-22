@@ -8,7 +8,7 @@ internal static class Headless
     internal const string Help = """
 
         Run from a trusted local project folder. Source Git history is optional.
-        Atlas init [--write] [--from <clone>]  Register this folder. Default access is read-only.
+        Atlas init [--write] [--from <clone> | --repository]  Register this folder. Default access is read-only.
         Atlas rotate                           Replace a lost credential without changing access.
         Atlas --local-mcp                      Use the configured ATLAS_PROJECT_TOKEN over stdio.
 
@@ -25,6 +25,7 @@ internal static class Headless
         {
             var command = args[0];
             string? data = null, clone = null;
+            var repository = false;
             var write = false;
             for (int i = 1; i < args.Length; i++)
             {
@@ -35,6 +36,9 @@ internal static class Headless
                         break;
                     case "--from" when command == "init" && clone == null && i + 1 < args.Length && Path.IsPathFullyQualified(args[i + 1]):
                         clone = args[++i];
+                        break;
+                    case "--repository" when command == "init" && !repository:
+                        repository = true;
                         break;
                     case "--write" when command == "init" && !write:
                         write = true;
@@ -58,7 +62,7 @@ internal static class Headless
             using var settings = new AtlasData(config);
             var projects = new ProjectRegistry(settings);
             var setup = command == "init"
-                ? projects.Create(LibraryText.Clip(Path.GetFileName(root), 99), root, Origin, new(Writable: write), clone)
+                ? projects.Create(LibraryText.Clip(Path.GetFileName(root), 99), root, Origin, new(Writable: write), clone, repository)
                 : projects.Rotate(projects.List().SingleOrDefault(p => string.Equals(p.Root, root,
                     OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal))?.Id
                     ?? throw AtlasProblem.NotFound("Project binding"), Origin);

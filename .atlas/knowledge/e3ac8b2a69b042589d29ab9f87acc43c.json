@@ -1,0 +1,27 @@
+{
+  "id": "e3ac8b2a69b042589d29ab9f87acc43c",
+  "author": "agent",
+  "created": "2026-12-22T05:51:05.009291Z",
+  "generation": 1,
+  "summary": "Preserve cross-runtime correction recall",
+  "changes": [
+    {
+      "specialist": "Repository storage",
+      "kind": "decision",
+      "text": "Search superseded wording when ranking the active correction, including in specialists that linked the original lesson.",
+      "basis": "The compatibility fixture writes a link from .NET, corrects the original in Python and retrieves the new wording from a fresh .NET reader.",
+      "check": "Run the RepositoryCompatibilityTests filter and check the portable correction test.",
+      "sources": [
+        "tests/Atlas.Api.Tests/RepositoryCompatibilityTests.cs",
+        "tests/portable/test_repository.py"
+      ],
+      "aliases": [
+        "recall",
+        "portable"
+      ],
+      "paths": [
+        "src/Atlas.Api/Continuity/RepositoryStorage.cs"
+      ]
+    }
+  ]
+}

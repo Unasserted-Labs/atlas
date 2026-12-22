@@ -11,6 +11,16 @@ jobs:
       DOTNET_CLI_TELEMETRY_OPTOUT: '1'
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Verify repository knowledge and portable tooling
+        run: |
+          python3 -I .atlas/tools/atlas.py validate
+          python3 -m unittest discover -s tests/portable
+          python3 scripts/benchmark-repository.py
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            git diff --no-renames --exit-code --diff-filter=DMT HEAD^1 HEAD -- .atlas/knowledge
+          fi
       - name: Verify the Desktop pilot fixtures
         run: |
           python3 scripts/test-pilot.py

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { errorMessage, request } from './api';
 
 export interface Options { writable: boolean; autoContinue: boolean; pin?: string | null; branch: string }
-export interface Project extends Options { id: string; name: string; root: string; paused: boolean; grantVersion: number; repositoryId?: string }
+export interface Project extends Options { id: string; name: string; root: string; paused: boolean; grantVersion: number; repositoryId?: string; repositoryMode?: boolean }
 export interface ProjectSetup { project: Project; token: string; agentUrl: string }
 export interface GitState { branch?: string; revision?: string; dirty?: boolean }
 export interface Specialist {
@@ -17,7 +17,7 @@ export interface Entry {
 export interface Page { head: string; nextOffset?: number | null }
 export interface Overview extends Page {
   branch: string; writable: boolean; specialists: Specialist[]; git: GitState; branches: Record<string,string>;
-  repositoryPath: string; checkpointRevision?: string | null;
+  repositoryMode?: boolean; repositoryPath: string; checkpointRevision?: string | null;
   health: { lastEvent?: string; lastHint?: string; lastOpen?: string; lastCheckpoint?: string; pending: number; replayed: number };
 }
 export interface Records extends Page { records: Entry[]; omitted: number }
