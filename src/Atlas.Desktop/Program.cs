@@ -34,7 +34,7 @@ internal static class Program
         var launch = LocalLaunchOptions.Parse(args.Where(a => a != "--smoke-test").ToArray());
         if (launch.FrameworkArguments.Length != 0 || launch.DesktopHost || launch.ShowHelp || launch.Service)
             throw new ArgumentException("Desktop accepts --data-dir and --port.");
-        var app = new FrameApp(new SystemWebView("ATLAS"));
+        var app = new FrameApp(new SystemWebView("ATLAS", notifications: !smoke));
         FrameWindow? main = null;
         using var primary = SingleInstance.Acquire(smoke ? $"UnassertedLabs.Atlas.Smoke.{launch.Port}" : "UnassertedLabs.Atlas.Desktop", () =>
             app.Post(() => { if (main is { IsClosed: false }) main.Focus(); }));
@@ -74,6 +74,30 @@ internal static class Program
                 var full = false;
                 string? SetZoom(int next) { w.SetZoom(zoom = Math.Clamp(next, 50, 200)); return null; }
                 w.Bind("chooseFolder", () => w.Choose(Picker.Folder));
+                FrameWindow? task = null;
+                w.Closed += () => { if (task is { IsClosed: false }) task.Close(); };
+                w.Bind("notify", () =>
+                {
+                    if (!smoke) ui.Notify("Atlas", "Project knowledge changed. Open Timeline for details.");
+                    return "ok";
+                });
+                w.Bind("focusTask", () =>
+                {
+                    if (task is { IsClosed: false }) { task.Focus(); return "busy"; }
+                    var channel = Guid.NewGuid().ToString("N");
+                    var focus = options with
+                    {
+                        Title = "Atlas · Review evidence", Source = new Uri(origin, "/?focus=repair#" + channel),
+                        Width = 560, Height = 470, MinWidth = 400, MinHeight = 320
+                    };
+                    task = ui.Open("repair", focus, f =>
+                    {
+                        f.Bind("chooseFile", () => f.Choose(Picker.File));
+                        f.Bind("closeTask", () => { ui.Post(f.Close); return null; });
+                        f.Bind("mounted", () => "ok");
+                    });
+                    return channel;
+                });
                 w.Bind("openBrowser", () => SystemBrowser.TryOpen(origin, link => link == origin) ? "ok" : null);
                 w.Bind("zoomIn", () => SetZoom(zoom + 10));
                 w.Bind("zoomOut", () => SetZoom(zoom - 10));

@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Check, CirclePause, Copy, FolderOpen, GitBranch, History, Monitor, Pause, Play, Plus, RefreshCw, Settings2, Waypoints } from 'lucide-react';
+import { BookOpen, GitCompare, Check, CirclePause, Copy, FolderOpen, GitBranch, History, Monitor, Pause, Play, Plus, RefreshCw, Settings2, Waypoints } from 'lucide-react';
 import { errorMessage, post, request } from './api';
-import { AtlasMark, Modal } from './Dialogs';
+import { Modal } from './Dialogs';
 import { DesktopControls, useDesktop, type Desktop } from './Desktop';
 import { applyTheme, readTheme, type ThemeMode } from './theme';
 import { short, time, useQuery, type Project, type ProjectSetup, type Overview, type Options } from './projectApi';
-import { Knowledge, Branches, HistoryPanel } from './Knowledge';
+import { createPortal } from 'react-dom';
+import { Branches } from './Knowledge';
+import { Studio } from './Studio';
+import { Compact } from './Footprints';
 
-const tabs = [['Expertise', Waypoints], ['History', History], ['Codex Desktop', Monitor], ['Project settings', Settings2]] as const;
+const tabs = [['Explorer', FolderOpen], ['Graph', Waypoints], ['Timeline', History], ['Compare', GitCompare], ['Codex Desktop', Monitor], ['Project settings', Settings2]] as const;
 type Tab = typeof tabs[number][0];
 type Confirm = 'rotate' | 'delete';
 type CodexStatus = {configured: boolean; managed: boolean; tracked?: boolean; message?: string};
@@ -103,7 +106,7 @@ export default function Projects() {
   const desktop = useDesktop(!loading);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
-  const [tab, setTab] = useState<Tab>('Expertise');
+  const [tab, setTab] = useState<Tab>('Explorer');
   const project = projects.find(p => p.id === selected);
   useEffect(() => {
     const ctl = new AbortController();
@@ -115,7 +118,7 @@ export default function Projects() {
     return () => ctl.abort();
   }, []);
   function select(id: string) {
-    setError(''); setSelected(id); setTab('Expertise');
+    setError(''); setSelected(id); setTab('Explorer');
   }
   function update(next: Project) {
     setProjects(old => old.some(p => p.id === next.id) ? old.map(p => p.id === next.id ? next : p) : [...old, next]);
@@ -130,18 +133,25 @@ export default function Projects() {
   }
 
   return <div className="library-shell projects">
+    <header className="mast">
+      <div className="sp-brand"><BookOpen size={24}/> Atlas</div>
+      <div id="lookup"/>
+      <div id="access"/>
+      {desktop && <DesktopControls desktop={desktop}/>}
+    </header>
     <aside className="sp-rail">
-      <div className="sp-brand"><AtlasMark/> ATLAS</div>
       <button className="button secondary" disabled={busy || loading} onClick={() => select('')}><Plus size={15}/>Add project</button>
       <nav aria-label="Projects">
-        <h2 className="kicker">Projects</h2>
         {projects.map(p => <button key={p.id} aria-current={selected === p.id || undefined} title={p.root}
           disabled={busy} onClick={() => {if (selected !== p.id) select(p.id);}}>
           <FolderOpen size={16}/><span>{p.name}</span>{p.paused && <CirclePause size={14} aria-label="Paused"/>}
         </button>)}
       </nav>
+      <div id="views"/>
+      <div id="directory"/>
       <div className="sp-links">
-        {desktop && <DesktopControls desktop={desktop}/>}
+        <div id="settings"/>
+
         <select aria-label="Appearance" defaultValue={readTheme()} onChange={e => applyTheme(e.target.value as ThemeMode)}>
           <option value="system">System theme</option><option value="dark">Dark theme</option><option value="light">Light theme</option>
         </select>
@@ -209,7 +219,7 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
   const {data, error: loadError} = useQuery<Overview>(base + '/open', {pin: preview || project.pin || 'latest', limit: 50}, revision);
   const refresh = () => setRevision(v => v + 1);
   function navigate(name: Tab) {
-    setTab(name); refresh(); setError(''); setNotice('');
+    setTab(name); if (name === 'Codex Desktop' || name === 'Project settings') refresh(); setError(''); setNotice('');
   }
   async function run(action: () => Promise<void>) {
     setBusy(true); setError(''); setNotice('');
@@ -225,21 +235,24 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
     delete: ['Delete project?', 'This revokes access and removes unmodified ATLAS entries from untracked Codex settings. Deleting the last connection can permanently delete its expertise repository. Clone it first if you need a backup. Your project folder stays in place.', 'Delete project data']
   };
   return <div className="sp-page project-workspace">
-    <header className="project-title">
-      <div>
-        <div className="kicker"><GitBranch size={14}/> {project.repositoryMode ? 'Repository · ' + (data?.git?.branch || 'checkout') : project.branch} {project.pin && ' · pinned'} · {project.paused ? 'Paused' : project.writable && !project.pin ? 'Codex can contribute' : 'Codex read only'}</div>
-        <h1>{project.name}</h1><code>{project.root}</code>
-      </div>
-      <div className="sp-actions">
+    {createPortal(<div className="project-title">
+      <h1 title={project.root}>{project.name}</h1>
+      <small title={project.root}><GitBranch size={13}/> {project.repositoryMode ? (data?.git?.branch || 'checkout') + ' · Repository' : project.branch}
+        {project.pin && ' · pinned'}</small>
+    </div>, document.getElementById('views')!)}
+    {createPortal(<div className="sp-actions">
+        <small className="permission">{project.paused ? 'Paused' : project.writable && !project.pin ? 'Codex can contribute' : 'Codex read only'}</small>
         <button className="button secondary" disabled={busy} onClick={() => {setError(''); setNotice(''); refresh();}}><RefreshCw size={14}/>Reload</button>
         <button className="button secondary" disabled={busy} onClick={() => void run(async () => {
           update(await post<Project>(base + '/pause', {paused: !project.paused})); refresh();
         })}>{project.paused ? <><Play size={14}/>Resume access</> : <><Pause size={14}/>Pause access</>}</button>
       </div>
-    </header>
-    <nav className="project-tabs" aria-label="Project views">{tabs.map(([name, Icon]) =>
-      <button key={name} disabled={busy} aria-current={tab === name ? 'page' : undefined} onClick={() => navigate(name)}>
-        <Icon size={15}/>{name}</button>)}</nav>
+    , document.getElementById('access')!)}
+    {['views','settings'].map((target,i) => createPortal(
+      <nav aria-label={i ? 'Configuration' : 'Project views'}>{tabs.slice(i ? 4 : 0, i ? undefined : 4).map(([name, Icon]) =>
+        <button key={name} disabled={busy} aria-current={tab === name ? 'page' : undefined} onClick={() => navigate(name)}>
+          <Icon size={17}/>{name}</button>)}</nav>, document.getElementById(target)!, target))}
+    {data && !preview && !project.pin && <Compact base={base} name={project.name} head={data.head} refresh={() => {refresh(); setTab('Timeline');}}/>}
     {project.paused && <p className="sp-note">Agent access is paused. You can still inspect the repository here.</p>}
     {notice && <p role="status">{notice}</p>}
     {(error || loadError) && <p role="alert">{error || loadError}</p>}
@@ -261,7 +274,7 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
         <div><button className="button primary" disabled={busy}>Save permissions</button></div>
       </form>
       <section>
-        <h2>Expertise repository</h2>
+        <h2>Expertise repository</h2><p><code>{project.root}</code></p>
         {data?.repositoryPath && <>
           <p>{project.repositoryMode ? 'Review and commit .atlas changes with your code. MCP permissions do not restrict direct file access.' :
             'Clone this local Git repository to carry your expertise to another project folder. Review the history before sharing it.'}</p>
@@ -272,15 +285,15 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
         </div>
       </section>
     </>}
-    {(tab === 'Expertise' || tab === 'History') && (data ? <>
+    {(tab !== 'Codex Desktop' && tab !== 'Project settings') && (data ? <>
       {preview ? <div className="sp-actions branch-bar"><strong>Inspecting {short(preview)}</strong><small>Read only · Codex binding unchanged</small>
         <button className="sp-chip" onClick={() => setPreview('')}>Return to current</button>
         <button className="sp-chip" disabled={busy} onClick={() => void run(() => options({pin: preview}))}>Pin for Codex</button></div> :
         project.pin ? <div className="sp-actions branch-bar"><strong>Codex pinned to {short(project.pin)}</strong>
           <button className="sp-chip" disabled={busy} onClick={() => void run(() => options({pin: null}))}>Unpin and return to branch</button></div> : null}
+      <Studio key={data.head} {...{base, data, refresh, tab, setTab}} root={project.root} locked={!!preview || !!project.pin}
+        inspect={id => {setPreview(id); setTab('Explorer');}} setup={() => navigate('Codex Desktop')}/>
       {!project.repositoryMode && <Branches {...{base, data, connect, refresh}} locked={!!preview || !!project.pin} switchTo={branch => options({branch, pin: null})}/>}
-      {tab === 'History' ? <HistoryPanel {...{base, data}} inspect={id => {setPreview(id); setTab('Expertise');}}/> :
-        <Knowledge key={data.head} {...{base, data, refresh}} locked={!!preview || !!project.pin} setup={() => navigate('Codex Desktop')}/>}
     </> : !loadError && <p role="status">Loading expertise…</p>)}
     {confirming && <Modal title={confirmLabels[confirming][0]} onClose={() => {if (!busy) setConfirming(undefined);}}>
       <div className="form-fields">
