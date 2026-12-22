@@ -141,3 +141,34 @@ test('a child stays underneath its parent across directory pages', async ({page,
     rmSync(root, {recursive: true, force: true});
   }
 });
+
+test('repository setup and a minimal Desktop lesson travel to the portable reader', async ({page, request}) => {
+  const cwd = mkdtempSync(join(tmpdir(), 'atlas-repository-'));
+  const button = (name: string) => page.getByRole('button', {name, exact: true});
+  let base: string | undefined;
+  try {
+    await page.goto('/');
+    await button('Add project').click();
+    await page.getByLabel('Project folder', {exact: true}).fill(cwd);
+    await page.getByLabel('Share knowledge in this repository').check();
+    await page.getByLabel('Set up Codex Desktop', {exact: true}).uncheck();
+    const response = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
+    await button('Connect project').click();
+    const {project} = await (await response).json();
+    base = '/api/projects/' + project.id;
+    expect(project.repositoryMode).toBeTruthy();
+    await button('I’ve saved the token').click();
+    await button('Expertise').click();
+    await button('Add lesson').click();
+    await page.getByLabel('Specialist', {exact: true}).fill('Build');
+    await page.getByRole('textbox', {name: 'Lesson', exact: true}).fill('Activate the incremental build.');
+    await page.getByLabel('Checkpoint summary').fill('Build decision');
+    await button('Save checkpoint').click();
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    const result = execFileSync('python3', ['-I', '.atlas/tools/atlas.py', 'context', 'incremental'], {cwd, encoding:'utf8'});
+    expect(JSON.parse(result).records[0].text).toBe('Activate the incremental build.');
+  } finally {
+    if (base) await request.post(base + '/delete', {data:{}});
+    rmSync(cwd, {recursive:true, force:true});
+  }
+});

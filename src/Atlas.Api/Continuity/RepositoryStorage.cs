@@ -28,7 +28,9 @@ internal sealed partial class KnowledgeRepository
             throw AtlasProblem.Invalid("Repository knowledge cannot contain links.");
     }
 
-    private Step[] Batches(string? pin = null)
+    private const long MaxRepositoryBytes = 32L * 1024 * 1024;
+
+    private Step[] Batches(string? pin = null, long pendingBytes = 0)
     {
         if (pin == Empty) return [];
         try
@@ -41,16 +43,16 @@ internal sealed partial class KnowledgeRepository
             if (config?.Count != 1 || config.GetValueOrDefault("format") != 1)
                 throw AtlasProblem.Invalid("Expected repository format 1.");
             var batches = new List<(Batch Data, string Hash)>();
-            long size = 0;
+            long size = pendingBytes;
             if (Directory.Exists(KnowledgeFolder))
             {
                 Plain(KnowledgeFolder);
                 foreach (var path in Directory.EnumerateFileSystemEntries(KnowledgeFolder))
                 {
                     Plain(path);
-                    if ((size += new FileInfo(path).Length) > 32 * 1024 * 1024)
+                    if ((size += new FileInfo(path).Length) > MaxRepositoryBytes)
                         throw AtlasProblem.Invalid("Repository knowledge exceeds 32 MiB.");
-                    var raw = File.ReadAllText(path).ReplaceLineEndings("\n");
+                    var raw = File.ReadAllText(path).Replace("\r\n", "\n").Replace('\r', '\n');
                     var data = JsonSerializer.Deserialize<Batch>(raw, Format);
                     if (data?.Id is not { Length: 32 } || !data.Id.All(char.IsAsciiHexDigitLower)
                         || Path.GetFileName(path) != data.Id + ".json" || data.Generation < 1
@@ -108,18 +110,28 @@ internal sealed partial class KnowledgeRepository
         if ((steps.LastOrDefault()?.Head ?? Empty) != head) throw AtlasProblem.Conflict("Refresh repository context.");
         int generation = steps.LastOrDefault()?.Data.Generation ?? 0;
         if (generation == int.MaxValue) throw AtlasProblem.Invalid("Generation limit reached.");
+        // Blank form inputs are absent optional fields in the portable wire format.
+        changes = changes.Select(c => c with
+        {
+            Basis = Optional(c.Basis), Check = Optional(c.Check), Limitations = Optional(c.Limitations),
+            AppliesWhen = Optional(c.AppliesWhen), Description = Optional(c.Description),
+            Parent = string.IsNullOrWhiteSpace(c.Parent) ? null : Label(c.Parent)
+        }).ToArray();
         var batch = new Batch(Guid.NewGuid().ToString("N"), generation + 1, info.Created, info.Author, info.Summary, changes);
         var raw = JsonSerializer.Serialize(batch, Format).ReplaceLineEndings("\n") + "\n";
+        var bytes = System.Text.Encoding.UTF8.GetBytes(raw);
+        if (bytes.Length > MaxRepositoryBytes) throw AtlasProblem.Invalid("Repository knowledge exceeds 32 MiB.");
         var next = LibraryText.Hash(head + LibraryText.Hash(raw));
         _ = Replay(steps.Append(new(head, next, batch)));
         Directory.CreateDirectory(KnowledgeFolder);
         Plain(KnowledgeFolder);
         var temp = Path.Join(RepositoryPath, batch.Id + ".tmp");
         using (var stream = File.Open(temp, FileMode.CreateNew, FileAccess.Write))
-            stream.Write(System.Text.Encoding.UTF8.GetBytes(raw));
+            stream.Write(bytes);
         try
         {
-            if (Head("main") != head) throw AtlasProblem.Conflict("Refresh repository context.");
+            if ((Batches(pendingBytes: bytes.Length).LastOrDefault()?.Head ?? Empty) != head)
+                throw AtlasProblem.Conflict("Refresh repository context.");
             File.Move(temp, Path.Join(KnowledgeFolder, batch.Id + ".json"));
         }
         finally { File.Delete(temp); }

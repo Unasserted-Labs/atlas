@@ -42,7 +42,7 @@ public sealed class RepositoryCompatibilityTests
             var head = repo.Head("main");
             Assert.Equal(head, Run("context", "checks").GetProperty("head").GetString());
             var request = new CheckpointRequest(head, "share", Changes: [
-                new("Imports", "link", "", LinkId: id + "-0")]);
+                new("Imports", "link", "", Basis:"", Check:"", Limitations:"", AppliesWhen:"", LinkId: id + "-0")]);
             var saved = repo.Commit("main", "owner", new(null,null,null), request);
             Assert.Equal(saved, repo.Commit("main", "owner", new(null,null,null), request));
             Assert.Equal(saved.Head, Run("context", "checks").GetProperty("head").GetString());
