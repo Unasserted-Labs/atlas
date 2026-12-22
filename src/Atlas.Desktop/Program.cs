@@ -84,7 +84,7 @@ internal static class Program
                 {
                     if (smoke && !mounted)
                     {
-                        Console.Error.WriteLine("React mounted");
+                        Console.WriteLine("ATLAS_MOUNTED");
                         _ = Task.Run(() => { Console.ReadLine(); ui.Post(w.Close); });
                     }
                     mounted = true;

@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import queue
+import threading
 import shutil
 import socket
 import subprocess
@@ -55,6 +57,9 @@ def isolated_environment(directory):
                XDG_CONFIG_HOME=str(directory / "config"), XDG_CACHE_HOME=str(directory / "cache"),
                XDG_DATA_HOME=str(directory / "share"), WEBVIEW2_USER_DATA_FOLDER=str(directory / "webview"),
                MESA_SHADER_CACHE_DISABLE="true", DOTNET_BUNDLE_EXTRACT_BASE_DIR=str(directory / "bundles"), Integrations__AgentPort="0")
+    # Permit the system icon loader's sandbox helper without allowing system Git or dotnet.
+    if os.name != 'nt' and Path('/usr/bin/bwrap').is_file():
+        (empty / 'bwrap').symlink_to('/usr/bin/bwrap')
     assert not any(shutil.which(tool, path=env["PATH"]) for tool in ("git", "node", "dotnet"))
     return env
 
@@ -91,12 +96,23 @@ def exercise(executable, directory):
     port = standalone["free_port"]()
     base = f"http://127.0.0.1:{port}"
     command = [str(executable), "--smoke-test", "--port", str(port), "--data-dir", str(data)]
-    options = dict(cwd=directory, env=env, stdout=subprocess.DEVNULL, stderr=None)
+    options = dict(cwd=directory, env=env, stderr=None)
 
     @contextmanager
     def desktop():
-        process = subprocess.Popen(command, stdin=subprocess.PIPE, **options)
+        process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, **options)
         try:
+            # Kestrel starts before the WebView. Test the actual document before driving
+            # project mutations or reactivating the window during native initialization.
+            ready = queue.Queue()
+            def read_ready():
+                for line in process.stdout:
+                    if line.strip() == b"ATLAS_MOUNTED":
+                        ready.put(True)
+                        return
+                ready.put(False)
+            threading.Thread(target=read_ready, daemon=True).start()
+            assert ready.get(timeout=80), "Application exited before React mounted"
             standalone["wait_ready"](process, base)
             yield
             url = urllib.parse.urlsplit(api(base, "/api/projects")["agentUrl"])
