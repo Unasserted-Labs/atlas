@@ -1,0 +1,19 @@
+{
+  "id": "8b64c2dbb6564cdf8f56cc6abe26b964",
+  "author": "agent",
+  "created": "2026-12-22T15:52:40.180257Z",
+  "generation": 3,
+  "summary": "Distinguish specialist links from ranked results",
+  "changes": [
+    {
+      "specialist": "Desktop",
+      "kind": "discovery",
+      "text": "To display all specialist links, use the owner snapshot at a fixed pin. Ranked search collapses multiple memberships into one hit per lesson ID.",
+      "basis": "KnowledgeViews.Index projects a record per membership. Rank applies DistinctBy on the record ID. A linked correction follows all memberships in KnowledgeRepository.",
+      "sources": [
+        "src/Atlas.Api/Continuity/KnowledgeViews.cs",
+        "src/Atlas.Api/Continuity/KnowledgeRepository.cs"
+      ]
+    }
+  ]
+}

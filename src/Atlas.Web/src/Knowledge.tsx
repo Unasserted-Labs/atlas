@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { FilePlus2, FolderTree, GitBranch, GitCompare, GitFork, Link2, Plus, Search } from 'lucide-react';
+import { FolderTree, GitBranch, GitFork, Folder } from 'lucide-react';
 import { Modal } from './Dialogs';
 import { errorMessage, post } from './api';
 import { kinds, short, time, useQuery, type Entry, type History, type Overview, type ProjectSetup, type Records, type Specialist } from './projectApi';
@@ -15,7 +15,7 @@ function Pager({offset, next, step, move}: {offset: number; next?: number | null
   </div>;
 }
 
-function Directory({topics, selected, select}: {
+export function Directory({topics, selected, select}: {
   topics: Specialist[]; selected: string; select: (name: string) => void;
 }) {
   const groups = new Map<string, Specialist[]>();
@@ -27,7 +27,7 @@ function Directory({topics, selected, select}: {
   const children = (name = ''): React.ReactNode => groups.get(name)?.map(t =>
     <li key={t.id}>
       <button aria-pressed={selected === t.name} onClick={() => select(t.name)} title={t.description}>
-        <span>{t.name}</span><small>{t.count}</small>
+        <Folder size={15}/><span>{t.name}</span><small>{t.count}</small>
       </button>
       {groups.has(t.name) && <ul>{children(t.name)}</ul>}
     </li>);
@@ -38,70 +38,7 @@ function Directory({topics, selected, select}: {
   </aside>;
 }
 
-export function Knowledge({base, data, locked, refresh, setup}: Workspace & {setup: () => void}) {
-  const [offset, setOffset] = useState(0);
-  const [specialist, setSpecialist] = useState('');
-  const [filters, setFilters] = useState<{query?: string; kind?: string; includeHistory?: boolean}>({});
-  const [checking, setChecking] = useState<Entry>();
-  const [editing, setEditing] = useState<Entry | 'new'>();
-  const [linking, setLinking] = useState<Entry>();
-  const {data: result, error} = useQuery<Records>(base + '/find', {
-    pin: data.head, offset, limit: 12, specialist: specialist || undefined, ...filters
-  });
-  const select = (name: string) => {setSpecialist(name); setOffset(0);};
-  return <>
-    {data.head === 'empty' ? <div className="empty-knowledge">
-      <FilePlus2 size={30}/><h2>No checkpoints on this branch</h2>
-      <p>When Codex saves its first lesson, the specialist tree will appear here. You can also add a lesson yourself.</p>
-      {!locked && <button className="button primary" onClick={() => setEditing('new')}><Plus size={15}/>Add lesson</button>}
-      <button className="button secondary" onClick={setup}>Check connection</button>
-    </div> :
-      <div className="knowledge-layout">
-        <Directory topics={data.specialists} selected={specialist} select={select}/>
-        <div>
-          <div className="sp-actions section-heading">
-            <h2>{specialist || 'All lessons'}</h2>
-            {!locked && <button className="button primary" onClick={() => setEditing('new')}><Plus size={15}/>Add lesson</button>}
-          </div>
-          <form className="sp-actions knowledge-search" onSubmit={event => {
-            event.preventDefault();
-            const form = new FormData(event.currentTarget);
-            setFilters({query: String(form.get('query')).trim() || undefined, kind: String(form.get('kind')) || undefined,
-              includeHistory: form.has('history')});
-            setOffset(0);
-          }}>
-            <input aria-label="Search expertise" name="query" type="search" placeholder="Text, aliases or paths"/>
-            <select name="kind" aria-label="Filter by kind"><option value="">All kinds</option>{kinds.map(k => <option key={k}>{k}</option>)}</select>
-            <button className="button secondary"><Search size={14}/>Search</button>
-            <label className="checkbox-field"><input name="history" type="checkbox"/>Include superseded lessons</label>
-          </form>
-          {error ? <p role="alert">{error}</p> : !result ? <p role="status">Reading checkpoint…</p> :
-            !result.records.length ? <p>No matching lessons at this checkpoint.</p> : <>
-              {result.records.map(entry => <article key={entry.specialist + entry.id} className="knowledge-record">
-                <div className="sp-actions"><strong>{entry.kind}</strong><small>{entry.specialist}{!entry.active && ' · Superseded'}</small></div>
-                <p>{entry.text}</p>
-                <div className="sp-actions">
-                  <button className="sp-chip" onClick={() => setChecking(entry)}>View evidence</button>
-                  {!locked && entry.active && <button className="sp-chip" onClick={() => setLinking(entry)}>
-                    <Link2 size={14}/>Link to specialist
-                  </button>}
-                  {filters.query && entry.reason && <small>Matched {entry.reason}</small>}
-                </div>
-              </article>)}
-              <Pager offset={offset} next={result.nextOffset} step={12} move={setOffset}/>
-            </>}
-        </div>
-      </div>}
-    {checking && <Evidence base={base} pin={data.head} specialist={checking.specialist} id={checking.id} close={() => setChecking(undefined)}
-      correct={locked ? undefined : entry => {setChecking(undefined); setEditing(entry);}}/>}
-    {editing && <RecordEditor repositoryMode={data.repositoryMode} base={base} initial={editing === 'new' ? undefined : editing} topics={data.specialists}
-      selected={specialist} head={data.head} close={() => setEditing(undefined)} refresh={refresh}/>}
-    {linking && <LinkLesson base={base} head={data.head} entry={linking} topics={data.specialists}
-      close={() => setLinking(undefined)} refresh={refresh}/>}
-  </>;
-}
-
-function Evidence({base, pin, id, specialist, close, correct}: {
+export function Evidence({base, pin, id, specialist, close, correct}: {
   base: string; pin: string; id: string; specialist: string; close: () => void; correct?: (entry: Entry) => void;
 }) {
   const [selected, setSelected] = useState(id);
@@ -134,7 +71,7 @@ function Evidence({base, pin, id, specialist, close, correct}: {
 }
 
 interface DialogProps { base: string; head: string; close: () => void; refresh: () => void }
-function RecordEditor({repositoryMode, base, head, topics, selected, initial, close, refresh}: DialogProps & {
+export function RecordEditor({repositoryMode, base, head, topics, selected, initial, close, refresh}: DialogProps & {
   repositoryMode?: boolean; topics: Specialist[]; selected: string; initial?: Entry;
 }) {
   const [text, setText] = useState('');
@@ -194,7 +131,7 @@ function RecordEditor({repositoryMode, base, head, topics, selected, initial, cl
   </Modal>;
 }
 
-function LinkLesson({base, head, entry, topics, close, refresh}: DialogProps & {entry: Entry; topics: Specialist[]}) {
+export function LinkLesson({base, head, entry, topics, close, refresh}: DialogProps & {entry: Entry; topics: Specialist[]}) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const retry = useRef({name: '', key: ''});
@@ -220,34 +157,7 @@ function LinkLesson({base, head, entry, topics, close, refresh}: DialogProps & {
   </Modal>;
 }
 
-export function HistoryPanel({base, data, inspect}: Pick<Workspace, 'base' | 'data'> & {inspect: (id: string) => void}) {
-  const [offset, setOffset] = useState(0);
-  const [comparison, setComparison] = useState<{from: string; to: string}>();
-  const {data: history, error} = useQuery<History>(base + '/history', {pin: data.head, offset, limit: 12});
-  return <div className="checkpoint-history">
-    {error && <p role="alert">{error}</p>}
-    {history?.commits.length === 0 && <p>No checkpoints on this branch yet.</p>}
-    {history?.commits.map(commit => <article key={commit.id}>
-      <div className="sp-actions"><strong>{commit.summary}</strong>
-        <code title={commit.id}>{short(commit.id)}</code></div>
-      <small>{time(commit.created)} · {commit.author}
-        {commit.git?.revision && ' · Git ' + short(commit.git.revision)}
-        {commit.git?.revision && (commit.git.dirty ? ' · Modified' : commit.git?.dirty == null ? ' · Working tree state unknown' : ' · Clean')}</small>
-      {commit.parents.length > 0 && <p>Based on {commit.parents.map(short).join(' + ')}</p>}
-      <div className="sp-actions">
-        <button className="sp-chip" onClick={() => inspect(commit.id)}>Inspect checkpoint</button>
-        <button className="sp-chip" onClick={() => setComparison({from: commit.parents[0] || 'empty', to: commit.id})}>
-          <GitCompare size={14}/>View changes</button>
-        {commit.id !== data.head && <button className="sp-chip" onClick={() => setComparison({from: commit.id, to: data.head})}>
-          Compare with current</button>}
-      </div>
-    </article>)}
-    <Pager offset={offset} next={history?.nextOffset} step={12} move={setOffset}/>
-    {comparison && <Comparison base={base} head={data.head} {...comparison} close={() => setComparison(undefined)}/>}
-  </div>;
-}
-
-function Comparison({base, head, from, to, close}: Pick<DialogProps,'base'|'head'|'close'> & {from: string; to: string}) {
+export function Comparison({base, head, from, to, close}: Pick<DialogProps,'base'|'head'|'close'> & {from: string; to: string}) {
   const [offset, setOffset] = useState(0);
   const {data, error} = useQuery<History>(base + '/history', {pin: head, from, to, offset, limit: 24});
   return <Modal title="Checkpoint changes" subtitle={short(from) + ' → ' + short(to)} onClose={close}>

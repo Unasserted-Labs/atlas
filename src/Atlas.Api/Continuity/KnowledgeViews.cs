@@ -49,6 +49,19 @@ internal sealed partial class KnowledgeRepository
             Branches = Branches(), Specialists = outline };
     }
 
+    // Owner views need every specialist membership. Ranked search deliberately deduplicates lessons.
+    public object SnapshotPage(string head, KnowledgeQuery query)
+    {
+        var index = Index(head);
+        var records = index.Records.Skip(query.Offset).Take(query.Limit).ToArray();
+        return new
+        {
+            Head = head, Records = records,
+            Topics = query.Offset == 0 ? index.Directory : null,
+            NextOffset = Next(query.Offset, records.Length, index.Records.Length)
+        };
+    }
+
     private static int? Next(int offset, int count, int total) => (long)offset + count < total ? offset + count : null;
 
     private sealed record Hit(KnowledgeRecord Record, double Score, string Reason);

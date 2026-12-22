@@ -132,7 +132,7 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await page.getByRole('button', {name: /^Inventory demo/}).click();
     await expect(button('Resume access')).toBeVisible();
     await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toHaveCount(0);
-    await expect(page.getByText('Compare the frame times.')).toBeVisible();
+    await expect(page.getByRole('article').getByText('Compare the frame times.')).toBeVisible();
     await expect(button('Worktree')).toHaveCount(0);
     await expect(button('Fork')).toBeVisible();
     await button('Resume access').click();
@@ -179,7 +179,7 @@ test('tracked Codex settings stay untouched and connecting the project still suc
     await expect(page.getByRole('button', {name:'Set up Codex Desktop'})).toHaveCount(0);
     await expect(page.getByRole('alert')).toHaveCount(0);
     expect(readFileSync(config, 'utf8')).toBe('# shared');
-    await page.getByRole('button', {name:'Expertise', exact:true}).click();
+    await page.getByRole('button', {name:'Explorer', exact:true}).click();
     await expect(page.getByRole('button', {name:'Add lesson'})).toBeVisible();
   } finally {
     if (url) await request.post(url + '/delete', {data:{}});

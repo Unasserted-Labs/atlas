@@ -9,11 +9,13 @@
     <ServerGarbageCollection>false</ServerGarbageCollection>
     <NuGetLockFilePath>$(MSBuildProjectDirectory)/obj/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
   </PropertyGroup>
+  <PropertyGroup>
+    <FrameVersion Condition="'$(FrameVersion)' == ''">0.1.0-dev.5</FrameVersion>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Atlas.Api/Atlas.Api.csproj" AdditionalProperties="AtlasDesktopBuild=true" />
-    <PackageReference Include="UnassertedLabs.Frame" Version="[0.1.0-dev.4]" />
-    <PackageReference Include="UnassertedLabs.Frame.PhotinoX" Version="[0.1.0-dev.4]" />
-    <PackageReference Include="UnassertedLabs.Frame.AspNetCore" Version="[0.1.0-dev.4]" />
+    <PackageReference Include="UnassertedLabs.Frame.Desktop" Version="[$(FrameVersion)]" />
+    <PackageReference Include="UnassertedLabs.Frame.AspNetCore" Version="[$(FrameVersion)]" />
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <None Update="app/atlas.png" Link="atlas.png" CopyToOutputDirectory="PreserveNewest" />
     <None Update="atlas.ico" CopyToOutputDirectory="PreserveNewest" />

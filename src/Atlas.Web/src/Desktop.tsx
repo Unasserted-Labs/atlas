@@ -14,7 +14,7 @@ const controls = [
 type Action = typeof controls[number][0];
 export interface Desktop {
   readonly ready: boolean;
-  call(command: Exclude<Action, 'reload'> | 'openBrowser' | 'chooseFolder' | 'mounted'): Promise<string | null>;
+  call(command: Exclude<Action, 'reload'> | 'openBrowser' | 'chooseFolder' | 'chooseFile' | 'notify' | 'focusTask' | 'closeTask' | 'mounted'): Promise<string | null>;
 }
 
 declare global {

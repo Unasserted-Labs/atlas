@@ -45,7 +45,7 @@ test('project history, corrections, read-only pins and branches are usable with 
     await button('Previous lesson').click();
     await expect(page.getByRole('dialog')).toContainText(original);
     await button('Close dialog').click();
-    await button('History').click();
+    await button('Timeline').click();
     await page.getByRole('article').filter({hasText: 'Initial experiment'}).getByText('Inspect checkpoint').click();
     await expect(page.getByText(original)).toBeVisible();
     await expect(page.getByText(revised)).toHaveCount(0);
@@ -69,17 +69,17 @@ test('project history, corrections, read-only pins and branches are usable with 
     await field('Lesson').fill('Alternative pagination check.');
     await button('Save checkpoint').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
-    await expect(page.getByText('Alternative pagination check.')).toBeVisible();
+    await expect(page.getByRole('article').getByText('Alternative pagination check.')).toBeVisible();
     await field('Expertise branch').selectOption('main');
     await button('Switch branch').click();
     await expect(field('Expertise branch')).toHaveValue('main');
     await expect(page.getByText(revised)).toBeVisible();
     await expect(page.getByText('Alternative pagination check.')).toHaveCount(0);
-    await button('History').click();
+    await button('Timeline').click();
     await page.getByRole('article').first().getByText('View changes').click();
     await expect(page.getByRole('dialog')).toContainText('Inventory');
     await button('Close dialog').click();
-    await button('Expertise').click();
+    await button('Explorer').click();
     await button('Link to specialist').click();
     await field('Target specialist').fill('Shipping');
     await button('Save link').click();
@@ -98,7 +98,7 @@ test('project history, corrections, read-only pins and branches are usable with 
       await field('Local path to trusted expertise repository').fill(repositoryPath);
       await button('Connect project').click();
       await expect(page.getByRole('heading', {name:'MCP and hooks installed'})).toBeVisible();
-      await button('Expertise').click();
+      await button('Explorer').click();
       await expect(page.getByRole('heading', {name:'Portable copy'})).toBeVisible();
       await expect(button('Worktree')).toHaveCount(0);
       await page.getByRole('button', {name: /^Shipping/}).click();
@@ -158,7 +158,7 @@ test('repository setup and a minimal Desktop lesson travel to the portable reade
     base = '/api/projects/' + project.id;
     expect(project.repositoryMode).toBeTruthy();
     await button('I’ve saved the token').click();
-    await button('Expertise').click();
+    await button('Explorer').click();
     await button('Add lesson').click();
     await page.getByLabel('Specialist', {exact: true}).fill('Build');
     await page.getByRole('textbox', {name: 'Lesson', exact: true}).fill('Activate the incremental build.');

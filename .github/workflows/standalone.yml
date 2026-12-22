@@ -7,6 +7,8 @@ on:
       - 'src/Atlas.Api/**'
       - 'src/Atlas.Desktop/**'
       - 'scripts/smoke-desktop.py'
+      - 'scripts/windows-desktop.py'
+      - 'scripts/tray-lifetime.py'
       - 'scripts/prepare-frame.py'
       - 'scripts/publish-desktop.py'
       - 'NuGet.Config'
@@ -24,6 +26,8 @@ on:
       - 'src/Atlas.Api/**'
       - 'src/Atlas.Desktop/**'
       - 'scripts/smoke-desktop.py'
+      - 'scripts/windows-desktop.py'
+      - 'scripts/tray-lifetime.py'
       - 'scripts/prepare-frame.py'
       - 'scripts/publish-desktop.py'
       - 'NuGet.Config'
@@ -91,12 +95,20 @@ jobs:
         timeout-minutes: 5
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-0 libnotify4 xvfb xauth
+          sudo apt-get install -y libwebkit2gtk-4.1-0 libnotify4 xvfb xauth xdotool openbox python3-xlib x11-utils
           xvfb-run -a python scripts/smoke-desktop.py artifacts/desktop/AtlasDesktop-linux-x64/AtlasDesktop
+          export PYTHONPATH="$(echo .frame/*/benchmarks)"
+          dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1100x24" bash -c 'openbox & sleep 1; /usr/bin/python3 scripts/tray-lifetime.py artifacts/desktop/AtlasDesktop-linux-x64/AtlasDesktop'
+      - name: Publish and exercise renderer with alternate FRAME backend
+        if: runner.os == 'Linux'
+        run: python3 .frame/*/eng/probe.py src/Atlas.Desktop AtlasDesktop 5188
       - name: Run packaged WebView2
         if: runner.os == 'Windows'
         timeout-minutes: 5
-        run: python scripts/smoke-desktop.py artifacts/desktop/AtlasDesktop-win32-x64/AtlasDesktop.exe
+        shell: bash
+        run: |
+          python scripts/smoke-desktop.py artifacts/desktop/AtlasDesktop-win32-x64/AtlasDesktop.exe
+          python scripts/windows-desktop.py artifacts/desktop/AtlasDesktop-win32-x64
       - name: Preserve Linux executable permissions
         if: runner.os == 'Linux'
         run: tar -C artifacts/desktop -czf artifacts/AtlasDesktop-linux-x64.tar.gz AtlasDesktop-linux-x64

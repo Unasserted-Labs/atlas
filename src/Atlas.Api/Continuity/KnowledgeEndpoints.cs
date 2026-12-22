@@ -4,10 +4,11 @@ namespace Atlas.Api.Continuity;
 
 internal static class KnowledgeEndpoints
 {
+    public sealed record Reference(string Path);
     public sealed record ForkRequest(string Name, string Pin);
     public sealed record WorktreeRequest(string Root, string Branch, string Pin, bool Existing = false);
     internal static readonly string[] AgentReads = ["context", "search", "inspect", "history"];
-    private static readonly string[] OwnerReads = ["open", "find", "read", "history"];
+    private static readonly string[] OwnerReads = ["open", "snapshot", "tip", "find", "read", "history"];
 
     private static string OwnerPin(Project p, KnowledgeRepository repo, string? requested)
     {
@@ -32,6 +33,8 @@ internal static class KnowledgeEndpoints
                 if (operation == "context") hooks.Fetched(input.Handle, project);
                 return result;
             }
+            if (operation == "snapshot") return repo.SnapshotPage(head, input);
+            if (operation == "tip") return new { Head = head };
             if (operation == "open") return repo.Open(head, project, git!, hooks.Health(project));
             return operation == "history" ? repo.History(head, input) : repo.Search(head, input, operation == "read", project.Root, git?.Revision, roots);
         });
@@ -73,6 +76,15 @@ internal static class KnowledgeEndpoints
         foreach (var name in OwnerReads)
             group.MapPost("/{id}/" + name, (string id, KnowledgeQuery input, ProjectRegistry projects, CancellationToken ct) =>
                 Read(projects, Binding(projects, id), name, input, true, ct));
+        group.MapPost("/{id}/evidence", (string id, Reference input, ProjectRegistry projects) =>
+            projects.WithKnowledge(id, null, (project, _, _, roots) =>
+            {
+                if (string.IsNullOrWhiteSpace(input.Path) || input.Path.Length > 512 ||
+                    Path.IsPathRooted(input.Path) || !ChangePaths.Candidate(input.Path) ||
+                    EvidenceFiles.Missing(project.Root, [input.Path], roots, requireFile: true).Length != 0)
+                    throw AtlasProblem.Invalid("Choose an accessible file inside this project.");
+                return new { Available = true };
+            }));
         group.MapPost("/{id}/checkpoint", (string id, CheckpointRequest input, ProjectRegistry projects, CancellationToken ct) =>
             Write(projects, Binding(projects, id), input, true, ct));
         group.MapPost("/{id}/options", (string id, ProjectOptions input, ProjectRegistry projects) => projects.Configure(id, input));
