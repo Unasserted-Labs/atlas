@@ -1,0 +1,20 @@
+{
+  "id": "0ab215875a83420fb83af9ef9f0d1aeb",
+  "author": "agent",
+  "created": "2026-12-22T16:25:59.927545Z",
+  "generation": 4,
+  "summary": "Engineering finding",
+  "changes": [
+    {
+      "specialist": "Desktop packaging",
+      "kind": "decision",
+      "text": "DesktopSession owns ATLAS activation and the tray. Only the owner starts AtlasHost. The disposable --window role reads the bound loopback port on stdin and signals full quit by exit code. Preserve the separate stdio adapter under resources.",
+      "basis": "Keeping listeners in the owner allows the WebView to exit while Codex stays connected. The packaged smoke exercises the adapter separately.",
+      "sources": [
+        "src/Atlas.Desktop/Program.cs",
+        "scripts/tray-lifetime.py",
+        "scripts/smoke-desktop.py"
+      ]
+    }
+  ]
+}

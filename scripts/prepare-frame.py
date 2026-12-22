@@ -2,8 +2,12 @@
 from pathlib import Path
 import subprocess
 import sys
+import os
+import re
 
-commit = '8fc8639f93c37062a7d8479ab46911e75375717f'
+commit = os.environ.get('FRAME_REVISION', '34af220f34386865c9ae5bc6034158e5d0668ba3')
+if not re.fullmatch('[a-f0-9]{40}', commit):
+    sys.exit('Expected a full FRAME revision.')
 remote = 'https://github.com/Unasserted-Labs/frame.git'
 root = Path(__file__).resolve().parents[1] / '.frame'
 source = root / commit
