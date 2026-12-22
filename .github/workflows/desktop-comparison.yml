@@ -43,10 +43,12 @@ jobs:
           export APP="$PWD/artifacts/baseline/artifacts/desktop/AtlasDesktop-linux-x64"
           du -sb "$APP/resources/atlas-git"
           du -sb "$APP"
-          # Report native startup diagnostics on this empty profile without retaining app logs.
-          mkdir -p "$RUNNER_TEMP/control"
-          timeout 10 xvfb-run -a "$APP/AtlasDesktop" --user-data-dir="$RUNNER_TEMP/control" --data-dir "$RUNNER_TEMP/control" --port 5186 2>&1 | grep -iE 'fatal|sandbox|missing shared' || true
           tar -czf - -C "$APP" . | wc -c
+          # ZIP extraction loses the sandbox helper's SUID metadata. Use the runner's
+          # installed, root-owned Chrome helper for the control. Never disable sandboxing.
+          helper=/opt/google/chrome/chrome-sandbox
+          test -u "$helper" && test "$(stat -c %u "$helper")" = 0 || exit 1
+          ln -sf "$helper" "$APP/chrome-sandbox"
           xvfb-run -a -s "-screen 0 1600x1100x24" bash -c 'openbox & sleep 1; python3 .frame/*/benchmarks/bench_apps.py atlas "$APP/AtlasDesktop" electron' | tee artifacts/electron.ndjson
       - uses: actions/upload-artifact@v4
         if: always()

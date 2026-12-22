@@ -13,6 +13,8 @@ without installing ATLAS. Anyone who can clone the repository can read its lesso
 
 ## Install
 
+The downloads below are the released beta. See [Desktop builds](docs/desktop.md) for the FRAME development build and its system WebView requirements.
+
 | Package | Windows x64 | Linux x64 |
 | --- | --- | --- |
 | **Desktop** · includes folder picker | [Download ZIP](https://github.com/Unasserted-Labs/atlas/releases/download/v0.4.0-beta.1/AtlasDesktop-win-x64.zip) | [Download tar.gz](https://github.com/Unasserted-Labs/atlas/releases/download/v0.4.0-beta.1/AtlasDesktop-linux-x64.tar.gz) |

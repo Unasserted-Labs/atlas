@@ -1,8 +1,12 @@
 # Running and building ATLAS
 
-Follow the [installation table](../README.md#install) for packaged builds. The Windows and Linux x64 beta builds are unsigned. Use the linked releases for downloads. Linux desktop needs a graphical session and the system libraries required by Chromium. Run as an ordinary user. Use the standalone browser build on hosts without Electron support.
+This branch builds ATLAS Desktop with [FRAME](https://github.com/Unasserted-Labs/frame/pull/1). Existing beta downloads still use the earlier shell. Use the unsigned desktop build from the **Standalone executable** workflow to try this branch. Windows x64 requires the WebView2 Runtime. On Linux x64 install libwebkit2gtk-4.1-0, libgtk-3 and libnotify4 and use a graphical session. Browser and headless installations need no desktop dependencies.
 
-ATLAS Desktop starts its own packaged `Atlas` service, waits for readiness over a private pipe and stops it on exit. The renderer uses a sandbox, context isolation and no Node integration. If you previously ran a standalone copy, close that process before launching the desktop app with the same data or port.
+Desktop embeds the API in its own process and enters the native loop on the main thread after the loopback listener starts. The window loads only the owned address. Closing it stops the API and its agent listener. A second launch activates the first window without forwarding arguments. Close any standalone copy using the same data directory or port before launching Desktop.
+
+Keep the resources directory beside AtlasDesktop. The headless Atlas executable and its bundled Git remain there because previously installed Codex configurations can reference that path. Using a separate executable preserves stdio behavior and avoids requiring GTK or WebView2 for hooks. Two self-contained executables duplicate part of the runtime on disk. Only the desktop host runs continuously.
+
+FRAME serves its script from the local application under a same-origin CSP. Folder selection returns one path or cancellation. Open in browser targets the running local server. Closing the desktop ends that session. Use the window controls or Ctrl+R, Ctrl+Q, F11, Ctrl+plus, Ctrl+minus and Ctrl+0. Standard editing shortcuts stay with the WebView.
 
 ## Local configuration
 
@@ -47,10 +51,11 @@ Run `./scripts/publish-standalone.sh linux-x64` on Linux or `./scripts/publish-s
 
 ```sh
 python3 scripts/smoke-standalone.py artifacts/standalone/linux-x64/Atlas
-npm --prefix src/Atlas.Desktop ci --ignore-scripts
-npm --prefix src/Atlas.Desktop test
-npm --prefix src/Atlas.Desktop run package
-node --test tests/Atlas.Browser/desktop-smoke.mjs
+python3 scripts/prepare-frame.py
+python3 scripts/publish-desktop.py linux-x64
+xvfb-run -a python3 scripts/smoke-desktop.py artifacts/desktop/AtlasDesktop-linux-x64/AtlasDesktop
 ```
 
-The desktop package appears under `artifacts/desktop/`. CI verifies standalone restart, embedded assets, legacy file preservation, real MCP stdio, desktop startup, isolation and shutdown on both platforms. Run the [Desktop pilot](../README.md#evaluate) separately to evaluate agent behavior.
+On Windows use Python with win-x64 and run the smoke against artifacts/desktop/AtlasDesktop-win32-x64/AtlasDesktop.exe without xvfb-run. The prepare step fetches exactly the FRAME revision recorded in scripts/prepare-frame.py. It creates a local NuGet source in .frame/feed. Source mapping keeps those packages separate from the public feed. No existing FRAME checkout is needed. The API, portable tooling and standalone publish remain independently buildable.
+
+The packaged check uses an isolated data directory and a desktop-only smoke flag. The application waits for a mounted React document and a private stdin signal before closing. The test verifies CSP, activation, private Git, generated Codex commands, restart, real MCP retrieval and release of both ports. Use a real desktop session for accessibility and interactive picker testing.

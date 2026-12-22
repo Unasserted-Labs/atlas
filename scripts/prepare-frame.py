@@ -3,7 +3,7 @@ from pathlib import Path
 import subprocess
 import sys
 
-commit = 'e831b48cc55e42ec75a2d42d6f1b22dce17f265d'
+commit = '86ff0797905af6767f0750820e0f4fd757661240'
 remote = 'https://github.com/Unasserted-Labs/frame.git'
 root = Path(__file__).resolve().parents[1] / '.frame'
 source = root / commit

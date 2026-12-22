@@ -17,7 +17,13 @@ internal static class Program
                 : "ATLAS could not start. Check the installation, data directory and local port.";
             if (OperatingSystem.IsWindows() && !args.Contains("--smoke-test"))
                 MessageBoxW(0, message, "ATLAS", 0x10);
-            else Console.Error.WriteLine($"{message} ({error.GetType().Name})");
+            else
+            {
+                Console.Error.WriteLine($"{message} ({error.GetType().Name})");
+                if (args.Contains("--smoke-test"))
+                    for (Exception? e = error; e != null; e = e.InnerException)
+                        Console.Error.WriteLine($"Smoke failure {e.GetType().Name} in {e.TargetSite?.DeclaringType?.Name}.{e.TargetSite?.Name}");
+            }
             return 1;
         }
     }
@@ -49,9 +55,11 @@ internal static class Program
         using var deadline = new CancellationTokenSource();
         if (smoke) deadline.CancelAfter(TimeSpan.FromSeconds(75));
         var mounted = false;
+        if (smoke) Console.Error.WriteLine("Owner elected and host built");
         var result = web.RunDesktop(app, ui =>
         {
             var origin = web.DesktopOrigin();
+            if (smoke) Console.Error.WriteLine("WebView loop started");
             var options = new WindowOptions("ATLAS", origin, 1320, 900)
             {
                 MinWidth = 800, MinHeight = 560,
@@ -61,6 +69,7 @@ internal static class Program
             };
             main = ui.Open("main", options, w =>
             {
+                if (smoke) w.Ready += () => Console.Error.WriteLine("Local document loaded");
                 var zoom = 100;
                 var full = false;
                 string? SetZoom(int next) { w.SetZoom(zoom = Math.Clamp(next, 50, 200)); return null; }
@@ -74,7 +83,10 @@ internal static class Program
                 w.Bind("mounted", () =>
                 {
                     if (smoke && !mounted)
+                    {
+                        Console.Error.WriteLine("React mounted");
                         _ = Task.Run(() => { Console.ReadLine(); ui.Post(w.Close); });
+                    }
                     mounted = true;
                     return "ok";
                 });

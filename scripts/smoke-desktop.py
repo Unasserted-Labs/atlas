@@ -60,18 +60,23 @@ def isolated_environment(directory):
 
 def check_released(port):
     deadline = time.monotonic() + 10
-    while True:
-        with socket.socket() as probe:
-            if os.name != "nt":
+    address = ("127.0.0.1", port)
+    while time.monotonic() < deadline:
+        # Distinguish an active listener from a closed connection in TIME_WAIT.
+        with socket.socket() as client:
+            client.settimeout(.25)
+            listening = client.connect_ex(address) == 0
+        if not listening:
+            with socket.socket() as probe:
                 probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
-            try:
-                probe.bind(("127.0.0.1", port))
-                probe.listen(1)
-                return
-            except OSError:
-                if time.monotonic() >= deadline:
-                    raise AssertionError("ATLAS did not release its loopback port") from None
-                time.sleep(.1)
+                try:
+                    probe.bind(address)
+                    probe.listen(1)
+                    return
+                except OSError:
+                    pass
+        time.sleep(.1)
+    raise AssertionError("ATLAS did not release its loopback port")
 
 
 def exercise(executable, directory):
@@ -85,7 +90,7 @@ def exercise(executable, directory):
     port = standalone["free_port"]()
     base = f"http://127.0.0.1:{port}"
     command = [str(executable), "--smoke-test", "--port", str(port), "--data-dir", str(data)]
-    options = dict(cwd=directory, env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    options = dict(cwd=directory, env=env, stdout=subprocess.DEVNULL, stderr=None)
 
     @contextmanager
     def desktop():
@@ -148,6 +153,17 @@ if __name__ == "__main__":
     args = parser.parse_args()
     if not __debug__:
         parser.error("Enable Python assertions for desktop smoke tests")
-    with tempfile.TemporaryDirectory(prefix="atlas-desktop-") as temporary:
-        exercise(args.executable.resolve(strict=True), Path(temporary).resolve())
+    temporary = tempfile.TemporaryDirectory(prefix="atlas-desktop-")
+    try:
+        exercise(args.executable.resolve(strict=True), Path(temporary.name).resolve())
+    finally:
+        # WebView2 helper processes can briefly hold profile files after the host exits.
+        for attempt in range(51):
+            try:
+                temporary.cleanup()
+                break
+            except PermissionError:
+                if attempt == 50:
+                    raise
+                time.sleep(.2)
     print("PASS packaged FRAME mount, CSP, activation, private Git, restart, MCP and port release")
