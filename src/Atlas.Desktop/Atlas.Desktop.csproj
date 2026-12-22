@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>AtlasDesktop</AssemblyName>
+    <ApplicationIcon>atlas.ico</ApplicationIcon>
+    <PublishSingleFile>true</PublishSingleFile>
+    <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <NuGetLockFilePath>$(MSBuildProjectDirectory)/obj/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Atlas.Api/Atlas.Api.csproj" AdditionalProperties="AtlasDesktopBuild=true" />
+    <PackageReference Include="UnassertedLabs.Frame" Version="[0.1.0-dev.1]" />
+    <PackageReference Include="UnassertedLabs.Frame.PhotinoX" Version="[0.1.0-dev.1]" />
+    <PackageReference Include="UnassertedLabs.Frame.AspNetCore" Version="[0.1.0-dev.1]" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <None Update="app/atlas.png" Link="atlas.png" CopyToOutputDirectory="PreserveNewest" />
+    <None Update="atlas.ico" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

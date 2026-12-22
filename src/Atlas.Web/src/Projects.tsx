@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Check, CirclePause, Copy, FolderOpen, GitBranch, History, Monitor, Pause, Play, Plus, RefreshCw, Settings2, Waypoints } from 'lucide-react';
 import { errorMessage, post, request } from './api';
 import { AtlasMark, Modal } from './Dialogs';
+import { DesktopControls, useDesktop, type Desktop } from './Desktop';
 import { applyTheme, readTheme, type ThemeMode } from './theme';
 import { short, time, useQuery, type Project, type ProjectSetup, type Overview, type Options } from './projectApi';
 import { Knowledge, Branches, HistoryPanel } from './Knowledge';
@@ -34,27 +35,21 @@ const permissions = (form: FormData) => ({
   writable: form.has('writable'), autoContinue: form.has('writable') && form.has('autoContinue'),
 });
 
-declare global {
-  interface Window {
-    atlasDesktop?: {chooseFolder: () => Promise<string | null>};
-  }
-}
-
-function ProjectFields({busy, setBusy, setError}: {
+function ProjectFields({desktop, busy, setBusy, setError}: {
+  desktop?: Desktop;
   busy: boolean; setBusy: (busy: boolean) => void; setError: (error: string) => void;
 }) {
   const [root, setRoot] = useState('');
   const [name, setName] = useState<string>();
   const [repositoryMode, setRepositoryMode] = useState(false);
   const [clonePath, setClonePath] = useState('');
-  const picker = window.atlasDesktop?.chooseFolder;
   const suggestedName = root.split(/[\\/]/).filter(Boolean).at(-1)?.trim().slice(0, 100) ?? '';
   async function pick(setPath: (value: string) => void) {
-    if (!picker || busy) return;
+    if (!desktop || busy) return;
     setBusy(true);
     setError('');
     try {
-      const path = await picker();
+      const path = await desktop.call('chooseFolder');
       if (path) setPath(path);
     } catch {
       setError('Could not open the folder picker. Enter the full folder path instead.');
@@ -71,8 +66,8 @@ function ProjectFields({busy, setBusy, setError}: {
       <div>
         <input id="project-root" name="root" required maxLength={4096} value={root} title={root}
           onChange={e => setRoot(e.target.value)} autoComplete="off" spellCheck={false}
-          placeholder={picker ? 'Choose a folder or enter its full path' : 'Enter the full path to your project folder'}/>
-        {picker && <button type="button" className="button secondary" disabled={busy}
+          placeholder={desktop ? 'Choose a folder or enter its full path' : 'Enter the full path to your project folder'}/>
+        {desktop && <button type="button" className="button secondary" disabled={busy}
           aria-label="Browse for project folder" onClick={() => void pick(setRoot)}><FolderOpen size={16}/>Browse…</button>}
       </div>
     </div>
@@ -90,7 +85,7 @@ function ProjectFields({busy, setBusy, setError}: {
           <input id="expertise-folder" name="clonePath" maxLength={4096} value={clonePath} title={clonePath}
             onChange={e => setClonePath(e.target.value)} autoComplete="off" spellCheck={false}
             placeholder="Full path to an ATLAS expertise repository"/>
-          {picker && <button type="button" className="button secondary" disabled={busy}
+          {desktop && <button type="button" className="button secondary" disabled={busy}
             aria-label="Browse for expertise repository" onClick={() => void pick(setClonePath)}><FolderOpen size={16}/>Browse…</button>}
         </div>
       </div>
@@ -105,6 +100,7 @@ export default function Projects() {
   const [selected, setSelected] = useState('');
   const [token, setToken] = useState('');
   const [loading, setLoading] = useState(true);
+  const desktop = useDesktop(!loading);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>('Expertise');
@@ -145,6 +141,7 @@ export default function Projects() {
         </button>)}
       </nav>
       <div className="sp-links">
+        {desktop && <DesktopControls desktop={desktop}/>}
         <select aria-label="Appearance" defaultValue={readTheme()} onChange={e => applyTheme(e.target.value as ThemeMode)}>
           <option value="system">System theme</option><option value="dark">Dark theme</option><option value="light">Light theme</option>
         </select>
@@ -172,7 +169,7 @@ export default function Projects() {
               setError(failure);
             } catch (e) {setError(errorMessage(e));} finally {setBusy(false);}
           }}>
-            <ProjectFields busy={busy} setBusy={setBusy} setError={setError}/>
+            <ProjectFields desktop={desktop} busy={busy} setBusy={setBusy} setError={setError}/>
             <h2>Codex access</h2>
             <div>
               <label className="checkbox-field"><input name="setupCodex" type="checkbox" defaultChecked disabled={busy}
@@ -306,8 +303,10 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
 
 function CopyButton({text, label}: {text: string; label: string}) {
   const [status, setStatus] = useState('');
-  return <button className="button secondary" onClick={() => void navigator.clipboard.writeText(text)
-    .then(() => setStatus('Copied'), () => setStatus('Select and copy manually'))}>
+  return <button className="button secondary" onClick={async () => {
+    try { await navigator.clipboard.writeText(text); setStatus('Copied'); }
+    catch { setStatus('Select and copy manually'); }
+  }}>
     {status === 'Copied' ? <Check size={14}/> : <Copy size={14}/>}{status || label}
   </button>;
 }
