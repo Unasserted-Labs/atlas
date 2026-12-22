@@ -59,3 +59,10 @@ jobs:
         working-directory: tests/Atlas.Browser
       - run: npm test
         working-directory: tests/Atlas.Browser
+      - name: Collect ATLAS interface previews from the browser fixtures
+        uses: actions/upload-artifact@v4
+        if: github.event_name == 'pull_request' && !cancelled()
+        with:
+          name: atlas-interface
+          path: tests/Atlas.Browser/test-results/atlas/*.png
+          retention-days: 7

@@ -357,7 +357,7 @@ function Connection({base, revision, busy, root, url, overview, rotate, configur
     </section>}
     <section>
       <h2>Connection activity</h2>
-      <small>Activity reflects the last observed events. Review History to see what Codex saved.</small>
+      <small>Activity reflects the last observed events. Review Timeline to see what Codex saved.</small>
       {h && <dl className="health">
         {Object.entries({'Hook received': time(h.lastEvent), 'Hint issued': time(h.lastHint), 'Brief requested': time(h.lastOpen),
           'Checkpoint': time(h.lastCheckpoint), 'Pending': h.pending, 'Replayed': h.replayed}).map(([item, value]) =>

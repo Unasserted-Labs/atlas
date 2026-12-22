@@ -81,7 +81,7 @@ internal static class Program
                     if (!smoke) ui.Notify("Atlas", "Project knowledge changed. Open Timeline for details.");
                     return "ok";
                 });
-                w.Bind("focusTask", () =>
+                string? OpenTask()
                 {
                     if (task is { IsClosed: false }) { task.Focus(); return "busy"; }
                     var channel = Guid.NewGuid().ToString("N");
@@ -94,10 +94,20 @@ internal static class Program
                     {
                         f.Bind("chooseFile", () => f.Choose(Picker.File));
                         f.Bind("closeTask", () => { ui.Post(f.Close); return null; });
-                        f.Bind("mounted", () => "ok");
+                        f.Bind("mounted", () =>
+                        {
+                            if (smoke) ui.Post(() =>
+                            {
+                                f.Close();
+                                Console.WriteLine("ATLAS_MOUNTED");
+                                _ = Task.Run(() => { Console.ReadLine(); ui.Post(w.Close); });
+                            });
+                            return "ok";
+                        });
                     });
                     return channel;
-                });
+                }
+                w.Bind("focusTask", OpenTask);
                 w.Bind("openBrowser", () => SystemBrowser.TryOpen(origin, link => link == origin) ? "ok" : null);
                 w.Bind("zoomIn", () => SetZoom(zoom + 10));
                 w.Bind("zoomOut", () => SetZoom(zoom - 10));
@@ -108,8 +118,8 @@ internal static class Program
                 {
                     if (smoke && !mounted)
                     {
-                        Console.WriteLine("ATLAS_MOUNTED");
-                        _ = Task.Run(() => { Console.ReadLine(); ui.Post(w.Close); });
+                        // A packaged smoke run succeeds only after both React documents mount.
+                        ui.Post(() => OpenTask());
                     }
                     mounted = true;
                     return "ok";

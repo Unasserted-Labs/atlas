@@ -41,22 +41,25 @@ type Done = (saved:boolean)=>void;
 export function RepairButton({task,refresh}: {task: Task;refresh:()=>void}) {
   const [fallback, show] = useState(false);
   const [channel, connect] = useState('');
+  const opened = useRef(task);
+  const latest = useRef(refresh);
+  latest.current = refresh;
   useEffect(() => {
     if (!channel) return;
     const bus = new BroadcastChannel(channel);
     const timeout = setTimeout(() => {connect('');show(true);},5000);
     bus.onmessage = ({data}) => {
-      if (data === 'ready') {clearTimeout(timeout);bus.postMessage(task);}
-      if (data === 'saved') {connect('');refresh();}
+      if (data === 'ready') {clearTimeout(timeout);bus.postMessage(opened.current);}
+      if (data === 'saved') {connect('');latest.current();}
       if (data === 'cancel') connect('');
     };
     return () => {clearTimeout(timeout);bus.close();};
-  },[channel,task,refresh]);
+  },[channel]);
   return <>
     <button className="repair" onClick={async () => {
       try {
         const id = window.frameDesktop?.ready && 'BroadcastChannel' in window && await window.frameDesktop.call('focusTask');
-        if (id) {if (id !== 'busy') connect(id);return;}
+        if (id) {if (id !== 'busy') {opened.current=task;connect(id);}return;}
       } catch { /* Browser and hosts without secondary windows use the same form inline. */ }
       show(true);
     }}>Missing · Repair link</button>
@@ -75,7 +78,8 @@ export function FocusWindow() {
     const bus = new BroadcastChannel(channel);
     bus.onmessage = e => set(e.data);
     const timer = setInterval(() => bus.postMessage('ready'),200);
-    return () => {clearInterval(timer);bus.close();};
+    const timeout = setTimeout(() => {clearInterval(timer);void desktop.call('closeTask');},7000);
+    return () => {clearInterval(timer);clearTimeout(timeout);bus.close();};
   },[desktop,channel,task]);
   return <main className="focus">
     <div className="sp-brand"><BookOpen size={20}/> Atlas</div><h1>Did this file move?</h1>

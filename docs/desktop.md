@@ -8,6 +8,12 @@ Keep the resources directory beside AtlasDesktop. The headless Atlas executable 
 
 FRAME serves its script from the local application under a same-origin CSP. Folder selection returns one path or cancellation. Open in browser targets the running local server. Closing the desktop ends that session. Use the window controls or Ctrl+R, Ctrl+Q, F11, Ctrl+plus, Ctrl+minus and Ctrl+0. Standard editing shortcuts stay with the WebView.
 
+## Working with project knowledge
+
+- **Compact** watches the selected project while the app is open at the current branch. It checks for a new head every 15 seconds. A brief notice opens Timeline on demand. A hidden desktop window also requests a system notification without project details. Closing the application stops the watcher.
+- **Focused** opens from **Missing · Repair link** in Explorer. Select the replacement inside the project or type its relative path. The browser shows the same task in a dialog. **Later** leaves the lesson untouched. **Update link** saves a correction for all linked specialists. A stale checkpoint requires a reload before retrying.
+- **Expanded** is the main workspace. Press Ctrl+K or Cmd+K to search. Explorer shows evidence and revision details. Graph follows actual specialist memberships and parent relationships. Select a node to recenter, drag to pan, or open a lesson. Timeline filters checkpoints by author and summary. Inspecting an old checkpoint leaves the agent binding alone until you explicitly pin it. Compare selects two points in this history and highlights changed fields in either direction.
+
 ## Local configuration
 
 - Both builds accept `--port 5188` and `--data-dir <parent>`. The service uses `<parent>/expertise`. Choose a private local directory. The owner interface binds to loopback.
