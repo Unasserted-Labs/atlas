@@ -113,6 +113,21 @@ public sealed class CompositionTests : IDisposable
     }
 
     [Fact]
+    public void An_unresolved_direct_match_stays_ahead_of_incidental_platform_advice()
+    {
+        var (repo, head) = Create("tray",
+            new("Tray", "decision", "Choose the native tray flyout for commands.",
+                Decision: "tray.surface", Outcome: "native", When: new() { ["content"] = ["commands"] }),
+            new("Runtime", "decision", "Package the tray helper in the application bundle.",
+                Decision: "desktop.runtime", Outcome: "appkit", When: new() { ["os"] = ["macos"] }));
+        var page = Read(repo, head, "context",
+            new(Task: "Which tray flyout?", Facts: new() { ["os"] = "macos" }, Limit: 1));
+        var row = Assert.Single(page.GetProperty("records").EnumerateArray());
+        Assert.Equal("needsFacts", row.GetProperty("status").GetString());
+        Assert.Equal("content", row.GetProperty("missingFacts")[0].GetString());
+    }
+
+    [Fact]
     public void A_small_budget_keeps_the_warning_and_a_recoverable_qualified_id()
     {
         var (repo, head) = Create("main", Rule with { Text = "Clear data", Outcome = "clear" });

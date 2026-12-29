@@ -85,7 +85,8 @@ internal sealed partial class KnowledgeRepository
         var expanded = new HashSet<string>(Names);
         var seen = new HashSet<string>();
         // Interleave per-source ranks. BM25 scores from independent corpora are not on a common scale.
-        foreach (var hit in hits.OrderBy(h => h.Record.Status == "needsFacts").ThenBy(h => h.Rank))
+        // Keep a relevant clarification ahead of incidental matches that happen to have all facts.
+        foreach (var hit in hits.OrderBy(h => h.Rank).ThenBy(h => h.Record.Status == "needsFacts"))
         {
             var r = hit.Record;
             if (r.Decision == null || !r.Active || r.Status == "excluded")

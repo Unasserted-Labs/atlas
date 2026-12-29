@@ -91,3 +91,9 @@ done
 ```
 
 Optionally pass `--frame /path/to/frame` to the verifier with the pinned FRAME source checked out to confirm additional API references. The verifier independently reconstructs the scores from the visible recommendations and raw logits.
+
+## Check the underlying framework
+
+The [optional FRAME API checks](../scripts/frame_api_check/README.md) compile a separate consumer against the pinned FRAME source. Twelve managed assertions passed on Linux with the FRAME CI probe and a small test double for resume behavior. This validates selected API usage in hand-written examples. Native desktop behavior and AI-generated patches remain untested.
+
+During a separate install check, an incidental packaging match appeared ahead of an unresolved tray decision when only the platform was supplied. The resolver now uses availability to break rank ties instead of pushing every clarification to the bottom. A new regression test covers that behavior. Replaying the original fixtures left all 384 model prompts and the reported scores unchanged.
