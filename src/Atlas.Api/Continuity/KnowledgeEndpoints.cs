@@ -26,10 +26,11 @@ internal static class KnowledgeEndpoints
             if (!owner) hooks.Session(input.Handle, project);
             var head = owner ? OwnerPin(project, repo, input.Pin)
                 : repo.Resolve(input.Pin, project.Pin ?? repo.Head(project.Branch));
-            if (!owner)
+            if (!owner || operation == "context")
             {
-                var result = repo.AgentPage(head, project, git, operation, input, roots);
-                if (operation == "context") hooks.Fetched(input.Handle, project);
+                var result = repo.AgentPage(head, project, git, operation, input, roots,
+                    operation == "history" ? [] : projects.Attachments(project));
+                if (!owner && operation == "context") hooks.Fetched(input.Handle, project);
                 return result;
             }
             if (operation == "open") return repo.Open(head, project, git!, hooks.Health(project));
@@ -73,6 +74,8 @@ internal static class KnowledgeEndpoints
         foreach (var name in OwnerReads)
             group.MapPost("/{id}/" + name, (string id, KnowledgeQuery input, ProjectRegistry projects, CancellationToken ct) =>
                 Read(projects, Binding(projects, id), name, input, true, ct));
+        group.MapPost("/{id}/consult", (string id, KnowledgeQuery input, ProjectRegistry projects, CancellationToken ct) =>
+            Read(projects, Binding(projects, id), "context", input, true, ct));
         group.MapPost("/{id}/checkpoint", (string id, CheckpointRequest input, ProjectRegistry projects, CancellationToken ct) =>
             Write(projects, Binding(projects, id), input, true, ct));
         group.MapPost("/{id}/options", (string id, ProjectOptions input, ProjectRegistry projects) => projects.Configure(id, input));

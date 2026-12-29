@@ -40,15 +40,25 @@ declare global {
   }
 }
 
-function ProjectFields({busy, setBusy, setError}: {
-  busy: boolean; setBusy: (busy: boolean) => void; setError: (error: string) => void;
+function RepositoryFolder({busy, required, pick}: {
+  busy: boolean; required?: boolean; pick: (setPath: (value: string) => void) => Promise<void>;
 }) {
-  const [root, setRoot] = useState('');
-  const [name, setName] = useState<string>();
-  const [clonePath, setClonePath] = useState('');
-  const picker = window.atlasDesktop?.chooseFolder;
-  const suggestedName = root.split(/[\\/]/).filter(Boolean).at(-1)?.trim().slice(0, 100) ?? '';
-  async function pick(setPath: (value: string) => void) {
+  const [path, setPath] = useState('');
+  return <div className="folder-field">
+    <label htmlFor="expertise-folder">Local path to trusted expertise repository</label>
+    <div>
+      <input id="expertise-folder" name="clonePath" required={required} maxLength={4096} value={path} title={path}
+        onChange={e => setPath(e.target.value)} autoComplete="off" spellCheck={false}
+        placeholder="Full path to an ATLAS expertise repository"/>
+      {window.atlasDesktop?.chooseFolder && <button type="button" className="button secondary" disabled={busy}
+        aria-label="Browse for expertise repository" onClick={() => void pick(setPath)}><FolderOpen size={16}/>Browse…</button>}
+    </div>
+  </div>;
+}
+
+function folderPicker(busy: boolean, setBusy: (busy: boolean) => void, setError: (error: string) => void) {
+  return async (setPath: (value: string) => void) => {
+    const picker = window.atlasDesktop?.chooseFolder;
     if (!picker || busy) return;
     setBusy(true);
     setError('');
@@ -60,7 +70,17 @@ function ProjectFields({busy, setBusy, setError}: {
     } finally {
       setBusy(false);
     }
-  }
+  };
+}
+
+function ProjectFields({busy, setBusy, setError}: {
+  busy: boolean; setBusy: (busy: boolean) => void; setError: (error: string) => void;
+}) {
+  const [root, setRoot] = useState('');
+  const [name, setName] = useState<string>();
+  const picker = window.atlasDesktop?.chooseFolder;
+  const pick = folderPicker(busy, setBusy, setError);
+  const suggestedName = root.split(/[\\/]/).filter(Boolean).at(-1)?.trim().slice(0, 100) ?? '';
   return <>
     <FolderOpen size={34}/>
     <div><h1>Connect a project</h1>
@@ -80,16 +100,7 @@ function ProjectFields({busy, setBusy, setError}: {
       onBlur={() => { if (!name?.trim()) setName(undefined); }}/></label>
     <details>
       <summary>Start from an existing expertise repository</summary>
-      <div className="folder-field">
-        <label htmlFor="expertise-folder">Local path to trusted expertise repository</label>
-        <div>
-          <input id="expertise-folder" name="clonePath" maxLength={4096} value={clonePath} title={clonePath}
-            onChange={e => setClonePath(e.target.value)} autoComplete="off" spellCheck={false}
-            placeholder="Full path to an ATLAS expertise repository"/>
-          {picker && <button type="button" className="button secondary" disabled={busy}
-            aria-label="Browse for expertise repository" onClick={() => void pick(setClonePath)}><FolderOpen size={16}/>Browse…</button>}
-        </div>
-      </div>
+      <RepositoryFolder {...{busy, pick}}/>
       <small>Leave blank to start fresh. Verify imported lessons against this project before using them.</small>
     </details>
   </>;
@@ -259,14 +270,17 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
         <Permissions project={project}/>
         <div><button className="button primary" disabled={busy}>Save permissions</button></div>
       </form>
+      <Attachments {...{base, revision, busy, refresh}}/>
       <section>
         <h2>Expertise repository</h2>
         {data?.repositoryPath && <>
           <p>Clone this local Git repository to carry your expertise to another project folder. Review the history before sharing it.</p>
           <label>Repository path<input readOnly value={data.repositoryPath} onFocus={e => e.currentTarget.select()}/></label>
+          <label>Local branch head<input readOnly value={data.branches[data.branch]} onFocus={e => e.currentTarget.select()}/></label>
+          {project.pin && <p>Codex is pinned to <code>{project.pin}</code>.</p>}
         </>}
         <div className="sp-actions">
-          <button className="sp-chip danger" onClick={() => setConfirming('delete')}>Delete project</button>
+          <button className="sp-chip danger" disabled={busy} onClick={() => setConfirming('delete')}>Delete project</button>
         </div>
       </section>
     </>}
@@ -297,6 +311,85 @@ function Workspace({project, update, remove, connect, tab, setTab, agentUrl, ini
       </div>
     </Modal>}
   </div>;
+}
+
+type Attachment = {alias: string; pin: string};
+type AttachmentAction = {mode: 'attach'} | {mode: 'replace' | 'detach'; current: Attachment};
+
+function Attachments({base, revision, busy, refresh}: {
+  base: string; revision: number; busy: boolean; refresh: () => void;
+}) {
+  const path = base + '/attachments';
+  const {data, error} = useQuery<Attachment[]>(path, undefined, revision);
+  const [action, setAction] = useState<AttachmentAction>();
+  return <section aria-label="Read-only attachments">
+    <div className="sp-actions section-heading">
+      <h2>Read-only attachments</h2>
+      <button className="button secondary" disabled={busy || !data} onClick={() => setAction({mode: 'attach'})}>
+        <Plus size={15}/>Attach expertise</button>
+    </div>
+    <p>Agents can consult these exact checkpoints alongside local expertise. Changes apply only to this project folder.</p>
+    {error && <span role="alert">{error} Use Reload to check again.</span>}
+    {!data && !error && <span role="status">Loading attachments…</span>}
+    {data?.length === 0 && <small>No attachments yet.</small>}
+    {data?.map(current => <article key={current.alias} className="sp-actions section-heading">
+      <div><strong>{current.alias}</strong><br/><code>{current.pin}</code></div>
+      <div className="sp-actions">
+        <button className="sp-chip" disabled={busy} aria-label={'Replace ' + current.alias}
+          onClick={() => setAction({mode: 'replace', current})}>Replace</button>
+        <button className="sp-chip danger" disabled={busy} aria-label={'Detach ' + current.alias}
+          onClick={() => setAction({mode: 'detach', current})}>Detach</button>
+      </div>
+    </article>)}
+    {action && <AttachmentDialog {...{path, action}} onClose={() => setAction(undefined)}
+      onSaved={() => {setAction(undefined); refresh();}}/>}
+  </section>;
+}
+
+function AttachmentDialog({path, action, onClose, onSaved}: {
+  path: string; action: AttachmentAction; onClose: () => void; onSaved: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pick = folderPicker(busy, setBusy, setError);
+  const current = action.mode === 'attach' ? undefined : action.current;
+  const detach = action.mode === 'detach';
+  const label = detach ? 'Detach expertise' : current ? 'Replace attachment' : 'Attach expertise';
+  return <Modal title={label} onClose={() => {if (!busy) onClose();}}>
+    <form className="form-fields" onSubmit={async event => {
+      event.preventDefault();
+      if (busy) return;
+      const form = new FormData(event.currentTarget);
+      setBusy(true); setError('');
+      try {
+        // Use the pin the owner reviewed when opening the dialog, even if the list changes.
+        if (action.mode === 'detach')
+          await post(path + '/remove', {alias: action.current.alias, expectedPin: action.current.pin});
+        else await post(path, {alias: current?.alias ?? form.get('alias'), clonePath: form.get('clonePath'),
+          pin: form.get('pin'), expectedPin: current?.pin});
+        onSaved();
+      } catch (e) {setError(errorMessage(e));} finally {setBusy(false);}
+    }}>
+      {current && <div className="sp-original"><strong>{current.alias}</strong><br/><code>{current.pin}</code></div>}
+      {detach ? <p>Agents will lose access to this copy. The original repository and any evidence already shared stay unchanged.</p> : <>
+        <p>Review the entire checkpoint first. Agents with project access can share its lessons and history with a model provider.</p>
+        {!current && <div>
+          <label>Alias<input data-autofocus required name="alias" maxLength={40} autoComplete="off"
+            spellCheck={false} placeholder="frame" aria-describedby="alias-help"/></label>
+          <small id="alias-help">Start with a lowercase letter. Use lowercase letters, digits, hyphens or underscores. ATLAS reserves “local”.</small>
+        </div>}
+        <RepositoryFolder required {...{busy, pick}}/>
+        <label>Expertise checkpoint<input name="pin" required pattern="[0-9a-f]{40}" autoComplete="off" spellCheck={false}
+          title="Enter the full 40-character lowercase commit ID" placeholder="Full 40-character lowercase commit ID"/></label>
+        <small>For another ATLAS project, copy its repository path and local branch head from Project settings.</small>
+      </>}
+      {error && <span role="alert">{error}</span>}
+      <div className="sp-actions">
+        <button type="button" data-autofocus={detach || undefined} className="button secondary" disabled={busy} onClick={onClose}>Cancel</button>
+        <button className="button primary" disabled={busy}>{label}</button>
+      </div>
+    </form>
+  </Modal>;
 }
 
 function CopyButton({text, label}: {text: string; label: string}) {

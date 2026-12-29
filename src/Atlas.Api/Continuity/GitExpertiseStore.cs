@@ -82,6 +82,15 @@ internal sealed class GitExpertiseStore(string path)
             clonePath, "refs/heads/*:refs/heads/*");
     }
 
+    // Attachments import only the selected tree and commit, even from a multi-branch donor.
+    internal void FetchPinned(string clonePath, string pin)
+    {
+        if (!IsOid(pin)) throw AtlasProblem.Invalid("Use a complete ATLAS checkpoint ID.");
+        Initialize();
+        Run(null, "fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--",
+            clonePath, pin + ":refs/heads/main");
+    }
+
     public string[] History(string head, int offset, int count) => head == Empty ? [] :
         Run(null, "rev-list", $"--skip={offset}", $"--max-count={count}", "--parents", head)
             .Split('\n', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);

@@ -2,6 +2,12 @@
 
 ATLAS lets Codex save a finding from one coding session and retrieve it in the next. Each lesson can include evidence, the conditions where it applies and a way to check it against the current code.
 
+## Try a reusable specialist on this branch
+
+Build from source to use **Project settings → Attach expertise**. Pin [FRAME](specialists/frame/README.md) or another trusted ATLAS snapshot to the current project. Keep your own notes writable, consult multiple specialists together and change or remove a pin independently. The published beta packages below predate these changes.
+
+[Manage attachments](docs/attachments.md) · [Consult with known facts](docs/project-mcp.md#consulting-multiple-stores) · [FRAME comparison and limitations](docs/frame-benchmark.md)
+
 ## Install
 
 | Package | Windows x64 | Linux x64 |

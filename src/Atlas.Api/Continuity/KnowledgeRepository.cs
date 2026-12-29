@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using static Atlas.Api.Continuity.GitExpertiseStore;
 
 namespace Atlas.Api.Continuity;
@@ -6,7 +7,11 @@ namespace Atlas.Api.Continuity;
 public sealed record KnowledgeChange(string Specialist, string Kind, string Text, string? Basis = null,
     string? Limitations = null, string[]? Sources = null, string? Supersedes = null, string[]? Aliases = null,
     string[]? Paths = null, string? Description = null, string? Parent = null, string? RenameTo = null,
-    string? AppliesWhen = null, string? Check = null, string? LinkId = null);
+    string? AppliesWhen = null, string? Check = null, string? LinkId = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Decision = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Outcome = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string[]>? When = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null);
 public sealed record CheckpointRequest(string ExpectedHead, string RetryKey, string? Summary = null,
     KnowledgeChange[]? Changes = null, bool NoChange = false, string? Handle = null);
 public sealed record CheckpointResult(string Head, bool NoChange);
@@ -14,7 +19,13 @@ public sealed record KnowledgeRecord(string Id, string Specialist, string Kind, 
     string? Basis, string? Limitations, string[] Sources, string? Supersedes, DateTime Created, bool Active,
     string Author, string? Revision, string? AppliesWhen, string? Check, bool? Dirty,
     [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] string[]? MissingSources = null,
-    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? SourceChanged = null);
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] bool? SourceChanged = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Decision = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Outcome = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string[]>? When = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Status = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? MissingFacts = null);
 public sealed record KnowledgeTopic(string Name, string Description, string[] Aliases, string[] Paths,
     string? Parent, string Revision, int Count, string Id);
 public sealed record KnowledgeCommit(string Id, string[] Parents, DateTime Created, string Author, string Summary, GitState Git);
@@ -72,7 +83,7 @@ internal sealed partial class KnowledgeRepository
         try
         {
             var snapshot = new Snapshot(LibraryText.Decode<Checkpoint>(files["checkpoint.json"].Content), [], [], files);
-            if (snapshot.Info.Format != 1 || snapshot.Info.Git == null || snapshot.Info.Summary == null)
+            if (snapshot.Info.Format is not (1 or 2) || snapshot.Info.Git == null || snapshot.Info.Summary == null)
                 throw AtlasProblem.Invalid("Unsupported expertise checkpoint.");
             foreach (var (name, entry) in files)
             {
@@ -144,6 +155,9 @@ internal sealed partial class KnowledgeRepository
         if (terms.Length > max) throw AtlasProblem.Invalid($"Specify at most {max} values.");
         return terms.Select(x => LibraryText.Required(x, length)).Distinct(Names).ToArray();
     }
+    private static bool IsStructured(KnowledgeRecord lesson) =>
+        lesson.When != null || lesson.Decision != null || lesson.Outcome != null || lesson.Origin != null;
+
     private static void Validate(Snapshot snapshot)
     {
         var topics = snapshot.Topics;
@@ -162,6 +176,11 @@ internal sealed partial class KnowledgeRepository
         var replacements = new Dictionary<string,string>();
         foreach (var lesson in snapshot.Lessons.Values)
         {
+            if (lesson.Status != null || lesson.MissingFacts != null)
+                throw AtlasProblem.Invalid("Computed fields cannot be stored.");
+            if (snapshot.Info.Format < 2 && IsStructured(lesson))
+                throw AtlasProblem.Invalid("Structured lessons require expertise format 2.");
+            Applicability.Validate(lesson);
             if (lesson.Supersedes != null && !replacements.TryAdd(lesson.Supersedes, lesson.Id))
                 throw AtlasProblem.Invalid("Conflicting corrections.");
             var path = new HashSet<string>();
@@ -211,7 +230,8 @@ internal sealed partial class KnowledgeRepository
         string id;
         if (c.Kind == "link")
         {
-            if (c.LinkId == null || !snapshot.Lessons.ContainsKey(c.LinkId) || replaced.Contains(c.LinkId)
+            if (c.Decision != null || c.Outcome != null || c.Origin != null || c.When != null
+                || c.LinkId == null || !snapshot.Lessons.ContainsKey(c.LinkId) || replaced.Contains(c.LinkId)
                 || topic.Records.Contains(c.LinkId) || c.Supersedes != null || !string.IsNullOrWhiteSpace(c.Text))
                 throw AtlasProblem.Invalid("Link one active, unlinked lesson ID without adding text.");
             id = c.LinkId;
@@ -225,10 +245,18 @@ internal sealed partial class KnowledgeRepository
                 throw AtlasProblem.Invalid("A correction must reference the lesson it supersedes.");
             if (c.Supersedes != null && (!topic.Records.Contains(c.Supersedes) || replaced.Contains(c.Supersedes)))
                 throw AtlasProblem.Conflict("Only an active lesson in this specialist may be superseded.");
+            if (c.Supersedes != null)
+            {
+                // An older client correcting prose must never upgrade a conditional claim to a universal one.
+                var prior = snapshot.Lessons[c.Supersedes];
+                if (prior.When != null && c.When == null || prior.Decision != null && c.Decision == null)
+                    throw AtlasProblem.Invalid("Restate the conditions and decision of the lesson you are correcting.");
+            }
             id = Guid.NewGuid().ToString("N");
             snapshot.Lessons.Add(id, new(id, name, c.Kind, LibraryText.Required(c.Text, 32000), Optional(c.Basis),
                 Optional(c.Limitations), References(c.Sources, 128, 512), c.Supersedes, info.Created, true,
-                info.Author, info.Git.Revision, Optional(c.AppliesWhen), Optional(c.Check), info.Git.Dirty));
+                info.Author, info.Git.Revision, Optional(c.AppliesWhen), Optional(c.Check), info.Git.Dirty,
+                Decision: c.Decision, Outcome: c.Outcome, When: c.When, Origin: c.Origin));
             // Every specialist that shares this lesson follows its correction at the new pin.
             if (c.Supersedes != null)
                 foreach (var other in topics.Values.Where(t => t.Id != topic.Id && t.Records.Contains(c.Supersedes)).ToArray())
@@ -283,6 +311,8 @@ internal sealed partial class KnowledgeRepository
         var info = new Checkpoint(1, DateTime.UtcNow, author.StartsWith("owner", StringComparison.Ordinal) ? "owner" : "agent", summary, git);
         var snapshot = At(head) with { Info = info };
         foreach (var change in changes) Apply(snapshot, change, info);
+        // Older ATLAS readers must reject scoped checkpoints instead of silently ignoring conditions.
+        if (snapshot.Lessons.Values.Any(IsStructured)) snapshot = snapshot with { Info = info with { Format = 2 } };
         Validate(snapshot);
         var result = new CheckpointResult(gitStore.Write(head, summary, snapshot.Files, Files(snapshot)), false);
         // Prepare locally first. After a crash only a receipt reachable from this branch is a successful write.

@@ -15,7 +15,7 @@ public sealed record ProjectSetup(Project Project, string Token, string AgentUrl
 public sealed partial class ProjectRegistry(AtlasData settings)
 {
     public const string Prefix = "atlas_project_";
-    private sealed record Entry(Project Project, string Digest, string? CodexBlock = null);
+    private sealed record Entry(Project Project, string Digest, string? CodexBlock = null, StoredAttachment[]? Stores = null);
     private readonly object gate = new();
     private readonly string directory = Path.Combine(settings.DataDirectory, "projects");
     private string Registry => Path.Combine(directory, "bindings.json");
@@ -115,7 +115,12 @@ public sealed partial class ProjectRegistry(AtlasData settings)
     private void RemoveLocalData(string id)
     {
         repositories.Remove(id);
-        var path = Path.Combine(directory, id);
+        mounted.Remove(id);
+        RemoveTree(Path.Combine(directory, id));
+    }
+
+    private static void RemoveTree(string path)
+    {
         if (!Directory.Exists(path)) return;
         // Bare Git object files may be marked read-only on Windows. Never follow links during cleanup.
         if (OperatingSystem.IsWindows() && !File.GetAttributes(path).HasFlag(FileAttributes.ReparsePoint))

@@ -3,7 +3,7 @@ using Atlas.Api.Continuity;
 using Atlas.Api.Hosting;
 using Atlas.Api.Integrations;
 
-if (args is ["init" or "rotate" or "--local-mcp", ..])
+if (args is ["init" or "rotate" or "store" or "attach" or "attachments" or "detach" or "--local-mcp", ..])
 {
     Environment.ExitCode = await Headless.RunAsync(args);
     return;

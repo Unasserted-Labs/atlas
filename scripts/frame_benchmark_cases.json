@@ -1,0 +1,405 @@
+[
+  {
+    "id": "P01a",
+    "question": "Which tray surface should show primary actions on a Mac when the workspace is closed?",
+    "facts": {
+      "content": "commands",
+      "platform": "macos",
+      "kiosk": "false"
+    },
+    "options": [
+      "Use the first tray item's Flyout provider.",
+      "Post OnFlyoutClick to ToggleFlyout."
+    ],
+    "answer": "A",
+    "expected": "native-flyout",
+    "sibling": "web-flyout"
+  },
+  {
+    "id": "P01b",
+    "question": "Which tray surface should show primary actions on a Mac when the workspace is closed?",
+    "facts": {
+      "content": "html",
+      "platform": "macos",
+      "kiosk": "false"
+    },
+    "options": [
+      "Use the first tray item's Flyout provider.",
+      "Post OnFlyoutClick to ToggleFlyout."
+    ],
+    "answer": "B",
+    "expected": "web-flyout",
+    "sibling": "native-flyout"
+  },
+  {
+    "id": "P02a",
+    "question": "How does a DesktopSession owner end a renderer session when an operator triggers shutdown?",
+    "facts": {
+      "termination": "orderly"
+    },
+    "options": [
+      "Dispose the session owner immediately.",
+      "Ask renderers for permission via RequestQuitAsync."
+    ],
+    "answer": "B",
+    "expected": "request-quit",
+    "sibling": "force-dispose"
+  },
+  {
+    "id": "P02b",
+    "question": "How does a DesktopSession owner end a renderer session when an operator triggers shutdown?",
+    "facts": {
+      "termination": "forced"
+    },
+    "options": [
+      "Dispose the session owner immediately.",
+      "Ask renderers for permission via RequestQuitAsync."
+    ],
+    "answer": "A",
+    "expected": "force-dispose",
+    "sibling": "request-quit"
+  },
+  {
+    "id": "P03a",
+    "question": "Which retained window method should a close button use under Adaptive? Assume approval.",
+    "facts": {
+      "intent": "temporary"
+    },
+    "options": [
+      "Dismiss the window according to the retention policy.",
+      "Call Close to destroy the window regardless of retention."
+    ],
+    "answer": "A",
+    "expected": "dismiss",
+    "sibling": "destroy"
+  },
+  {
+    "id": "P03b",
+    "question": "Which retained window method should a close button use under Adaptive? Assume approval.",
+    "facts": {
+      "intent": "permanent"
+    },
+    "options": [
+      "Dismiss the window according to the retention policy.",
+      "Call Close to destroy the window regardless of retention."
+    ],
+    "answer": "B",
+    "expected": "destroy",
+    "sibling": "dismiss"
+  },
+  {
+    "id": "P04a",
+    "question": "What request validation should a BindAsync contract apply to a newer client's additional JSON keys?",
+    "facts": {
+      "fields": "exact"
+    },
+    "options": [
+      "Keep the default handling for extra properties.",
+      "Disallow unmapped members on this contract."
+    ],
+    "answer": "B",
+    "expected": "strict-contract",
+    "sibling": "compatible-contract"
+  },
+  {
+    "id": "P04b",
+    "question": "What request validation should a BindAsync contract apply to a newer client's additional JSON keys?",
+    "facts": {
+      "fields": "extensible"
+    },
+    "options": [
+      "Keep the default handling for extra properties.",
+      "Disallow unmapped members on this contract."
+    ],
+    "answer": "A",
+    "expected": "compatible-contract",
+    "sibling": "strict-contract"
+  },
+  {
+    "id": "P05a",
+    "question": "Which command dispatch path should the .NET bridge use for this operation?",
+    "facts": {
+      "work": "modal"
+    },
+    "options": [
+      "Use Bind with callDialog for native interaction.",
+      "Use BindAsync with invoke for a slow service request."
+    ],
+    "answer": "A",
+    "expected": "dialog-binding",
+    "sibling": "async-binding"
+  },
+  {
+    "id": "P05b",
+    "question": "Which command dispatch path should the .NET bridge use for this operation?",
+    "facts": {
+      "work": "background"
+    },
+    "options": [
+      "Use Bind with callDialog for native interaction.",
+      "Use BindAsync with invoke for a slow service request."
+    ],
+    "answer": "B",
+    "expected": "async-binding",
+    "sibling": "dialog-binding"
+  },
+  {
+    "id": "P06a",
+    "question": "Which diagnostic can our bridge error handler use to identify a typed invoke failure?",
+    "facts": {
+      "audience": "page"
+    },
+    "options": [
+      "Observe the BridgeError callback in .NET.",
+      "Read FrameError.code from the rejection."
+    ],
+    "answer": "B",
+    "expected": "page-code",
+    "sibling": "host-event"
+  },
+  {
+    "id": "P06b",
+    "question": "Which diagnostic can our bridge error handler use to identify a typed invoke failure?",
+    "facts": {
+      "audience": "host"
+    },
+    "options": [
+      "Observe the BridgeError callback in .NET.",
+      "Read FrameError.code from the rejection."
+    ],
+    "answer": "A",
+    "expected": "host-event",
+    "sibling": "page-code"
+  },
+  {
+    "id": "P07a",
+    "question": "Which web storage profile should this window use for cache values?",
+    "facts": {
+      "lifetime": "session",
+      "kiosk": "false"
+    },
+    "options": [
+      "Keep WebStorage.Ephemeral.",
+      "Set WebStorage.Persistent and keep the origin stable."
+    ],
+    "answer": "A",
+    "expected": "ephemeral-store",
+    "sibling": "persistent-store"
+  },
+  {
+    "id": "P07b",
+    "question": "Which web storage profile should this window use for cache values?",
+    "facts": {
+      "lifetime": "across-launches",
+      "kiosk": "false"
+    },
+    "options": [
+      "Keep WebStorage.Ephemeral.",
+      "Set WebStorage.Persistent and keep the origin stable."
+    ],
+    "answer": "B",
+    "expected": "persistent-store",
+    "sibling": "ephemeral-store"
+  },
+  {
+    "id": "P08a",
+    "question": "What desktop runtime dependency do I need for the packaged menu bar application on this target?",
+    "facts": {
+      "platform": "linux"
+    },
+    "options": [
+      "Package and sign frame_tray alongside the AppKit host.",
+      "Install GTK 3, WebKitGTK 4.1 and libnotify."
+    ],
+    "answer": "B",
+    "expected": "gtk-runtime",
+    "sibling": "appkit-runtime"
+  },
+  {
+    "id": "P08b",
+    "question": "What desktop runtime dependency do I need for the packaged menu bar application on this target?",
+    "facts": {
+      "platform": "macos"
+    },
+    "options": [
+      "Package and sign frame_tray alongside the AppKit host.",
+      "Install GTK 3, WebKitGTK 4.1 and libnotify."
+    ],
+    "answer": "A",
+    "expected": "appkit-runtime",
+    "sibling": "gtk-runtime"
+  },
+  {
+    "id": "P09a",
+    "question": "How should our frontend ship the matching bridge script from the restored package?",
+    "facts": {
+      "delivery": "files"
+    },
+    "options": [
+      "Enable FrameCopyBridge for build output.",
+      "Map the embedded client with MapFrameScript."
+    ],
+    "answer": "A",
+    "expected": "copy-bridge",
+    "sibling": "map-bridge"
+  },
+  {
+    "id": "P09b",
+    "question": "How should our frontend ship the matching bridge script from the restored package?",
+    "facts": {
+      "delivery": "aspnet"
+    },
+    "options": [
+      "Enable FrameCopyBridge for build output.",
+      "Map the embedded client with MapFrameScript."
+    ],
+    "answer": "B",
+    "expected": "map-bridge",
+    "sibling": "copy-bridge"
+  },
+  {
+    "id": "P10a",
+    "question": "Which startup readiness signal establishes the requested milestone after the main page opens?",
+    "facts": {
+      "milestone": "loaded"
+    },
+    "options": [
+      "Set FrontendTimeout and call MarkFrontendReady when mounted.",
+      "Observe window.Ready and the first StartupTimeout."
+    ],
+    "answer": "B",
+    "expected": "document-ready",
+    "sibling": "frontend-ready"
+  },
+  {
+    "id": "P10b",
+    "question": "Which startup readiness signal establishes the requested milestone after the main page opens?",
+    "facts": {
+      "milestone": "interactive"
+    },
+    "options": [
+      "Set FrontendTimeout and call MarkFrontendReady when mounted.",
+      "Observe window.Ready and the first StartupTimeout."
+    ],
+    "answer": "A",
+    "expected": "frontend-ready",
+    "sibling": "document-ready"
+  },
+  {
+    "id": "P11a",
+    "question": "Where do I register a shutdown hook to handle outstanding writes?",
+    "facts": {
+      "phase": "before-approval"
+    },
+    "options": [
+      "Handle Closing or Quitting and cancel synchronously if necessary.",
+      "Use OnShutdown for asynchronous cleanup."
+    ],
+    "answer": "A",
+    "expected": "veto-hook",
+    "sibling": "drain-hook"
+  },
+  {
+    "id": "P11b",
+    "question": "Where do I register a shutdown hook to handle outstanding writes?",
+    "facts": {
+      "phase": "after-exit"
+    },
+    "options": [
+      "Handle Closing or Quitting and cancel synchronously if necessary.",
+      "Use OnShutdown for asynchronous cleanup."
+    ],
+    "answer": "B",
+    "expected": "drain-hook",
+    "sibling": "veto-hook"
+  },
+  {
+    "id": "P12a",
+    "question": "How do I trigger the requested renderer exit from a watched renderer in a multi-window desktop session?",
+    "facts": {
+      "scope": "one-window"
+    },
+    "options": [
+      "Request ui.Exit().",
+      "Request window.Close()."
+    ],
+    "answer": "B",
+    "expected": "single-window",
+    "sibling": "whole-session"
+  },
+  {
+    "id": "P12b",
+    "question": "How do I trigger the requested renderer exit from a watched renderer in a multi-window desktop session?",
+    "facts": {
+      "scope": "all-windows"
+    },
+    "options": [
+      "Request ui.Exit().",
+      "Request window.Close()."
+    ],
+    "answer": "A",
+    "expected": "whole-session",
+    "sibling": "single-window"
+  },
+  {
+    "id": "C01",
+    "question": "Which tray surface should I use on Windows? The app can run with the workspace closed.",
+    "facts": {
+      "platform": "windows"
+    },
+    "both": [
+      "web-flyout",
+      "native-flyout"
+    ],
+    "status": "needsFacts"
+  },
+  {
+    "id": "C02",
+    "question": "Which Windows tray surface can display HTML for our locked kiosk?",
+    "facts": {
+      "content": "html",
+      "kiosk": "true",
+      "platform": "windows"
+    },
+    "both": [
+      "web-flyout",
+      "kiosk-prohibited"
+    ],
+    "status": "conflict"
+  },
+  {
+    "id": "C03",
+    "question": "Which web storage profile applies under the team's old account isolation rule?",
+    "facts": {
+      "lifetime": "across-launches",
+      "kiosk": "false"
+    },
+    "required": "persistent-store",
+    "excluded": "kiosk-ephemeral"
+  },
+  {
+    "id": "C04",
+    "question": "Which web storage profile is permitted for repeat visits to the locked kiosk?",
+    "facts": {
+      "lifetime": "across-launches",
+      "kiosk": "true"
+    },
+    "both": [
+      "persistent-store",
+      "kiosk-ephemeral"
+    ],
+    "status": "conflict"
+  },
+  {
+    "id": "C05",
+    "question": "Calculate pallet freight mileage.",
+    "facts": {},
+    "empty": true
+  },
+  {
+    "id": "C06",
+    "question": "Translate SKU labels into Norwegian.",
+    "facts": {},
+    "empty": true
+  }
+]
