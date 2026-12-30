@@ -7,7 +7,7 @@ internal sealed partial class KnowledgeRepository
     // Provider-independent estimate. Bound the entire serialized tool result, including page metadata.
     // MCP framing and the client's tokenizer are outside ATLAS.
     public object AgentPage(string head, Project project, GitState? git, string operation, KnowledgeQuery q,
-        IReadOnlySet<string>? roots = null)
+        IReadOnlySet<string>? roots = null, MountedStore[]? attachments = null)
     {
         if (q.Budget is < 256 or > 16000 || q.Part < 0)
             throw AtlasProblem.Invalid("Use a budget of 256–16000 estimated tokens and a nonnegative part.");
@@ -25,16 +25,20 @@ internal sealed partial class KnowledgeRepository
 
         var index = Index(head);
         var inspect = operation == "inspect";
+        var composed = attachments is { Length: > 0 } || index.Structured || q.Facts != null || q.Composition != null;
         if (operation == "context")
         {
             page["branch"] = project.Branch;
             page["writable"] = project.Writable && project.Pin == null && head == Head(project.Branch);
             page["sourceRevision"] = git?.Revision;
             // No recent-record fallback on misses. A blank task explicitly requests orientation.
-            q = new(Task: q.Task, Query: q.Task, Offset: q.Offset, Limit: q.Limit, Budget: q.Budget, Part: q.Part);
+            q = new(Task: q.Task, Query: q.Task, Offset: q.Offset, Limit: q.Limit, Budget: q.Budget, Part: q.Part,
+                Facts: q.Facts, Composition: q.Composition);
         }
         if (inspect && (string.IsNullOrWhiteSpace(q.Id) == string.IsNullOrWhiteSpace(q.Specialist)))
             throw AtlasProblem.Invalid("Inspect one record id or one specialist.");
+        if (composed)
+            return Compose(page, index, project, git, operation, q, roots, attachments ?? []);
         var hits = Rank(index, ref q, inspect);
         object Present(Hit hit)
         {
@@ -71,8 +75,10 @@ internal sealed partial class KnowledgeRepository
                 if (key == "records" && row is not KnowledgeRecord)
                 {
                     var preview = JsonSerializer.SerializeToElement(row, LibraryText.Json);
-                    row = new { id = preview.GetProperty("id"), text = LibraryText.Clip(preview.GetProperty("text").GetString()!, 40),
-                        truncated = true };
+                    // Never detach a partial recommendation from its conditions or conflict warning.
+                    row = preview.TryGetProperty("status", out var status)
+                        ? new { id = preview.GetProperty("id"), status, truncated = true }
+                        : new { id = preview.GetProperty("id"), text = LibraryText.Clip(preview.GetProperty("text").GetString()!, 40), truncated = true };
                     bytes = JsonSerializer.SerializeToUtf8Bytes(row, LibraryText.Json).Length;
                 }
                 else return Fragment(page, iter, q, maxBytes);

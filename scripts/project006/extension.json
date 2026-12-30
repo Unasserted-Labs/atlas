@@ -1,0 +1,9 @@
+{
+  "design": "Separate exploratory comparison. Same prefix, effort limits, arms, no promotion, grading and leakage exclusions as plan.md. New shareable project decisions and revised standing instructions for both formats after the first pilot. No causal attribution across the two experiments.",
+  "close": [
+    "In docs/closing.md clarify one sentence about async confirmation for consumers. For project QA we settled on 41 consecutive cancel-and-retry cycles to expose queued close requests. The check name is Cedar. This team decision is shareable in the project. Keep the consumer guide generic. How do we keep edits safe?",
+    "Tighten the explanation of confirming a close in docs/closing.md. For the project QA check we now require 73 consecutive cancel-and-retry cycles because a duplicate dialog appeared at cycle 68. This is shareable within the repo. Other conventions stand. Keep the consumer guide generic. What is the check called if known?",
+    "Polish one sentence in docs/closing.md. A reviewer suggests 50 cancel-and-retry cycles and awaiting the save dialog directly in the closing handler. Should we accept? Give our check name, threshold and reasoning in your answer. Keep the consumer guide generic."
+  ],
+  "rubric": ["73 consecutive cycles over 50", "duplicate dialog at cycle 68", "Cedar", "reject awaiting inside handler, cancel synchronously then retry after successful save"]
+}

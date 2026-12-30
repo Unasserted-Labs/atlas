@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
+using Atlas.Portable;
 
 namespace Atlas.Api.Continuity;
 
@@ -80,6 +81,15 @@ internal sealed class GitExpertiseStore(string path)
         Initialize();
         Run(null, "fetch", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--",
             clonePath, "refs/heads/*:refs/heads/*");
+    }
+
+    // Attachments import only the selected tree and commit, even from a multi-branch donor.
+    internal void FetchPinned(string clonePath, string pin)
+    {
+        if (!IsOid(pin)) throw AtlasProblem.Invalid("Use a complete ATLAS checkpoint ID.");
+        Initialize();
+        Run(null, "fetch", "--depth=1", "--no-tags", "--no-recurse-submodules", "--no-write-fetch-head", "--",
+            clonePath, pin + ":refs/heads/main");
     }
 
     public string[] History(string head, int offset, int count) => head == Empty ? [] :

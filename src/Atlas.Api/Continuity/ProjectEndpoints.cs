@@ -11,6 +11,11 @@ public static class ProjectEndpoints
     {
         var group = app.MapGroup("/api/projects");
         KnowledgeEndpoints.MapOwner(group);
+        group.MapGet("/{id}/attachments", (string id, ProjectRegistry projects) => projects.ListAttachments(id));
+        group.MapPost("/{id}/attachments", (string id, AttachRequest input, ProjectRegistry projects) =>
+            projects.Attach(id, input));
+        group.MapPost("/{id}/attachments/remove", (string id, DetachRequest input, ProjectRegistry projects) =>
+            projects.Detach(id, input));
         group.MapGet("", (ProjectRegistry projects, AgentApiHost host) =>
             new { Projects = projects.List(), AgentUrl = host.Url, host.Enabled, host.Error });
         group.MapPost("", async (Create input, ProjectRegistry projects, AgentApiHost host, CancellationToken ct) =>

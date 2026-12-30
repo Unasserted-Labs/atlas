@@ -1,3 +1,5 @@
+using Atlas.Adapters.Git;
+using Atlas.Search;
 using System.Text;
 using static Atlas.Api.Continuity.GitExpertiseStore;
 
@@ -6,13 +8,14 @@ namespace Atlas.Api.Continuity;
 public sealed record KnowledgeQuery(string? Handle = null, string? Pin = null, int Offset = 0, int Limit = 12,
     string? Id = null, string? Query = null, string? Specialist = null, string? Kind = null,
     string? Source = null, bool IncludeHistory = false, string? From = null, string? To = null, int ParentDepth = 0,
-    string? Task = null, int Budget = 1500, int Part = 0);
+    string? Task = null, int Budget = 1500, int Part = 0,
+    Dictionary<string, string>? Facts = null, string? Composition = null);
 
 internal sealed partial class KnowledgeRepository
 {
     // One disposable projection per repository. A pin change rebuilds from that exact manifest.
     private sealed record View(string Head, Checkpoint Info, KnowledgeTopic[] Directory, KnowledgeRecord[] Records,
-        KeywordIndex Keywords);
+        KeywordIndex Keywords, ILookup<string, KnowledgeRecord> Decisions, bool Structured);
     private View? cached;
     private View Index(string head)
     {
@@ -32,11 +35,15 @@ internal sealed partial class KnowledgeRepository
             metadata[t.Name] = string.Join(' ', [t.Name, t.Description, ..t.Aliases, ..t.Paths]);
             foreach (var item in items)
             {
-                search[item.Id] = string.Join(' ', [item.Text, item.Basis, item.Limitations, item.AppliesWhen, item.Check, ..item.Sources]);
+                search[item.Id] = string.Join(' ', [item.Text, item.Basis, item.Limitations, item.AppliesWhen, item.Check, item.Decision, item.Outcome, ..item.Sources]);
                 records.Add(item with { Active = !replaced.Contains(item.Id) });
             }
         }
-        return cached = new(head, snapshot.Info, [..directory], records.AsEnumerable().Reverse().OrderByDescending(r => r.Created).ToArray(), new(search, metadata));
+        var ordered = records.AsEnumerable().Reverse().OrderByDescending(r => r.Created).ToArray();
+        var decisions = ordered.Where(r => r.Active && r.Decision != null).DistinctBy(r => r.Id)
+            .ToLookup(r => r.Decision!, Names);
+        return cached = new(head, snapshot.Info, [..directory], ordered, new(search, metadata, RepositoryTerms.IgnorePart), decisions,
+            ordered.Any(IsStructured));
     }
     public string? Revision(string head) => At(head).Info.Git.Revision;
 
@@ -53,7 +60,7 @@ internal sealed partial class KnowledgeRepository
 
     private sealed record Hit(KnowledgeRecord Record, double Score, string Reason);
 
-    private static Hit[] Rank(View index, ref KnowledgeQuery q, bool expand)
+    private static Hit[] Rank(View index, ref KnowledgeQuery q, bool expand, bool allowMissingParent = false)
     {
         if (q.ParentDepth != 0)
         {
@@ -62,13 +69,14 @@ internal sealed partial class KnowledgeRepository
             for (var depth = 0; depth < q.ParentDepth; depth++)
             {
                 var name = q.Specialist;
-                var parent = index.Directory.SingleOrDefault(t => Names.Equals(t.Name, name))?.Parent
-                    ?? throw AtlasProblem.NotFound("Parent specialist");
+                var parent = index.Directory.SingleOrDefault(t => Names.Equals(t.Name, name))?.Parent;
+                if (parent == null && allowMissingParent) return [];
+                if (parent == null) throw AtlasProblem.NotFound("Parent specialist");
                 q = q with { Specialist = parent };
             }
         }
         if (q.Query?.Length > 1000) throw AtlasProblem.Invalid("Use at most 1000 characters for a task or query.");
-        var words = KeywordIndex.Terms(q.Query ?? "");
+        var words = KeywordIndex.Terms(q.Query ?? "", RepositoryTerms.IgnorePart);
         if (words.Length > 128) throw AtlasProblem.Invalid("Narrow your query to at most 128 distinct terms.");
         // Walk replacement links within this exact view. Historical terms can locate the
         // active correction even when none of the old terminology survived the rewrite.

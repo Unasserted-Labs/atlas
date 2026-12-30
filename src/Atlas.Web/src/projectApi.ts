@@ -10,6 +10,7 @@ export interface Specialist {
 }
 export interface Entry {
   id: string; specialist: string; kind: string; text: string; basis?: string; limitations?: string;
+  when?: Record<string, string[]>; decision?: string; outcome?: string; origin?: string;
   missingSources?: string[]; sourceChanged?: boolean;
   appliesWhen?: string; check?: string; dirty?: boolean; reason?: string;
   sources: string[]; supersedes?: string; created: string; active: boolean; author: string; revision?: string;

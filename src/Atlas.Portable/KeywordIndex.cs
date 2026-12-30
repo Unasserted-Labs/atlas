@@ -1,13 +1,14 @@
 using System.Text.RegularExpressions;
 
-namespace Atlas.Api.Continuity;
+namespace Atlas.Search;
 
 /// <summary>Immutable for one expertise revision. Score lesson text and specialist metadata separately
 /// so linking the same lesson into another specialist doesn't change its document frequency.</summary>
-internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<string,string> topics)
+internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<string,string> topics,
+    Func<string, string, int, int, bool>? ignorePart = null)
 {
-    private readonly Field bodies = new(search);
-    private readonly Field metadata = new(topics);
+    private readonly Field bodies = new(search, ignorePart);
+    private readonly Field metadata = new(topics, ignorePart);
 
     public (double Body, double Topic) Score(string id, string specialist, string[] terms) =>
         (bodies.Score(id, terms), metadata.Score(specialist, terms));
@@ -23,15 +24,14 @@ internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<
         "when", "where", "which", "why", "with", "would", "you"
     };
 
-    public static string[] Terms(string query) =>
-        Tokens(query).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+    public static string[] Terms(string query, Func<string, string, int, int, bool>? ignorePart = null) =>
+        Tokens(query, ignorePart).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
-    private static IEnumerable<string> Tokens(string text)
+    private static IEnumerable<string> Tokens(string text, Func<string, string, int, int, bool>? ignorePart)
     {
         foreach (Match match in Word.Matches(text))
         {
-            // Keep exact paths and symbols alongside their parts. For example GPUBuffer.cs can
-            // match a full path, GPUBuffer, or an agent asking about the "GPU buffer".
+            // Keep compound terms alongside their parts so a label also matches individual words.
             var word = match.Value.Replace('\\', '/');
             if (word.IndexOfAny(Separators) >= 0) yield return word.ToLowerInvariant();
             var slash = word.LastIndexOf('/');
@@ -42,11 +42,7 @@ internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<
             {
                 var part = parts[p];
                 var lower = part.ToLowerInvariant();
-                // A shared src/ directory or file extension alone isn't evidence of a match.
-                if (slash >= 0 && p == 0 && lower is "src" or "tests" or "lib") continue;
-                if (p == parts.Length - 1 && word.LastIndexOf('.') > slash &&
-                    lower is "cs" or "js" or "ts" or "tsx" or "jsx" or "cpp" or "h" or "py" or "rs" or "go" or "json" or "md")
-                    continue;
+                if (ignorePart?.Invoke(word, lower, p, parts.Length) == true) continue;
                 if (!StopWords.Contains(lower)) yield return lower;
                 var start = 0;
                 for (var i = 1; i < part.Length; i++)
@@ -65,7 +61,7 @@ internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<
     private sealed class Field
     {
         private readonly Dictionary<string, Dictionary<string,double>> documents;
-        public Field(Dictionary<string,string> source)
+        public Field(Dictionary<string,string> source, Func<string, string, int, int, bool>? ignorePart)
         {
             documents = new(source.Comparer);
             var frequencies = new Dictionary<string,int>();
@@ -73,7 +69,7 @@ internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<
             foreach (var (id, text) in source)
             {
                 var weights = documents[id] = new();
-                foreach (var token in Tokens(text))
+                foreach (var token in Tokens(text, ignorePart))
                 {
                     weights[token] = weights.GetValueOrDefault(token) + 1;
                     total++;

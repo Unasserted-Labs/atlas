@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Atlas.Api.Continuity;
+namespace Atlas.Portable;
 
 /// <summary>Packaged builds only run the Git shipped alongside the service, never a project-local executable.</summary>
 internal static class GitRuntime
@@ -13,7 +13,7 @@ internal static class GitRuntime
     internal const string Unavailable = "The bundled Git runtime could not start. Extract the full ATLAS package including atlas-git.";
 #else
     internal static string Executable => "git";
-    internal const string Unavailable = "Source builds require Git on PATH. The packaged app includes Git.";
+    internal const string Unavailable = "This operation requires Git on PATH.";
 #endif
 
     internal static void Configure(ProcessStartInfo info)

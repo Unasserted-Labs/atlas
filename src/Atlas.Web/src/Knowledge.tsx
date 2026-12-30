@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import { FilePlus2, FolderTree, GitBranch, GitCompare, GitFork, Link2, Plus, Search } from 'lucide-react';
+import { Consult } from './Consult';
 import { Modal } from './Dialogs';
 import { errorMessage, post } from './api';
 import { kinds, short, time, useQuery, type Entry, type History, type Overview, type ProjectSetup, type Records, type Specialist } from './projectApi';
@@ -50,6 +51,7 @@ export function Knowledge({base, data, locked, refresh, setup}: Workspace & {set
   });
   const select = (name: string) => {setSpecialist(name); setOffset(0);};
   return <>
+    <Consult base={base} pin={data.head}/>
     {data.head === 'empty' ? <div className="empty-knowledge">
       <FilePlus2 size={30}/><h2>No checkpoints on this branch</h2>
       <p>When Codex saves its first lesson, the specialist tree will appear here. You can also add a lesson yourself.</p>
@@ -118,6 +120,9 @@ function Evidence({base, pin, id, specialist, close, correct}: {
         <p className="sp-original">{record.text}</p>
         {record.sourceChanged && <p role="alert">The project revision changed since this lesson. Recheck the result before relying on it.</p>}
         {!!record.missingSources?.length && <p role="alert">Missing evidence in this folder · {record.missingSources.join(", ")}</p>}
+        {record.decision && <p>Decision · {record.decision} → {record.outcome}</p>}
+        {record.when && <div><strong>Required facts</strong><pre>{JSON.stringify(record.when, null, 2)}</pre></div>}
+        {record.origin && <p>Origin · {record.origin}</p>}
         {record.appliesWhen && <div><strong>Applies when</strong><p>{record.appliesWhen}</p></div>}
         {record.basis && <div><strong>Evidence</strong><p>{record.basis}</p></div>}
         {record.check && <div><strong>How to verify</strong><pre>{record.check}</pre></div>}
@@ -148,7 +153,18 @@ function RecordEditor({base, head, topics, selected, initial, close, refresh}: D
     <form className="form-fields" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setError('');
       const f = new FormData(event.currentTarget);
+      let when: Record<string, string[]> | undefined;
+      const jsonScope = String(f.get('when')).trim();
+      if (jsonScope) {
+        try {
+          when = JSON.parse(jsonScope);
+          if (!when || Array.isArray(when) || typeof when !== 'object' ||
+            !Object.values(when).every(values => Array.isArray(values) && values.every(v => typeof v === 'string')))
+            throw new Error();
+        } catch {setError('Enter a JSON object mapping fact names to arrays of allowed strings.'); setBusy(false); return;}
+      }
       const change = {
+        when, decision: f.get('decision') || undefined, outcome: f.get('outcome') || undefined, origin: f.get('origin') || undefined,
         specialist: f.get('specialist'), kind, text, supersedes: initial?.id, sources: lines(sources),
         appliesWhen: f.get('appliesWhen'), check: f.get('check'), basis: f.get('basis'), limitations: f.get('limitations'), parent: f.get('parent') || undefined,
         description: f.get('description') || undefined, renameTo: f.get('renameTo') || undefined,
@@ -176,6 +192,17 @@ function RecordEditor({base, head, topics, selected, initial, close, refresh}: D
       <label>How to verify<textarea name="check" maxLength={1000} rows={2} placeholder="Reproduction steps or test command"/></label>
       <label>Sources, one per line<textarea value={sources} onChange={e => setSources(e.target.value)} rows={2}/></label>
       <label>Limitations<input name="limitations" maxLength={1000}/></label>
+      <details open={!!(initial?.when || initial?.decision || initial?.origin)}>
+        <summary>Conditions and decisions</summary>
+        <div className="form-fields">
+          <small>Use a shared decision key and distinct outcomes for incompatible choices. All required facts must match.</small>
+          <label>Decision key<input name="decision" maxLength={100} defaultValue={initial?.decision} placeholder="frame.tray-surface"/></label>
+          <label>Outcome<input name="outcome" maxLength={100} defaultValue={initial?.outcome} placeholder="native-flyout"/></label>
+          <label>Required facts (JSON)<textarea name="when" rows={3} defaultValue={initial?.when && JSON.stringify(initial.when)}
+            placeholder={'{"platform":["windows","macos"],"content":["commands"]}'}/></label>
+          <label>Evidence origin<input name="origin" maxLength={256} defaultValue={initial?.origin} placeholder="Issue or source revision"/></label>
+        </div>
+      </details>
       <details>
         <summary>Update specialist details</summary>
         <div className="form-fields">
