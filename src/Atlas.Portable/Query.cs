@@ -207,12 +207,17 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
         var findings = Inspect(rows, accepted, revision, facts);
         if (verifyDrafts && sources != null)
         {
-            var drafts = rows.Where(x => x.Status == "proposed" && (x.Path != null || x.Revision != null)).ToArray();
+            var drafts = rows.Where(x => x.Status == "proposed" && HasSource(x)).ToArray();
             if (drafts.Length > 0) findings = findings.Concat(sources.CheckSources(drafts, revision));
         }
         return findings.OrderBy(x => x.Id, StringComparer.Ordinal)
             .ThenBy(x => x.Code, StringComparer.Ordinal).ToArray();
     }
+
+    // Desktop captures the current checkout even for a lesson based on a conversation.
+    // That timestamp-like provenance alone makes no claim about a file or commit.
+    private static bool HasSource(Lesson x) => x.Path != null || x.Revision != null &&
+        !(x.Created != null && x.Author is "owner" or "agent" && x.Origin is "desktop" or "mcp" or "migration");
 
     // An audit with no fact environment checks possible overlap, without
     // labeling an otherwise valid conditional rule as broken.
@@ -259,7 +264,7 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
         }
 
         // Never resolve another store's source names against this checkout.
-        var linked = selected.Where(x => x.Path != null || x.Revision != null).ToArray();
+        var linked = selected.Where(HasSource).ToArray();
         var local = new List<Lesson>();
         foreach (var lesson in linked)
         {

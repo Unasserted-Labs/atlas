@@ -62,7 +62,13 @@ internal sealed partial class KnowledgeRepository
         catch (IOException) { throw AtlasProblem.Conflict("Publication in progress. Retry with the same key."); }
     }
 
-    public void Initialize() => gitStore.Initialize();
+    public void Initialize()
+    {
+        gitStore.Initialize();
+        // Connecting tools explicitly opts a copied file-only folder into local history.
+        if (root != null && gitStore.HasManifest && !FolderBookmarks.CheckHistoryRoot(root))
+            new Store(root).Init([], prepareGit);
+    }
     public Dictionary<string,string> Branches() => Current();
     public string Head(string branch) => Branches().GetValueOrDefault(branch) ?? throw AtlasProblem.NotFound("Branch");
 
@@ -159,7 +165,7 @@ internal sealed partial class KnowledgeRepository
             if (snapshot.Info.Format < 2 && IsStructured(lesson))
                 throw AtlasProblem.Invalid("Structured lessons require expertise format 2.");
             if (lesson.ReviewStatus == null) Applicability.Validate(lesson);
-            if (lesson.Supersedes != null && !replacements.TryAdd(lesson.Supersedes, lesson.Id))
+            if (lesson.Supersedes != null && lesson.ReviewStatus is not ("rejected" or "archived") && !replacements.TryAdd(lesson.Supersedes, lesson.Id))
                 throw AtlasProblem.Invalid("Conflicting corrections.");
             var path = new HashSet<string>();
             for (var current = lesson.Id; current != null && !visitedLessons.Contains(current); current = snapshot.Lessons[current].Supersedes)
@@ -168,17 +174,9 @@ internal sealed partial class KnowledgeRepository
             visitedLessons.UnionWith(path);
         }
 
-        // Reachability alone doesn't ensure every linked view follows the same correction.
-        // Reject incomplete imports before a stale lesson can appear active in one domain.
-        var linked = new HashSet<string>();
-        foreach (var topic in topics.Values)
-        {
-            var ids = topic.Records.ToHashSet();
-            if (ids.Any(id => replacements.TryGetValue(id, out var next) && !ids.Contains(next)))
-                throw AtlasProblem.Invalid("A shared lesson is missing its correction.");
-            linked.UnionWith(ids);
-        }
-        if (linked.Count != snapshot.Lessons.Count)
+        // Store.ValidateGraph checks explicit shared memberships in the serialized files.
+        // A display group inferred from an older scope is not an explicit membership.
+        if (topics.Values.SelectMany(t => t.Records).Distinct().Count() != snapshot.Lessons.Count)
             throw AtlasProblem.Invalid("Every lesson must belong to a specialist.");
     }
 
@@ -198,18 +196,25 @@ internal sealed partial class KnowledgeRepository
         foreach (var value in new[] { c.Specialist, c.Text, c.Basis, c.Limitations, c.Description, c.RenameTo,
             c.AppliesWhen, c.Check }.Concat(c.Aliases ?? [])) LibraryText.CheckPortable(value);
         var name = Label(c.Specialist);
-        var topic = Find(name) ?? new Topic(Guid.NewGuid().ToString("N"), name, "", [], [], null, []);
+        var current = Find(name);
+        // Proposing a lesson does not grant permission to rewrite existing specialist metadata
+        // or silently change which specialists recommend an accepted lesson.
+        if (info.Author == "agent" && (current != null && (c.Parent != null || c.RenameTo != null ||
+            c.Description != null || c.Paths != null || c.Aliases != null) ||
+            c.LinkId != null && snapshot.Lessons.TryGetValue(c.LinkId, out var linked) && linked.ReviewStatus != "proposed"))
+            throw AtlasProblem.Invalid("Only an owner can edit existing specialists or link reviewed lessons.");
+        var topic = current ?? new Topic(Guid.NewGuid().ToString("N"), name, "", [], [], null, []);
         if (c.Parent != null)
             topic = topic with { ParentId = c.Parent == "" ? null : Find(Label(c.Parent))?.Id
                 ?? throw AtlasProblem.NotFound("Parent specialist") };
         if (c.RenameTo != null && Find(Label(c.RenameTo)) is { } existing && existing.Id != topic.Id)
             throw AtlasProblem.Conflict("Specialist already exists.");
-        var replaced = snapshot.Lessons.Values.Select(r => r.Supersedes).OfType<string>().ToHashSet();
+        var replaced = snapshot.Lessons.Values.Where(r => r.ReviewStatus is not ("rejected" or "archived")).Select(r => r.Supersedes).OfType<string>().ToHashSet();
         string id;
         if (c.Kind == "link")
         {
             if (c.Decision != null || c.Outcome != null || c.Origin != null || c.When != null
-                || c.LinkId == null || !snapshot.Lessons.ContainsKey(c.LinkId) || replaced.Contains(c.LinkId)
+                || c.LinkId == null || !snapshot.Lessons.TryGetValue(c.LinkId, out var source) || !source.Active || replaced.Contains(c.LinkId)
                 || topic.Records.Contains(c.LinkId) || c.Supersedes != null || !string.IsNullOrWhiteSpace(c.Text))
                 throw AtlasProblem.Invalid("Link one active, unlinked lesson ID without adding text.");
             id = c.LinkId;
@@ -221,7 +226,7 @@ internal sealed partial class KnowledgeRepository
                 throw AtlasProblem.Invalid("Unknown lesson kind or unexpected link.");
             if (c.Kind == "correction" && c.Supersedes == null)
                 throw AtlasProblem.Invalid("A correction must reference the lesson it supersedes.");
-            if (c.Supersedes != null && (!topic.Records.Contains(c.Supersedes) || replaced.Contains(c.Supersedes)))
+            if (c.Supersedes != null && (!topic.Records.Contains(c.Supersedes) || !snapshot.Lessons[c.Supersedes].Active || replaced.Contains(c.Supersedes)))
                 throw AtlasProblem.Conflict("Only an active lesson in this specialist may be superseded.");
             if (c.Supersedes != null)
             {

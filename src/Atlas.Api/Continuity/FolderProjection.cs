@@ -44,11 +44,15 @@ internal sealed partial class KnowledgeRepository
             {
                 // A schema-one file without membership still belongs in Explorer. Never
                 // rewrite it to add this inferred group merely because someone read it.
-                var existing = topics.Values.FirstOrDefault(t => Names.Equals(t.Name, r.Scope));
-                var id = existing?.Id ?? "scope-" + HostEvent.Key(r.Scope.ToLowerInvariant());
+                var label = r.Scope.Trim();
+                var key = HostEvent.Key(label.ToLowerInvariant());
+                if (label.Length > 100) label = LibraryText.Clip(label, 80) + "-" + key[..12];
+                var existing = topics.Values.FirstOrDefault(t => Names.Equals(t.Name, label));
+                var id = existing?.Id ?? "scope-" + key;
                 if (existing == null)
                 {
-                    topics.Add(id, new(id, r.Scope, "", [], [], null, []));
+                    while (topics.ContainsKey(id)) id = "scope-" + HostEvent.Key(id);
+                    topics.Add(id, new(id, label, "", [], [], null, []));
                     memberships.Add(id, []);
                 }
                 ids = [id];
@@ -121,14 +125,9 @@ internal sealed partial class KnowledgeRepository
             files.Add(name, entry.Content);
         var links = snapshot.Lessons.Keys.ToDictionary(id => id, _ => new List<string>());
         foreach (var t in snapshot.Topics.Values)
-        {
             foreach (var member in t.Records) links[member].Add(t.Id);
-            if (t.Id.StartsWith("scope-") && !original.ContainsKey(TopicFile(t.Id)) &&
-                t.Records.All(id => original.ContainsKey(LessonFile(id)))) continue;
-            files.Add(TopicFile(t.Id), Store.Render(new Specialist(t.Id,t.Name,t.Description,t.Aliases,t.Paths,t.ParentId)));
-        }
+        var required = snapshot.Topics.Values.Select(t => t.ParentId).OfType<string>().ToHashSet();
         var replaced = snapshot.Lessons.Values.Where(x => x.Active && x.Supersedes != null && (x.ReviewStatus == "accepted" || x.ReviewStatus == null && x.Author == "owner")).Select(x => x.Supersedes).ToHashSet();
-        var rendered = new List<Lesson>();
         foreach (var r in snapshot.Lessons.Values)
         {
             var name = LessonFile(r.Id);
@@ -137,8 +136,11 @@ internal sealed partial class KnowledgeRepository
             if (original.TryGetValue(name, out var prior))
             {
                 lesson = Store.Parse(prior.Content, r.Id);
-                if (lesson.Specialists != null || members.Length > 1)
-                    lesson = lesson with { Specialists = members };
+                if (lesson.Specialists is { Length: > 0 } || members.Length > 1)
+                {
+                    var ids = lesson.Specialists ?? [];
+                    lesson = lesson with { Specialists = [..ids, ..members.Except(ids)] };
+                }
                 if (replaced.Contains(r.Id) && lesson.Status == "accepted")
                     lesson = lesson with { Status = "superseded" };
             }
@@ -152,11 +154,17 @@ internal sealed partial class KnowledgeRepository
                     When: r.When, Sources: r.Sources, Limitations: r.Limitations, AppliesWhen: r.AppliesWhen,
                     Check: r.Check, Author: r.Author, Created: r.Created, Dirty: r.Dirty, SourceOrigin: r.Origin);
             }
-            rendered.Add(lesson);
+            if (lesson.Specialists != null) required.UnionWith(lesson.Specialists);
             files.Add(name, Store.Render(lesson));
         }
-        Store.ValidateGraph(rendered, snapshot.Topics.Values.Select(t =>
-            new Specialist(t.Id,t.Name,t.Description,t.Aliases,t.Paths,t.ParentId)).ToArray());
+        foreach (var t in snapshot.Topics.Values)
+        {
+            // A scope-only record needs no extra file until its group is referenced explicitly.
+            if (!required.Contains(t.Id) && !original.ContainsKey(TopicFile(t.Id))) continue;
+            files.Add(TopicFile(t.Id), Store.Render(new Specialist(t.Id,t.Name,t.Description,t.Aliases,t.Paths,t.ParentId)));
+        }
+        // Verify exactly the graph that another reader will open, without implicit groups.
+        _ = Decode(files.ToDictionary(x => x.Key, x => new Entry("", x.Value)));
         return files;
     }
 }

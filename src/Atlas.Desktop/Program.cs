@@ -101,6 +101,17 @@ internal static class Program
         return !mounted || deadline.IsCancellationRequested ? 1 : result;
     }
 
+    private static void TraceSmokeWindow(FrameWindow window, string name)
+    {
+        window.Ready += () => Console.Error.WriteLine($"{name} document loaded");
+        // Keep FRAME's default close and nonzero exit on failure. Do not log URLs or native error text.
+        window.Closed += () =>
+        {
+            if (window.LastFailure is { } failure)
+                Console.Error.WriteLine($"{name} failed ({failure.Kind}, HTTP {failure.HttpStatusCode}, renderer {failure.TerminationReason})");
+        };
+    }
+
     private static FrameWindow Open(FrameApp ui, Uri origin, bool smoke, Action quit, Func<bool> firstMount)
     {
         var options = new WindowOptions("ATLAS", origin, 1320, 900)
@@ -112,7 +123,7 @@ internal static class Program
         };
         return ui.Open("main", options, w =>
         {
-            if (smoke) w.Ready += () => Console.Error.WriteLine("Local document loaded");
+            if (smoke) TraceSmokeWindow(w, "Main");
             var zoom = 100;
             var full = false;
             string? SetZoom(int next) { w.SetZoom(zoom = Math.Clamp(next, 50, 200)); return null; }
@@ -135,6 +146,7 @@ internal static class Program
                 };
                 task = ui.Open("repair", focus, f =>
                 {
+                    if (smoke) TraceSmokeWindow(f, "Review");
                     f.Bind("chooseFile", () => f.Choose(Picker.File));
                     f.Bind("closeTask", () => { ui.Post(f.Close); return null; });
                     f.Bind("mounted", () =>

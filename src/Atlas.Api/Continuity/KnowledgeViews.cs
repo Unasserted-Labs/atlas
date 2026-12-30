@@ -32,10 +32,11 @@ internal sealed partial class KnowledgeRepository
         var directory = new List<KnowledgeTopic>();
         var search = new Dictionary<string,string>();
         var metadata = new Dictionary<string,string>(Names);
+        // Corrections supersede globally, including across inferred groups on older records.
+        var replaced = snapshot.Lessons.Values.Where(x => x.Active).Select(x => x.Supersedes).OfType<string>().ToHashSet();
         foreach (var t in topics.Values.OrderBy(t => t.Name, Names))
         {
             var items = t.Records.Select(id => snapshot.Lessons[id] with { Id = id, Specialist = t.Name }).ToArray();
-            var replaced = items.Where(x => x.Active).Select(x => x.Supersedes).OfType<string>().ToHashSet();
             directory.Add(new(t.Name, t.Description, t.Aliases, t.Paths, t.ParentId == null ? null : topics[t.ParentId].Name,
                 TopicRevision(t, snapshot), items.Count(r => r.Active && !replaced.Contains(r.Id)), t.Id));
             metadata[t.Name] = string.Join(' ', [t.Name, t.Description, ..t.Aliases, ..t.Paths]);

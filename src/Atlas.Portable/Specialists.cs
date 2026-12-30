@@ -71,7 +71,8 @@ public sealed partial class Store
         foreach (var record in lessons.Where(r => r.Supersedes != null))
         {
             var prior = byId[record.Supersedes!];
-            if (record.Status is not ("rejected" or "archived") && !replaced.Add(prior.Id))
+            if (record.Status is "rejected" or "archived") continue;
+            if (!replaced.Add(prior.Id))
                 throw new InvalidDataException("Conflicting corrections. Resolve the existing correction first.");
             if (prior.When != null && record.When == null || prior.Key != null && record.Key == null)
                 throw new InvalidDataException("Restate the conditions and decision when correcting a lesson.");

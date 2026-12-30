@@ -79,11 +79,11 @@ public sealed class ProjectKnowledgeTools(ProjectTransport transport)
         Post("history", new { from, to, budget, handle, pin, offset, limit, part }, cancellationToken);
 
     [McpServerTool(Name = "atlas_contribute", ReadOnly = false, Destructive = false, OpenWorld = false, Idempotent = true),
-     Description("Save up to 32 durable changes atomically to the writable project. Pass the current hook handle if supplied. " +
+     Description("Propose up to 32 changes in one checkpoint. An owner reviews proposals. Pass the current hook handle if supplied. " +
         "Use the exact expectedHead from atlas_context and a unique retryKey. Repeat an identical request after transport failure. " +
         "Each change needs specialist, kind and text. Kinds: requirement, decision, hypothesis, failure, measurement, procedure, " +
         "question, discovery, correction. Include basis, sources, appliesWhen, check and limitations. Set supersedes to correct a lesson. " +
-        "Optional when maps property names to allowed string arrays. Pair decision and outcome slugs for conflict resolution, and origin for evidence lineage. Reuse a specialist or create one by name with optional parent, paths and aliases. To share a lesson use kind=link, linkId and empty text. " +
+        "Optional when maps property names to allowed string arrays. Pair decision and outcome slugs for conflict resolution, and origin for evidence lineage. Reuse a specialist or create one by name with optional parent, paths and aliases. Only owners may edit existing specialists or link reviewed lessons. To share a draft use kind=link, linkId and empty text. " +
         "Use relative paths. Keep credentials, raw conversations and local machine paths out of records. " +
         "For a requested acknowledgement with nothing durable, set noChange=true and omit changes.")]
     public Task<string> Contribute(string expectedHead, string retryKey, KnowledgeChange[]? changes = null,

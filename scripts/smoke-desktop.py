@@ -58,6 +58,14 @@ def isolated_environment(directory):
                XDG_CONFIG_HOME=str(directory / "config"), XDG_CACHE_HOME=str(directory / "cache"),
                XDG_DATA_HOME=str(directory / "share"), WEBVIEW2_USER_DATA_FOLDER=str(directory / "webview"),
                MESA_SHADER_CACHE_DISABLE="true", DOTNET_BUNDLE_EXTRACT_BASE_DIR=str(directory / "bundles"), Integrations__AgentPort="0")
+    if os.name == "nt":
+        # FRAME resolves FOLDERID_LocalAppData before applying the WebView2 override.
+        # Windows verifies that known folders exist under the isolated USERPROFILE.
+        for variable, name in (("LOCALAPPDATA", "Local"), ("APPDATA", "Roaming")):
+            path = directory / "AppData" / name
+            path.mkdir(parents=True)
+            env[variable] = str(path)
+        env["FRAME_TRACE_STARTUP"] = "1"
     # Permit the system icon loader's sandbox helper without allowing system Git or dotnet.
     if os.name != 'nt' and Path('/usr/bin/bwrap').is_file():
         (empty / 'bwrap').symlink_to('/usr/bin/bwrap')
@@ -133,7 +141,8 @@ def exercise(executable, directory):
                         return
                 ready.put(False)
             threading.Thread(target=read_ready, daemon=True).start()
-            assert ready.get(timeout=80), "Application exited before React mounted"
+            if not ready.get(timeout=80):
+                raise AssertionError(f"Application exited before React mounted ({process.wait(timeout=10)})")
             standalone["wait_ready"](process, base)
             yield
             url = urllib.parse.urlsplit(api(base, "/api/projects")["agentUrl"])

@@ -105,7 +105,7 @@ internal sealed class FolderBookmarks(AtlasData data, ProjectRegistry projects)
     });
 
     // Git can discover a containing checkout above a selected subfolder.
-    internal static void CheckHistoryRoot(string root)
+    internal static bool CheckHistoryRoot(string root)
     {
         for (var dir = new DirectoryInfo(root); dir != null; dir = dir.Parent)
         {
@@ -116,8 +116,9 @@ internal sealed class FolderBookmarks(AtlasData data, ProjectRegistry projects)
             if (dir.FullName != root && type == FileAttributes.Directory &&
                 !Directory.EnumerateFileSystemEntries(marker).Any()) continue;
             _ = GitBinding.Checkout(dir.FullName);
-            return;
+            return true;
         }
+        return false;
     }
 }
 
