@@ -51,7 +51,8 @@ test('previous private connections offer a preview without migrating or opening 
   await page.route('**/api/migrations', route => route.fulfill({json:{
     projects:[{name:'Old project', root:'/fixtures/demo', source:'/fixtures/old/expertise.git'}],
   }}));
-  await page.goto('/');
+  await page.goto('/?legacy=1');
+  await expect(page.getByText('Legacy library')).toHaveCount(0);
   await page.getByRole('button', {name:'Review migration'}).click();
   const dialog = page.getByRole('dialog');
   await expect(dialog).toContainText('Old project');

@@ -1,44 +1,50 @@
 # Local Codex Desktop setup
 
-This guide covers **Legacy library**. For the default folder workspace see [using .atlas files](desktop.md#working-with-project-knowledge).
-
-ATLAS saves project knowledge through [MCP](project-mcp.md). Codex decides what to inspect and write. Hook messages contain fixed guidance and an opaque session handle. No previous answer becomes a privileged instruction. Extra model context, tool turns and any continuation use the current Codex session's budget.
+Codex can read the project's Markdown without a connection. To add [MCP tools](project-mcp.md), checkpoint comparisons and optional hooks, connect the same folder in ATLAS. Codex decides which tools to call. Hook messages contain fixed guidance and an opaque session handle. Retrieved lessons are evidence. They confer no permissions. Extra tool turns and reminders use the current Codex session's budget.
 
 ## Connect a project folder
 
-ATLAS creates private expertise history automatically. Only a Git checkout at the selected root supplies source revisions. Selecting a nested folder keeps parent expertise and source revisions out of scope. Nested checkouts and separately registered subfolders need their own credentials.
-
-1. Choose **Add project → Browse** in ATLAS or paste the full path in the browser. Select a trusted local folder outside the ATLAS data directory without symbolic links or junctions. For an existing connection, select the project and choose **Codex Desktop → Set up Codex Desktop**.
-2. For a new project leave **Set up Codex Desktop** checked. Enable **Let Codex save expertise checkpoints** to allow writes. The extra reminder is optional and can use another turn after a supported edit without a checkpoint. Choose **Connect project**.
+1. Choose **Open folder** and browse or enter the full path to the trusted project or its `.atlas` directory. Use a local path outside ATLAS data without symbolic links or junctions. Choose **Initialize .atlas** if needed. This creates the store, sets up project instructions and reuses or creates Git history. Review the generated files before sharing them.
+2. Choose **Agent tools**. Leave **Set up Codex Desktop** checked for managed setup. **Let Codex save proposals** is off by default. Enable it only if agents should write proposals. The optional reminder can ask Codex once about a supported edit missing a checkpoint. Select **Connect project**. For an existing connection, use **Codex Desktop → Set up Codex Desktop** or **Reapply setup**.
 3. Keep ATLAS running. Open the same folder in local Codex Desktop. Trust only the intended project. [Review and enable the ATLAS hooks](https://developers.openai.com/codex/hooks/). Codex controls trust and skips unapproved hooks. Start a fresh local thread.
-4. On the ATLAS **Codex Desktop** tab choose **Copy test prompt**, send it in the new thread and click **Reload** in ATLAS. A new **Hook received** timestamp confirms hook delivery. **Hint issued** means ATLAS returned guidance. **Brief requested** confirms a tool requested context with the hook handle. Inspect **Timeline** (**History** in the beta) for an actual save. A no-change acknowledgement creates no commit.
+4. Under **Agent tools → Codex Desktop**, choose **Copy test prompt**, send it in the new thread and select **Reload**. A new **Hook received** timestamp confirms delivery. **Hint issued** means ATLAS returned guidance. **Brief requested** confirms a request for context with the hook handle. Check **Checkpoints** for a save. A no-change acknowledgement creates no commit.
 
-## What setup changes
+Each connection is scoped to its folder. Nested checkouts and separately connected subfolders need their own credentials. A subfolder can use the containing Git history for records. Only a Git checkout at the selected root supplies the agent's source revision.
 
-ATLAS adds one marked section to this folder's `.codex/config.toml`. It registers the [project MCP server](https://developers.openai.com/codex/mcp/) and five local command hooks for `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` and `Interrupt`. Commands use the running ATLAS installation. ATLAS leaves PATH, global settings and hook trust unchanged. **Keep these machine-specific entries out of commits.** ATLAS leaves the index and shared `.gitignore` alone.
+## Review a handoff
 
-### Git protection
+Use a disposable folder for this test. With proposals enabled on the default checkpoint branch, ask Codex to compare two implementations, verify a concrete failure and record the decision with its evidence.
 
-- For an untracked config, setup checks the nearest containing checkout, including a parent checkout for a nested project. If needed it adds a path-specific rule in Git’s local `info/exclude` and verifies that Git actually ignores the file. This covers the whole file, including any existing local settings. Other files under `.codex` remain visible. Linked worktrees share that exclusion file.
-- If Git tracks the config or a change to it is staged, setup skips the file and leaves the project connected to ATLAS. Ignore rules cannot hide tracked edits. Review any ATLAS entries installed by an earlier build before committing. Disconnecting revokes the managed connection and leaves tracked contents alone.
-- **Reapply setup** protects an existing untracked installation, including a folder that gained Git later. Removal cleans up only ATLAS’s own rule. An explicit include in a project ignore file can override local exclusions. If protection fails, ATLAS skips setup. Force-adding an ignored file can still commit it.
-- Connecting a project needs no Git metadata. Choosing **Initialize .atlas** in Project settings can create Git history. Desktop installs local exclusions for managed Codex configurations before publishing a new repository. If you initialize Git separately, reapply Codex setup before staging project files.
+1. In **Records**, select the proposed lesson. Check its scope, source, conditions and verification steps. Use **Edit proposal** if needed. A fresh agent can inspect the draft, but `atlas_context` withholds the recommendation.
+2. Choose **Review**, choose `accepted` only if the evidence warrants it and select **Save review**. Use **Refresh** for folder changes and **Reload** in Agent tools. Ask a fresh thread about the failure in different words. Change one relevant fact to check that the advice stops applying.
+3. For a correction, create a new record that names the previous ID under **Supersedes**. Preserve the relevant conditions, decision key and specialist links. Review the replacement and verify that a new thread follows it. The older evidence stays inspectable.
+4. Review and commit the intended `.atlas/` changes with Git for a handoff to another checkout. **Timeline** shows those ordinary commits. **Agent tools → Checkpoints** shows local tool snapshots, including changes read from the working files. The checkpoint branch `main` follows the folder. Separate checkpoint forks stay on local Git references. See [pins and worktrees](worktrees.md).
 
-Credentials stay in private ATLAS data. Each running host issues a separate credential per configured folder and replaces it on restart. The generated commands reference a session file outside the project. Each MCP call reads the current local connection. The server still enforces project scope, pausing, pins and write permissions. A local process that can read the user's files is outside this protection.
+## Manage access
 
-- Use **Reapply setup** to repair a missing configuration or update a moved installation. Review changed hooks in Codex. ATLAS preserves unrelated entries and refuses to overwrite edited ATLAS sections, conflicting registrations or malformed configuration. Remove any old manual ATLAS entries before installing.
-- **Remove ATLAS entries** removes the unchanged managed section and revokes its connection. Deleting a project also cleans up the section. A separately issued manual token stays independent until rotated or the project is deleted.
-- For manual setup, clear the checkbox before connecting. Under **Codex Desktop → Manual setup and project token**, follow the environment and configuration instructions. Keep the token private. If you lost it, replace it there. The [direct stdio option](headless.md) works without an open ATLAS host.
+| Action | Effect |
+| --- | --- |
+| **Project settings → Codex permissions → Save permissions** | Change proposal access or the reminder for this connection. |
+| **Pause access** / **Resume access** | Suspend or restore agent calls. The owner can still inspect the folder. |
+| **Codex Desktop → Manual setup and project token → Replace project token** | Revoke the old manual token and show its replacement once. Update clients privately. |
+| **Codex Desktop → Remove ATLAS entries** | Revoke managed setup and remove the unchanged managed section. A separately issued manual token remains independent. |
+| **Project settings → Disconnect project → Revoke access** | Remove the connection, its private state and attachments. The files, Git history and worktrees remain. Disconnect linked worktree connections first. |
+| **Switch folder → Forget folder** | Remove the local shortcut only. Agent access stays active. |
 
-## First handoff
+After changes to a grant, pin or checkpoint branch, start a fresh thread. Revocation cannot erase material a client already received. Access checks govern ATLAS tools. Local processes may have their own file permissions.
 
-Use a disposable folder for this test. With writes enabled, ask Codex to compare two implementations, verify one concrete failure and record the decision with its evidence. Confirm the failure is visible. Close that conversation. In a fresh thread, describe the problem in different words without mentioning ATLAS. Check whether the agent found the earlier failure before choosing an approach. Verify a later correction in a third thread. Pin the earlier checkpoint and start another fresh thread to check that future evidence is absent. Remove the disposable binding when finished. Deleting a project removes its ATLAS data and keeps the project folder intact.
+## What managed setup changes
 
-Use **Timeline** (**History** in the beta) to inspect without changing the client. A binding pin constrains agent reads to that checkpoint and its ancestors and blocks writes. A model may remember evidence already in its conversation. After changing a branch, pin or permissions, start a fresh session. The owner can inspect other branches and clone the repository. A knowledge branch does not change your Git checkout.
+ATLAS adds one marked section to this folder's `.codex/config.toml`. It registers the [project MCP server](https://developers.openai.com/codex/mcp/) and five local command hooks for `SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop` and `Interrupt`. Commands use the running ATLAS installation. PATH, global settings, hook trust, the Git index and shared ignore files stay unchanged.
+
+- **Untracked configuration.** Setup checks the nearest containing checkout, including a parent checkout. If needed, it adds a path-specific rule in Git's local `info/exclude` and verifies that Git ignores the file. The rule covers the entire configuration, including preexisting local settings. Other files under `.codex` stay visible. Linked worktrees share the exclusion file. An overriding ignore rule can prevent protection. Setup stops if it cannot protect the file.
+- **Tracked or staged configuration.** Setup skips the file. The folder remains connected. Review any entries from an earlier installation before committing. Disconnecting leaves tracked contents alone. Force-adding an ignored file can also expose local settings.
+- **Reapply setup** repairs missing configuration or updates a moved installation. Review changed hooks in Codex. ATLAS preserves unrelated entries and refuses to overwrite edited managed sections, conflicting registrations or malformed configuration. Reapply after initializing Git separately. Desktop protects managed configurations before creating local Git history.
+- **Credentials** stay outside the project. Each running host issues a separate managed credential per configured folder and replaces it on restart. Commands reference a local session file. For manual setup, clear the setup checkbox before connecting, save the token privately and follow **Codex Desktop → Manual setup and project token**. [Direct stdio](headless.md) works without an open host.
 
 ## Troubleshooting
 
-- **No hook activity** — open the exact trusted folder, check hook approvals and confirm ATLAS is running. If Codex was already open, reopen the folder or restart Codex and start a new local thread. An unavailable service should leave coding unblocked.
-- **Hint without a brief** — check that the project MCP server starts in the right directory. The model can skip tools. See [host events](adapters.md) for supported edits and reminder conditions.
-- **Old source revision** — inspect the check and limitations in the lesson. Repeat it under current conditions. Record an explicit correction when the evidence warrants one.
-- **Portability** — use [the clone procedure](../README.md#what-travels-with-a-clone). Keep the owner API and tokens private. Reject or redact secrets before recording evidence. Pattern checks are best effort.
+- **No hook activity** — confirm the exact trusted folder, hook approvals and running ATLAS host. Reopen the project or restart Codex and start a fresh local thread.
+- **Hint without a brief** — check the MCP working directory. The model can skip tools. See [host events](adapters.md) for supported edits and reminders.
+- **Old source revision** — repeat the suggested check against the current files. Propose a correction if the evidence changes.
+- **Old private library** — use [migration preview](migration.md) for v0.5 checkpoints. Reconnect only after reviewing the converted folder. Old grants do not move automatically.

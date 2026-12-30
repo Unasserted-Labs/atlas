@@ -7,17 +7,18 @@ internal static class Headless
 {
     internal const string Help = """
 
-        Run from a trusted local project folder. Source Git history is optional.
-        Atlas init [--write] [--from <clone>]  Register this folder. Default access is read-only.
+        Run from a trusted local folder. Agent tools reuse or initialize its Git history.
+        Atlas init [--write] [--from <clone>]  Connect this folder. --write allows proposals.
         Atlas rotate                           Replace a lost credential without changing access.
         Atlas --local-mcp                      Use the configured ATLAS_PROJECT_TOKEN over stdio.
 
-        Atlas store                            Show the local expertise repository path and head.
+        Atlas store                            Show the folder path and tool checkpoint.
         Atlas attachments                      List read-only attachments for this folder.
         Atlas attach <alias> --from <clone> --pin <checkpoint> [--expected-pin <old>]
         Atlas detach <alias> --expected-pin <checkpoint>
 
-        All commands accept --data-dir <absolute directory>. Use absolute paths for clones.
+        Connection commands accept --data-dir <absolute directory>. Use absolute paths for clones.
+        Atlas migrate --help                   Preview or convert a private v0.5 library.
         init and rotate print private MCP configuration including a token. Never commit or log it.
         """;
 

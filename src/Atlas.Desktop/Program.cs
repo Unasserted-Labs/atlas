@@ -132,7 +132,7 @@ internal static class Program
             w.Closed += () => { if (task is { IsClosed: false }) task.Close(); };
             w.Bind("notify", () =>
             {
-                if (!smoke) ui.Notify("Atlas", "Project knowledge changed. Open Timeline for details.");
+                if (!smoke) ui.Notify("Atlas", "Project knowledge changed. Open Checkpoints in Agent tools for details.");
                 return "ok";
             });
             string? OpenTask()

@@ -75,6 +75,22 @@ public sealed class CompositionTests : IDisposable
     }
 
     [Fact]
+    public void Proposed_decision_outside_the_search_page_withholds_only_the_disputed_advice()
+    {
+        var (repo, head) = Create("main", Rule);
+        var alternative = Rule with { Text = "Isolate profiles", Outcome = "isolate", When = new() { ["os"] = ["windows"] } };
+        var draft = repo.Commit("main", "agent", git, new(head, "proposal", Changes: [alternative]));
+        var query = new KnowledgeQuery(Task: "workspace", Facts: new() { ["os"] = "windows" }, Limit: 1);
+        var row = Assert.Single(Read(repo, draft.Head, "context", query).GetProperty("records").EnumerateArray());
+        Assert.Equal("proposed", row.GetProperty("reviewStatus").GetString());
+        Assert.False(row.GetProperty("active").GetBoolean());
+        Assert.DoesNotContain(Rule.Text, row.GetRawText());
+        Assert.DoesNotContain(alternative.Text, row.GetRawText());
+        var other = query with { Facts = new() { ["os"] = "macos" } };
+        Assert.Contains(Rule.Text, Read(repo, draft.Head, "context", other).GetRawText());
+    }
+
+    [Fact]
     public void Malformed_conditions_cannot_publish_a_checkpoint()
     {
         var (repo, head) = Create("main", new KnowledgeChange("Privacy", "decision", "Legacy"));

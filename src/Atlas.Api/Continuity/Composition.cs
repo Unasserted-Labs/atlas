@@ -41,7 +41,7 @@ internal sealed partial class KnowledgeRepository
     {
         return LibraryText.Encode(new
         {
-            r.Origin, Decision = r.Decision?.ToUpperInvariant(), Outcome = r.Outcome?.ToUpperInvariant(),
+            Context = r.Scope?.ToUpperInvariant(), r.ReviewStatus, r.Origin, Decision = r.Decision?.ToUpperInvariant(), Outcome = r.Outcome?.ToUpperInvariant(),
             r.Kind, r.Text, r.AppliesWhen, r.Basis, r.Check, r.Limitations, r.Revision, r.Dirty,
             Sources = r.Sources.Order(StringComparer.Ordinal),
             Scope = r.When?.OrderBy(k => k.Key, Names).Select(k => new
@@ -134,12 +134,23 @@ internal sealed partial class KnowledgeRepository
         SourceView[] sources = [new("local", local), ..local.Pins, ..sorted.Select(s => new SourceView(s.Alias, s.Repository.Index(s.Pin)))];
         if (sources.Select(s => s.Alias).Distinct(Names).Count() != sources.Length)
             throw AtlasProblem.Conflict("Duplicate specialist alias. Rename a dependency or remove the private attachment.");
+        // Like portable context, withhold a disputed recommendation even if its proposed
+        // alternative uses different search terms or would fall outside the result budget.
+        var pending = operation != "context" ? null : sources.SelectMany(s => s.Index.Records
+            .Where(r => r.Active && r.ReviewStatus == "proposed" && r.Decision != null &&
+                Applicability.Evaluate(r, facts).Status != "excluded")
+            .Select(s.Qualify)).ToLookup(DecisionGroup, Names);
         object Present(Candidate hit)
         {
             var r = hit.Source.Qualify(hit.Record);
             if (operation == "inspect")
                 return hit.Source.Local ? Details(r, project.Root, git?.Revision, roots) : r;
-            if (operation == "context" && r.ReviewStatus == "proposed") return Pending(r);
+            if (pending != null)
+            {
+                if (r.ReviewStatus == "proposed") return Pending(r);
+                if (r.Decision != null && pending[DecisionGroup(r)].FirstOrDefault(d => !Names.Equals(d.Outcome, r.Outcome))
+                    is { } alternative) return Pending(alternative);
+            }
             var text = r.Status == "needsFacts" ? "Establish missing facts before choosing." :
                 LibraryText.Clip(r.Text, operation == "context" ? 320 : 240);
             return new

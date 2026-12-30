@@ -4,45 +4,55 @@ Use this specialist when contributing to [FRAME at 05ca105](https://github.com/U
 
 Two limitations deserve special attention. [Forced disposal bypasses consent](https://github.com/Unasserted-Labs/frame/blob/05ca10535f15da28b92edec408625d7ffe95df85/docs/closing.md#L135-L139), so keep recoverable state outside the view. [Cancelling a typed command](https://github.com/Unasserted-Labs/frame/blob/05ca10535f15da28b92edec408625d7ffe95df85/docs/bridge.md#L70) cannot undo earlier side effects.
 
-## Build a standalone specialist
+## Generate a review copy
 
-Review [FRAME.md](FRAME.md) first. Use Python 3.10+, Git on PATH and the ATLAS apphost from this branch with .NET SDK 10. Run from the ATLAS repository root in a private terminal. Choose a new output directory. On Windows the built executable ends in `.exe`.
+Use Python 3.10+, Git and .NET SDK 10. Run these commands from the ATLAS repository root in a private terminal. On Windows, the executable names end in `.exe`.
 
 ```sh
 dotnet build src/Atlas.Api -c Release
-atlas="$PWD/src/Atlas.Api/bin/Release/net10.0/Atlas.Api"
-clone="$HOME/.local/share/atlas-specialists/frame.git"
-python3 specialists/frame/seed.py --atlas "$atlas" --output "$clone"
+dotnet build src/Atlas.Cli -c Release
+api="$PWD/src/Atlas.Api/bin/Release/net10.0/Atlas.Api"
+atlas="$PWD/src/Atlas.Cli/bin/Release/net10.0/atlas"
+review="$HOME/.local/share/atlas-specialists/frame-review"
+python3 specialists/frame/seed.py --atlas "$api" --output "$review"
+"$atlas" --root "$review" search tray
 ```
 
-The script registers a disposable project, contributes the lessons over MCP, reads each back to verify the evidence and exports a new bare Git repository. It prints a JSON object containing the clone path, `pin` and `frameRevision`. The pin names the **expertise checkpoint**. The revision names FRAME's source code. Each fresh build creates new record IDs and a new checkpoint. To give several projects the same expertise, reuse one reviewed clone and pin.
+Choose a new directory for each run. The script registers a disposable project, contributes the lessons over local stdio and checks the returned proposals against every field in the Markdown. It exports a separate Git checkout containing only `.atlas/`. The registration, credential and private checkpoints stay in temporary storage. No running service is needed.
 
-## Attach to a project
+The first run produces **proposals**. Read [FRAME.md](FRAME.md), compare the generated `.atlas/records/*.md` with the cited source ranges and check the conditions. Proposals are visible to inspection. They do not supply accepted guidance to `atlas context` or to a pinned dependency.
 
-In the same shell, change into an already [registered project folder](../../docs/headless.md). Close any ATLAS host holding its data directory or use the [owner API](../../docs/attachments.md). Add the same `--data-dir` to the ATLAS commands if you used one at setup. Check that the reviewed checkpoint matches the printed `pin` before attaching.
+## Publish the reviewed copy
+
+Only if you accept **all 24 lessons** for this source revision, enter the `sha256` of the Markdown you reviewed from the first run. This explicit review publishes a fresh local checkout with accepted records. A mismatched digest stops publication. If you disagree with any entry, correct the Markdown and repeat the review first.
 
 ```sh
-cd /absolute/path/to/registered/project
-pin="$(git -C "$clone" rev-parse main)"
-echo "$pin"
-"$atlas" attach frame --from "$clone" --pin "$pin"
-"$atlas" attachments
+publisher="$HOME/.local/share/atlas-specialists/frame"
+python3 specialists/frame/seed.py --atlas "$api" --output "$publisher" \
+  --reviewed-sha256 YOUR_REVIEWED_SHA256
+"$atlas" --root "$publisher" verify
+git -C "$publisher" log -1 --oneline
 ```
 
-The project retains its own writable history. Its readers gain access to the attached snapshot. Review your MCP client's sharing settings before attaching private material. See [attachment management](../../docs/attachments.md) for upgrades and rollback. To remove this copy, run `"$atlas" detach frame --expected-pin "$pin"` from the same project.
+Keep the returned `pin` for consumers. It identifies the publication commit. The separate `frameRevision` identifies FRAME source code. Each build creates new record IDs and a new publication commit. Reuse one reviewed checkout and pin for multiple projects.
 
-## Try a consultation
+## Add the specialist to another project
 
-Ask the project's MCP client to call `atlas_context` with these arguments.
+From a trusted consumer folder, run `"$atlas" init` if it has no `.atlas/` yet. Replace the placeholder with the full publication pin.
 
-```json
-{
-  "task": "How should I implement the tray surface with the workspace closed?",
-  "facts": { "content": "commands", "platform": "macos" }
-}
+```sh
+pin=YOUR_PUBLICATION_PIN
+"$atlas" dependency add frame "$publisher" "$pin"
+"$atlas" dependency list
+"$atlas" context --specialist FRAME --task "Which tray surface?" \
+  --fact platform=macos --fact content=commands
 ```
 
-With just FRAME attached and no competing local policy, look for `native-flyout`. Change `content` to `html` to find `web-flyout`. Omit `content` and look for `needsFacts`. Resolve missing facts or conflicts before choosing. Call `atlas_inspect` with the returned qualified record ID and the same facts. Read the prose conditions, confirm the source revision still applies and run the suggested check on the target platform.
+With no competing policy, look for `native-flyout`. Change `content=commands` to `content=html` to get `web-flyout`. Omit the content fact to see `needs-facts`. Resolve missing facts or conflicts before choosing. Pass the quoted, qualified ID to `"$atlas" inspect 'frame@COMMIT#ID'` to check the evidence and suggested test.
+
+Review and commit the consumer’s `.atlas/dependencies/frame.md` with the project. It contains the pinned lessons and specialist metadata. A colleague can read it in a fresh checkout without access to the publisher, an installation or a service. Use `"$atlas" dependency update frame "$publisher" NEW_PIN` for a reviewed replacement or `"$atlas" dependency remove frame` to remove the local copy. Review the diff before sharing.
+
+For the [retrieval comparison](../../docs/frame-benchmark.md), add `--cli "$atlas"` to exercise this portable dependency route. Omitting it keeps the original private-attachment comparison. The benchmark accepts only its inspected fixtures in fresh temporary projects.
 
 ## Maintain the evidence
 

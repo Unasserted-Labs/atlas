@@ -6,14 +6,14 @@ With Git on PATH, the CLI can initialize a store and read committed history. Any
 
 ## Install the CLI
 
-Download [Atlas-CLI.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/Atlas-CLI.zip), extract it and open a terminal in the extracted directory. With the .NET 10 SDK installed, run the following commands. Use `dotnet tool update` for an existing global installation.
+This preview is built from source. Follow the build steps below or extract an ATLAS CLI artifact from the same branch. With the .NET 10 SDK installed, run this in the directory containing the preview packages. Use `dotnet tool update` for an existing installation.
 
 ```sh
-dotnet tool install --global --source . UnassertedLabs.Atlas.Cli --version 0.5.0-beta.1
+dotnet tool install --global --source . UnassertedLabs.Atlas.Cli --version 0.6.0-preview.1
 atlas --version
 ```
 
-Install only one of the two packages. Choose `UnassertedLabs.Atlas.Cli.Core` for the same Git-backed store without the optional analysis and test adapters. Change to the target folder before running `atlas init`. Keep Git on PATH.
+Install only one package. Choose `UnassertedLabs.Atlas.Cli.Core` to omit the optional source and test adapters. Keep Git on PATH.
 
 ## Build the CLI
 
@@ -21,13 +21,13 @@ From the ATLAS source root with the .NET 10 SDK, build and install the local pre
 
 ```sh
 dotnet pack src/Atlas.Cli -c Release -o ./artifacts/packages
-dotnet tool install --tool-path ./artifacts/bin --source ./artifacts/packages UnassertedLabs.Atlas.Cli --version 0.5.0-beta.1
+dotnet tool install --tool-path ./artifacts/bin --source ./artifacts/packages UnassertedLabs.Atlas.Cli --version 0.6.0-preview.1
 export PATH="$PWD/artifacts/bin:$PATH"
 ```
 
 The default package includes optional source analysis and TRX import. Both require an explicit command prefix. For a build that omits both assemblies, add `-p:AtlasIncludeAdapters=false` to the pack command and install `UnassertedLabs.Atlas.Cli.Core` instead. Both builds include initialization, Git history and the same `atlas` command. Choose one per installation directory.
 
-Use the standalone launcher's **full path** for registered [direct MCP](headless.md) stores, especially on case-insensitive systems where `Atlas.exe` and `atlas.exe` can collide. [Desktop and the browser UI](desktop.md#working-with-project-knowledge) open these files directly. Older MCP grants and private checkpoints remain under **Legacy library**. If this folder already has a managed Codex connection and no Git history, use the Desktop initializer to preserve local exclusions or reapply Codex setup after creating Git separately.
+Use the standalone launcher's **full path** for registered [direct MCP](headless.md) stores, especially on case-insensitive systems where `Atlas.exe` and `atlas.exe` can collide. [Desktop and the browser UI](desktop.md#working-with-project-knowledge) open these files directly. For older private libraries use the [migration guide](migration.md) and grant access explicitly. If this folder already has a managed Codex connection and no Git history, use the Desktop initializer to preserve local exclusions or reapply Codex setup after creating Git separately.
 
 ## Start with any trusted folder
 
@@ -109,6 +109,40 @@ atlas context --task capacity --at HEAD
 `atlas history` lists commits touching this store. Add a lesson ID to follow that record. Use `--at REV` last with context, search, inspect, audit or verify. These commands read committed Git objects without switching branches or disturbing a draft. With no revision, they read the working files. A copy of `.atlas/` alone carries the current expertise. Clone the repository to carry the timeline as well.
 
 The shared ignore rules protect pending events and temporary files in new clones. If you maintain a custom ignore file, cover `.pending/`, `*.lock` and `*.tmp`. Review any previously tracked markers.
+
+### Group lessons and correct decisions
+
+Specialist metadata lives in `.atlas/specialists/ID.json`. Save one object on stdin. For edits, pass the version from `atlas specialist list` after `save`.
+
+```sh
+echo '{"id":"rooms","name":"Rooms","description":"Venue layouts","aliases":["Seating"],"paths":[]}' | atlas specialist save
+atlas specialist list
+atlas context --specialist rooms --task "capacity" --fact layout=theatre
+```
+
+Add `"specialists":["rooms"]` to a proposal to link it. Each ID must exist. A specialist can name a single `parentId`. Cycles are invalid. One lesson may be linked to several specialists. Keep a decision’s scope and key consistent across folders so conflicting choices can be detected.
+
+Add `"when":{"layout":["classroom","theatre"]}` to describe a condition. Each key must match one of its listed values, ignoring case. Repeat `--fact KEY=VALUE` for additional facts. Missing facts, conflicting recommendations and pending corrections can withhold advice even if the matching text ranks highly.
+
+Use a new lesson with `"kind":"correction"` and `"supersedes":"OLD_ID"`. Carry forward memberships and restate applicable conditions and decisions. Check the evidence before accepting. Old wording can still find a replacement. Rejection leaves the original available for another correction.
+
+The Markdown body permits 32,000 characters within the 1 MiB record limit. Prefer short lessons. Optional `sources` hold up to 128 relative paths or public references. Use `limitations`, `appliesWhen` and `check` for human context. A tool’s automatically captured checkout revision records provenance. A specific source-file claim uses `path` and should be verified with the source adapter.
+
+### Pin a dependency
+
+Read [the FRAME example](../specialists/frame/README.md) to prepare a reviewed publisher. In a consumer folder, point at a trusted **local checkout** and select the exact commit to copy. The examples resolve its current HEAD once.
+
+```sh
+atlas dependency add frame ../reviewed-frame HEAD
+atlas dependency list
+atlas context --task "tray flyout" --fact platform=windows
+atlas dependency update frame ../reviewed-frame NEW_COMMIT --expect CURRENT_DIGEST
+atlas dependency remove frame --expect CURRENT_DIGEST
+```
+
+Replace placeholders with the reviewed revision and the digest from the current list. Update and remove are separate operations. Optionally append a specialist ID after the revision on add to limit the copy. Updates retain that selection unless changed explicitly. The local publisher path, drafts, working edits and dependencies of dependencies are excluded. Pending alternatives can prevent pinning. Check the resulting `.atlas/dependencies/frame.md` diff before committing.
+
+The consumer can now read the copy offline. IDs include the alias and exact revision as `frame@COMMIT#ID`. Use the full ID with `atlas inspect`. Only an explicit update changes the pin. The digest detects changes to the copy. Verify the publisher and content separately. Keep confidential material out of shared dependencies. A [private attachment](attachments.md) remains local to an agent connection.
 
 ### Connect an AI or another host
 

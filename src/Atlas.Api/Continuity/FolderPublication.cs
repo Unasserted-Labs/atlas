@@ -13,8 +13,9 @@ internal sealed partial class KnowledgeRepository
     private Dictionary<string,string> WorkingFiles()
     {
         var store = new Store(root!);
-        var files = store.ReadAll().ToDictionary(x => LessonFile(x.Id), Store.Render);
-        foreach (var t in store.ReadSpecialists()) files.Add(TopicFile(t.Id), Store.Render(t));
+        var local = store.LocalCatalog();
+        var files = local.Lessons.ToDictionary(x => LessonFile(x.Id), Store.Render);
+        foreach (var t in local.Specialists) files.Add(TopicFile(t.Id), Store.Render(t));
         foreach (var (alias, content) in store.DependencyFiles())
             files.Add("dependencies/" + alias + ".md", content);
         return files;
@@ -30,6 +31,10 @@ internal sealed partial class KnowledgeRepository
     {
         var refs = gitStore.Branches();
         if (root == null || !gitStore.HasManifest) return refs;
+        // Do not capture a partial set of files while the CLI or another connection
+        // is publishing. Stable reads of an unchanged checkout require no file writes.
+        var busy = Path.Join(root, ".atlas", "graph.lock");
+        if (Path.Exists(busy)) throw AtlasProblem.Conflict("Folder is being edited. Retry shortly.");
         var files = WorkingFiles();
         var previous = gitStore.Read(refs["main"]);
         if (Matches(files, previous)) return refs;
@@ -37,6 +42,9 @@ internal sealed partial class KnowledgeRepository
         files["atlas.json"] = "{\"schema\":1}\n";
         files["checkpoint.json"] = LibraryText.Encode(info) + "\n";
         var next = gitStore.Write(refs["main"], info.Summary, previous, files);
+        using var lease = new FileStream(busy, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
+        if (!Matches(WorkingFiles(), files.ToDictionary(x => x.Key, x => new Entry("", x.Value))))
+            throw AtlasProblem.Conflict("Folder changed during refresh. Retry with the new version.");
         gitStore.Publish("main", refs["main"], next);
         refs["main"] = next;
         return refs;

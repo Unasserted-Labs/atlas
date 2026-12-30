@@ -127,7 +127,11 @@ internal sealed partial class KnowledgeRepository
         foreach (var t in snapshot.Topics.Values)
             foreach (var member in t.Records) links[member].Add(t.Id);
         var required = snapshot.Topics.Values.Select(t => t.ParentId).OfType<string>().ToHashSet();
-        var replaced = snapshot.Lessons.Values.Where(x => x.Active && x.Supersedes != null && (x.ReviewStatus == "accepted" || x.ReviewStatus == null && x.Author == "owner")).Select(x => x.Supersedes).ToHashSet();
+        // Only an owner issuing a new correction may change a reviewed file here.
+        // An existing accepted correction already takes precedence in both readers.
+        var replaced = snapshot.Lessons.Values
+            .Where(x => x.ReviewStatus == null && x.Author == "owner" && x.Supersedes != null)
+            .Select(x => x.Supersedes).ToHashSet();
         foreach (var r in snapshot.Lessons.Values)
         {
             var name = LessonFile(r.Id);

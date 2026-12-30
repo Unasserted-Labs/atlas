@@ -25,7 +25,7 @@ test('external checkpoint, focused evidence repair, graph and reversible compari
     await page.clock.fastForward(16000);
     const toast = page.getByRole('status').filter({hasText:'Project knowledge changed'});
     await toast.screenshot({path:'test-results/atlas/compact.png'});
-    await toast.getByRole('button',{name:'Timeline'}).click();
+    await toast.getByRole('button',{name:'Checkpoints'}).click();
     await expect(page.getByRole('article')).toContainText('Record retrieval behavior');
     await expect(page.getByText(/Retrieval .*Preserve search terms\./)).toBeVisible();
     await page.screenshot({path:'test-results/atlas/timeline.png'});

@@ -55,7 +55,7 @@ details[open] summary { margin-bottom: 12px; }
 .connect-form p, .connection li, section p { color: var(--dim); }
 .connect-form h2 { margin-top: 8px; }
 .connect-form > svg { color: var(--tint); }
-.library-shell { display: grid; grid-template-columns: 215px minmax(0,1fr); height: 100dvh; }
+.projects { display: grid; grid-template-columns: 215px minmax(0,1fr); height: 100dvh; }
 .sp-rail { display: flex; flex-direction: column; padding: 22px 15px; gap: 22px; background: var(--soft); border-right: 1px solid var(--line); min-height: 0; }
 .sp-brand { display: flex; gap: 10px; align-items: center; font-size: 16px; font-weight: 700; letter-spacing: .13em; }
 .atlas-mark { display: inline-block; width: 30px; height: 30px; border-radius: 8px; background: var(--fg); color: var(--bg); }
@@ -121,7 +121,7 @@ section { margin-top: 28px; display: grid; gap: 14px; max-width: 735px; }
 .modal p { color: var(--dim); white-space: pre-wrap; }
 .modal .sp-original { padding: 12px 15px; border-left: 3px solid var(--tint); background: var(--soft); color: var(--fg); }
 @media (max-width: 920px) {
-  .library-shell { display: block; height: auto; }
+  .projects { display: block; height: auto; }
   .sp-rail { flex-direction: row; align-items: center; gap: 12px; border-bottom: 1px solid var(--line); padding: 10px; overflow: auto; white-space: nowrap; }
   .sp-rail nav { display: flex; overflow: visible; }
   .sp-rail nav button span { max-width: 132px; }

@@ -110,8 +110,8 @@ test('project history, corrections, read-only pins and branches are usable with 
       await page.getByRole('button', {name: /^Shipping/}).click();
       await expect(page.getByRole('article')).toContainText(revised);
       await button('Project settings').click();
-      await button('Delete project').click();
-      await button('Delete project data').click();
+      await button('Disconnect project').click();
+      await button('Revoke access').click();
       await expect(button('Connect project')).toBeVisible();
       copied = undefined;
       await button('Switch folder').click();

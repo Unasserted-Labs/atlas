@@ -129,6 +129,11 @@ public sealed class MigrationTests : IDisposable
         var git = new GitHistory(Target);
         Assert.Equal(pins[main], git.Resolve("HEAD"));
         Assert.Equal(pins[fork], git.Resolve("alternate"));
+        var tools = new KnowledgeRepository(Path.Join(directory, "connection"), Project, Target);
+        Assert.Equal(pins[main], tools.Head("main"));
+        Assert.Equal(pins[fork], tools.Head("alternate"));
+        Assert.Equal(pins[first], tools.Resolve(pins[first], tools.Head("main")));
+        Assert.Equal(Revision, tools.Revision(pins[first]));
         Assert.Equal(pins[first], git.Resolve("main^"));
         Assert.Equal(pins[first], git.Resolve("alternate^"));
         Assert.Equal("3", git.GitRead("rev-list", "--count", "--all").Trim());

@@ -4,8 +4,8 @@
   "id": "desktop-opens-project-files",
   "kind": "decision",
   "scope": "ATLAS Desktop",
-  "title": "Open the same lessons a fresh assistant sees",
-  "evidence": "5c09324 README.md described the former private default. tests/Atlas.Browser/folders.spec.ts exercises an external edit, stale review and history. tests/Atlas.Api.Tests/FolderOwnerTests.cs checks folder boundaries.",
+  "title": "Use the same Git-backed folder for people and agents",
+  "evidence": "717c002 is the v0.5 baseline. cd97570 removes the private writer after comparison. See tests/Atlas.Api.Tests/UnifiedFolderTests.cs, tests/Atlas.Api.Tests/MigrationTests.cs and docs/migration.md.",
   "origin": "review",
   "status": "proposed",
   "key": "desktop-default",
@@ -13,4 +13,6 @@
 }
 ---
 
-A private default can hide useful decisions from the next person or assistant who opens the folder. Read and review the working .atlas files directly and use their Git history. Keep only private shortcuts for these folders. Forgetting a shortcut must preserve the files. Keep legacy checkpoints and MCP grants accessible separately because silently publishing private notes or permissions into a shared folder would violate the owner's expectations.
+A private default can hide a decision from the next person or assistant. Desktop, the CLI and optional agent tools should read the same working .atlas files. Keep local checkpoint pins in the folder’s Git database without changing the user's branch or index. Review agent proposals in the folder before relying on them. Forgetting a shortcut preserves files and does not revoke a separate tool connection.
+
+Earlier Desktop builds kept a second writable library for MCP. Retire it only after checking migration and feature parity. Preview conversion into a new private folder. A prior grant for private notes is no authority to publish them or edit a shared folder. Require fresh authorization and leave the original intact.

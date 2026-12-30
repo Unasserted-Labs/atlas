@@ -7,6 +7,7 @@ namespace Atlas.Api.Continuity;
 internal sealed class MigrationWriter
 {
     private readonly GitHistory git;
+    private readonly FolderJournal checkpoints;
     private readonly Store store;
     private readonly Dictionary<string, string> blobs = [];
     private readonly string metadata;
@@ -14,6 +15,7 @@ internal sealed class MigrationWriter
     internal MigrationWriter(string stage)
     {
         git = new(stage);
+        checkpoints = new(stage, working: true);
         git.GitRead("init", "--quiet", "--template=", "--initial-branch=main", ".");
         store = new(stage);
         store.Init(); // Reuse the unborn branch, without adding a synthetic ancestor.
@@ -64,6 +66,10 @@ internal sealed class MigrationWriter
             git.GitRead("update-ref", "refs/heads/" + name, pins[pin]);
         git.GitRead("reset", "--hard", "--quiet", "HEAD");
         _ = store.ReadAll();
+        // Make translated historic pins available on first connection. These refs point
+        // at the very same commits as the new Git branches. They grant no access.
+        foreach (var (name, pin) in branches)
+            checkpoints.Publish(name, FolderJournal.Empty, pins[pin]);
         git.GitRead("fsck", "--no-dangling");
     }
 }

@@ -8,7 +8,7 @@
   --line:#393530; --edge:#565048; --accent:#ff7245; --tint:#ff946e; --minus:#482b21; --plus:#3c3320;
 }
 svg.lucide {stroke-width:1.65}
-.library-shell {grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:55px minmax(0,1fr)}
+.projects {grid-template-columns:var(--rail) minmax(0,1fr);grid-template-rows:55px minmax(0,1fr)}
 .mast {display:flex;align-items:center;grid-column:1/-1;gap:16px;padding:0 18px;border-bottom:1px solid var(--edge)}
 .sp-brand {font-size:20px;letter-spacing:-.045em;min-width:calc(var(--rail) - 32px)}
 #lookup {flex:1;max-width:580px;margin:auto}

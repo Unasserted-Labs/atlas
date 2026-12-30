@@ -130,9 +130,9 @@
   .folder-start.paper {margin-top:10px}
 }
 
-.folders .library-shell {height:auto;flex:1;min-height:0}
+.folders .projects {height:auto;flex:1;min-height:0}
 .folders .project-workspace {min-height:100%}
-.folders .library-shell .mast {background:var(--soft)}
+.folders .projects .mast {background:var(--soft)}
 .folders .project-workspace>.agent-context {color:var(--dim);font-size:13px;margin:10px 20px}
 .folders #lookup {margin-left:0}
 .folder-toolbar nav {flex-wrap:wrap}
@@ -145,6 +145,6 @@
 .proposal details .proposal-pair {margin-bottom:12px}
 .folder-history section {max-width:100%}
 @media(max-width:920px) {
-  .folders .library-shell {overflow:auto}
+  .folders .projects {overflow:auto}
   .folder-toolbar>small:not(.folder-at) {display:none}
 }

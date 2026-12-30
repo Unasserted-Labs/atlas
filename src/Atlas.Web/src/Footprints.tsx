@@ -32,7 +32,7 @@ export function Compact({base, head, name, refresh}: {base:string; head:string; 
   },[show]);
   return show ? <div className="compact" role="status">
     <BookOpen size={22}/><div><strong>Atlas　·　{name}</strong><p>Project knowledge changed</p></div>
-    <button onClick={refresh}>Timeline</button><button aria-label="Dismiss notification" onClick={() => notify(false)}><X size={15}/></button>
+    <button onClick={refresh}>Checkpoints</button><button aria-label="Dismiss notification" onClick={() => notify(false)}><X size={15}/></button>
   </div> : null;
 }
 

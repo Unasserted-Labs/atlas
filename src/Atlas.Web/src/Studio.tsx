@@ -9,7 +9,7 @@ import { Timeline, Compare, type Pair } from './Revisions';
 import { Consult } from './Consult';
 import { RepairButton } from './Footprints';
 
-type View = 'Explorer' | 'Timeline' | 'Compare' | 'Graph';
+type View = 'Explorer' | 'Checkpoints' | 'Compare' | 'Graph';
 interface Props {
   base: string; data: Overview; root: string; locked: boolean; tab: View;
   refresh: () => void; setup: () => void; inspect: (id: string) => void; setTab: (tab: View) => void;
@@ -89,7 +89,7 @@ export function Studio({base, data, root, locked, refresh, tab, setTab, setup, i
     {head === 'empty' ? <div className="empty-knowledge"><h2>No checkpoints on this branch</h2>
       <p>When Codex saves its first lesson, the specialist tree will appear here. You can also add a lesson yourself.</p>
       {add}<button className="button secondary" onClick={setup}>Check connection</button></div> :
-    tab === 'Timeline' ? <Timeline {...{base, head, commits, inspect, compare}}/> :
+    tab === 'Checkpoints' ? <Timeline {...{base, head, commits, inspect, compare}}/> :
     tab === 'Compare' ? history.data && <Compare {...{base, commits, pair, setPair, head}}/> :
     tab === 'Graph' ? <Graph {...{specialists, records, selected, open}}/> :
     <div className="spread">

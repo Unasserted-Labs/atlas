@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 import re
 from statistics import median
+import subprocess
 import sys
 import tempfile
 import time
@@ -128,13 +129,24 @@ def run(args, tmp):
     if len(lessons) != len(by_text) or len(lessons) != len(set(by_text.values())):
         raise ValueError("Benchmark needs distinct outcome names and recommendation texts")
     policy = [r for r, _ in seed.lessons(POLICY)]
-    clone = tmp / "frame.git"
-    pin = seed.make_clone(args.candidate, tmp / "publisher", clone)
+    # Only the fixed, inspected fixtures in this disposable comparison are accepted.
+    clone = tmp / "frame"
+    pin = seed.make_clone(args.candidate, tmp / "publisher", clone,
+                          reviewed_sha256=hashlib.sha256(seed.FRAME.read_bytes()).hexdigest())
     _, _, old, _ = seed.initialize(args.baseline, tmp / "old", [r for r, _ in lessons], legacy=True)
-    root, data, new, local_head = seed.initialize(args.candidate, tmp / "new", policy)
-    seed.command(args.candidate, root, data, "attach", "frame", "--from", str(clone), "--pin", pin)
-    if seed.command(args.candidate, root, data, "store")["head"] != local_head:
-        raise ValueError("Attaching FRAME mutated the project checkpoint")
+    root, data, new, local_head = seed.initialize(args.candidate, tmp / "new", policy, reviewed=True)
+    if args.cli:
+        local = root / ".atlas" / "records"
+        before = {p: p.read_bytes() for p in local.glob("*.md")}
+        receipt = json.loads(subprocess.check_output(
+            [args.cli, "dependency", "add", "frame", clone, pin], cwd=root, text=True, timeout=90))
+        if receipt["revision"] != pin or before != {p: p.read_bytes() for p in local.glob("*.md")}:
+            raise ValueError("Wrong FRAME pin or modified local records")
+    else:
+        # Keep the original two-apphost comparison reproducible without a separate CLI build.
+        seed.command(args.candidate, root, data, "attach", "frame", "--from", str(clone), "--pin", pin)
+        if seed.command(args.candidate, root, data, "store")["head"] != local_head:
+            raise ValueError("Attaching FRAME mutated the project checkpoint")
     rows = []
     with seed.client(old) as baseline, seed.client(new) as candidate:
         lookup = dict(baseline=baseline, markdown=markdown_index(lessons), candidate=candidate)
@@ -149,7 +161,8 @@ def run(args, tmp):
     for key, exe in (("baseline", args.baseline), ("candidate", args.candidate)):
         dll = exe.with_name("Atlas.Api.dll")
         digests[key] = hashlib.sha256((dll if dll.exists() else exe).read_bytes()).hexdigest()
-    return dict(frame=seed.REVISION, pin=pin, sha256=digests, max_bytes=BUDGET * 3, limit=LIMIT,
+    return dict(frame=seed.REVISION, pin=pin, publication="dependency" if args.cli else "attachment",
+                sha256=digests, max_bytes=BUDGET * 3, limit=LIMIT,
                 summary=summary(rows, cases), rows=rows,
                 control=dict(summary=summary(filtered, cases, ("filtered_markdown",)), rows=filtered))
 
@@ -158,10 +171,13 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--baseline", type=Path, required=True, help="unmodified ATLAS executable")
     p.add_argument("--candidate", type=Path, required=True, help="ATLAS executable with composition")
+    p.add_argument("--cli", type=Path, help="use portable atlas dependency add instead of private attach")
     p.add_argument("--output", type=Path, required=True, help="results JSON")
     p.add_argument("--extra-cases", type=Path, help="unscored array of {id,question,facts}")
     args = p.parse_args()
     args.baseline, args.candidate = args.baseline.resolve(), args.candidate.resolve()
+    if args.cli:
+        args.cli = args.cli.resolve()
     with tempfile.TemporaryDirectory(prefix="frame-comparison-") as tmp:
         report = run(args, Path(tmp))
     args.output.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

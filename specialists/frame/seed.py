@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Build a private, standalone FRAME expertise clone via the public ATLAS stdio API."""
+"""Build a standalone, Git-backed FRAME specialist from maintained Markdown."""
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 from contextlib import contextmanager
@@ -14,9 +16,11 @@ REVISION = "05ca10535f15da28b92edec408625d7ffe95df85"
 SOURCE = f"https://github.com/Unasserted-Labs/frame/blob/{REVISION}/"
 
 
-def lessons(path=FRAME):
+def lessons(path=FRAME, *, content=None):
     """Each Markdown section is one independently scoped lesson."""
-    header, *parts = path.read_text(encoding="utf-8").split("\n## ")
+    if content is None:
+        content = path.read_bytes()
+    header, *parts = content.decode("utf-8").replace("\r\n", "\n").split("\n## ")
     official = path == FRAME
     if not parts or (official and REVISION not in header):
         raise ValueError(f"Missing sections or mismatched FRAME source revision in {path}")
@@ -97,7 +101,8 @@ def client(config):
                 proc.wait()
 
 
-def initialize(program, location, records, *, legacy=False):
+def initialize(program, location, records, *, legacy=False, reviewed=False):
+    """Always create a new, isolated fixture. Never edit or review an existing project."""
     project, data = location / "project", location / "data"
     project.mkdir(parents=True)
     config = command(program, project, data, "init", "--write")
@@ -112,37 +117,75 @@ def initialize(program, location, records, *, legacy=False):
             page = json.loads(call("atlas_inspect", specialist=changes[0]["specialist"],
                                    limit=len(changes), budget=16000))
             stored = {r.get("outcome"): r for r in page["records"]}
+            if page["head"] != head or page["nextOffset"] is not None or len(stored) != len(changes):
+                raise ValueError("Unexpected FRAME proposal batch")
             for change in changes:
                 record = stored.get(change["outcome"], {})
-                if any(record.get(k) != value for k, value in change.items()):
+                if record.get("reviewStatus") != "proposed" or any(
+                        record.get(k) != value for k, value in change.items()):
                     raise ValueError(f"Could not verify seeded evidence for {change['outcome']}")
+    if reviewed and not legacy:
+        # Only the fresh, fully matched fixture is eligible for this explicit review.
+        folder = project / ".atlas" / "records"
+        paths = {path.stem: path for path in folder.glob("*.md")}
+        if paths.keys() != {r["id"] for r in stored.values()}:
+            raise ValueError("Unexpected files in the generated project")
+        for path in paths.values():
+            header, body = path.read_text(encoding="utf-8").split("\n---\n", 1)
+            fields = json.loads(header.removeprefix("---\n"))
+            if fields["status"] != "proposed" or fields["id"] != path.stem:
+                raise ValueError("Expected a matching proposal in the generated project")
+            fields["status"] = "accepted"
+            metadata = json.dumps(fields, ensure_ascii=False, indent=2)
+            path.write_text(f"---\n{metadata}\n---\n{body}", encoding="utf-8", newline="\n")
+        head = command(program, project, data, "store")["head"]
     return project, data, config, head
 
 
-def make_clone(program, location, destination):
-    if destination.exists():
+def make_clone(program, location, destination, *, reviewed_sha256=None):
+    """Publish a clean, ordinary checkout containing only the generated portable store."""
+    if destination.exists() or destination.is_symlink():
         raise FileExistsError(f"Choose a new location for {destination}")
-    records = [record for record, _ in lessons()]
-    project, data, _, pin = initialize(program, location, records)
-    source = command(program, project, data, "store")
-    if source["head"] != pin:
-        raise RuntimeError("Seeded head changed")
-    subprocess.run(["git", "clone", "--quiet", "--bare", "--no-local", source["repositoryPath"], destination],
-                   timeout=90, check=True)
-    subprocess.run(["git", "-C", destination, "remote", "remove", "origin"], check=True)
-    if subprocess.check_output(["git", "-C", destination, "rev-parse", "main"], text=True).strip() != pin:
-        raise RuntimeError("Clone does not match the contributed checkpoint")
+    content = FRAME.read_bytes()
+    if reviewed_sha256 is not None and reviewed_sha256 != hashlib.sha256(content).hexdigest():
+        raise ValueError("FRAME.md differs from the reviewed file")
+    records = [record for record, _ in lessons(content=content)]
+    project, _, _, _ = initialize(program, location, records, reviewed=reviewed_sha256 is not None)
+    # Keep MCP registration, tokens and private checkpoint refs outside the published checkout.
+    output = location / "publication"
+    output.mkdir()
+    shutil.copytree(project / ".atlas", output / ".atlas")
+    env = {k: v for k, v in os.environ.items() if not k.upper().startswith("GIT_")}
+    env.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
+
+    def git(*args):
+        return subprocess.check_output(
+            ["git", "-c", "user.name=ATLAS", "-c", "user.email=atlas@localhost", *args],
+            cwd=output, env=env, timeout=90, text=True).strip()
+
+    git("init", "--quiet", "--template=", "--initial-branch=main")
+    git("add", "--", ".atlas")
+    git("commit", "--quiet", "-m", f"Publish FRAME lessons for {REVISION}")
+    pin = git("rev-parse", "HEAD")
+    shutil.copytree(output, destination)
     return pin
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--atlas", type=Path, required=True, help="ATLAS executable with attachment support")
-    p.add_argument("--output", type=Path, required=True, help="new, trusted bare repository path")
+    p.add_argument("--atlas", type=Path, required=True, help="ATLAS API apphost with folder support")
+    p.add_argument("--output", type=Path, required=True, help="new local checkout path")
+    p.add_argument("--reviewed-sha256", help="accept the exact FRAME.md you reviewed (default: proposals)")
     args = p.parse_args()
+    digest = hashlib.sha256(FRAME.read_bytes()).hexdigest()
     with tempfile.TemporaryDirectory(prefix="frame-seed-") as tmp:
-        pin = make_clone(args.atlas.resolve(), Path(tmp), args.output.resolve())
-    print(json.dumps(dict(path=str(args.output.resolve()), pin=pin, frameRevision=REVISION)))
+        pin = make_clone(args.atlas.resolve(), Path(tmp).resolve(), args.output.absolute(),
+                         reviewed_sha256=args.reviewed_sha256)
+    if digest != hashlib.sha256(FRAME.read_bytes()).hexdigest():
+        raise ValueError("FRAME.md changed during generation. Discard this copy and repeat review.")
+    print(json.dumps(dict(path=str(args.output.resolve()), pin=pin, frameRevision=REVISION,
+                          status="accepted" if args.reviewed_sha256 else "proposed",
+                          sha256=digest)))
 
 
 if __name__ == "__main__":

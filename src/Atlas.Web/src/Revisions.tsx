@@ -20,7 +20,7 @@ export function Timeline({base, head, commits, inspect, compare}: Props & {
   const active = list.find(c => c.id === id) ?? list[0];
   return <div className="spread">
     <div className="paper">
-      <div className="toolbar"><h1>Timeline</h1>
+      <div className="toolbar"><h1>Checkpoints</h1>
         <input type="search" aria-label="Filter checkpoints" placeholder="Filter checkpoints" value={text} onChange={e => setText(e.target.value)}/>
         <select aria-label="Filter by author" value={author} onChange={e => setAuthor(e.target.value)}>
           <option value="">All authors</option>{[...new Set(commits.map(c => c.author))].map(a => <option key={a}>{a}</option>)}
@@ -105,7 +105,7 @@ export function Compare({base,commits,pair,setPair,head}: Props & {pair?:Pair;se
   const changes = useMemo(() => before.data && after.data ? difference(before.data,after.data) : [],[before.data,after.data]);
   const change = changes[cursor];
   function pick(next:Pair) {move(0);setPair(next);}
-  const options = <><option value="empty">Empty library</option>{commits.map(c =>
+  const options = <><option value="empty">Empty checkpoint</option>{commits.map(c =>
     <option key={c.id} value={c.id}>{time(c.created)}　{short(c.id)}　{clip(c.summary)}</option>)}</>;
   const error = before.error || after.error;
   const [raw, show] = useState(false);

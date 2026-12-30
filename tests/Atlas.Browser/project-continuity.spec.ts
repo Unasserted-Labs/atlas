@@ -41,8 +41,8 @@ test('Codex setup preserves existing settings, supports reapplying and removes o
     await button('Set up Codex Desktop').click();
     await expect(installed).toBeVisible();
     await button('Project settings').click();
-    await button('Delete project').click();
-    await button('Delete project data').click();
+    await button('Disconnect project').click();
+    await button('Revoke access').click();
     await expect(button('Connect project')).toBeVisible();
     expect(readFileSync(config, 'utf8')).toBe(original);
     url = undefined;
@@ -152,10 +152,10 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     expect((await call('context', {})).status()).toBe(401);
     await button('I’ve saved the token').click();
     await button('Project settings').click();
-    await button('Delete project').click();
+    await button('Disconnect project').click();
     await button('Cancel').click();
-    await button('Delete project').click();
-    await button('Delete project data').click();
+    await button('Disconnect project').click();
+    await button('Revoke access').click();
     await expect(button('Connect project')).toBeVisible();
     expect(readdirSync(cwd)).toEqual(expect.arrayContaining(['.atlas', '.git', 'AGENTS.md']));
     expect(readdirSync(cwd)).not.toContain('.codex');

@@ -27,7 +27,9 @@ This repository uses the same [guide](.atlas/README.md) and [records](.atlas/rec
 
 ## Install
 
-Download **v0.5.0-beta.1** for Windows or Linux. Both app packages include Git and the .NET runtime. Anyone who can read the files can use existing records without installing ATLAS.
+**This branch is the v0.6.0-preview.1 source.** [Build the CLI](docs/portable.md#build-the-cli) or [build Desktop and the standalone app](docs/desktop.md#develop-from-source) to try the unified workflow. Use the same version across your tools so older readers cannot overlook new conditions or corrections.
+
+The last published packages below run **v0.5.0-beta.1** for Windows or Linux. Both app packages include Git and the .NET runtime. Anyone who can read the files can use existing records without installing ATLAS.
 
 | Package | Windows x64 | Linux x64 |
 | --- | --- | --- |
@@ -40,15 +42,31 @@ Extract the whole archive and keep its files together.
 
 - **Desktop** — Run `AtlasDesktop.exe` on Windows or `./AtlasDesktop-linux-x64/AtlasDesktop` on Linux. [Desktop requirements](docs/desktop.md) include WebView2 on Windows or GTK 3, WebKitGTK 4.1 and libnotify on Linux.
 - **Standalone** — Run `Atlas.exe` on Windows or `./Atlas` on Linux to open the browser UI. Keep the `atlas-git` folder beside the executable.
-- **Optional CLI** — [Download Atlas-CLI.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/Atlas-CLI.zip) and [install one tool](docs/portable.md#install-the-cli) with the .NET 10 SDK. Keep the tool path separate from the standalone launcher.
+- **Optional CLI** — [Download Atlas-CLI.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/Atlas-CLI.zip) and follow the included installation instructions with the .NET 10 SDK. Keep the tool path separate from the standalone launcher.
 
-## Upgrading and private projects
+## Share a specialist
 
-Desktop now opens the files in your chosen folder. Existing private projects, attachments and Codex connections are available under **Legacy library**. Their checkpoints live in a separate private Git repository. They do not sync with the folder. ATLAS leaves private data and permissions in place. If you want to share a decision, review the evidence and copy only the intended information into a proposal.
+Group lessons in **Specialists**. A lesson can belong to multiple groups. A linked correction keeps the original evidence discoverable. Use **Consult** to give ATLAS the facts that affect a recommendation. When two accepted choices disagree or a required fact is missing, check the warning before relying on either.
 
-- To use the private MCP tools, open **Legacy library** and follow the [Codex Desktop guide](docs/project-continuity.md) or use [direct MCP setup](docs/headless.md). Restart the client if you change the executable path.
-- To consult [FRAME](specialists/frame/README.md) or another trusted snapshot in the library, [attach expertise](docs/attachments.md) and [consult with known facts](docs/project-mcp.md#consulting-multiple-stores).
-- [Back up a private project](docs/portability.md) before removing it. **Remove project** deletes managed expertise. **Forget folder** only removes a bookmark.
+For another folder’s expertise, use **Pin dependency** or run these commands in a consumer folder after reviewing the publisher’s commit.
+
+```sh
+atlas dependency add frame ../reviewed-frame HEAD
+atlas context --task "tray flyout" --fact platform=windows
+atlas dependency list
+```
+
+The copy in `.atlas/dependencies/frame.md` travels with Git and works offline. Updates are explicit. See [the FRAME walkthrough](specialists/frame/README.md) for a real example. Only share material you have permission to redistribute.
+
+## Optional agent tools
+
+**Agent tools** adds [Codex integration](docs/project-continuity.md), [MCP](docs/headless.md), the specialist graph and checkpoint comparison to the selected folder. Agent access requires a separate local grant. On the main checkpoint branch, proposals appear in the same Markdown files you review in **Records**. [Local checkpoint refs](docs/portability.md) preserve tool history without staging files or changing your source branch. Commit the files with your usual Git workflow to share them.
+
+For local-only access to another trusted checkpoint, use a [read-only attachment](docs/attachments.md). Credentials, connections and those private copies stay on this device. **Disconnect** revokes the connection. **Forget folder** only removes its shortcut.
+
+## Upgrading from v0.5
+
+Existing Markdown stores open directly. Use [the migration guide](docs/migration.md) for a private v0.5 library. Preview first, convert into a new private folder and review the migrated proposals. Originals are preserved. Grant access again only where intended.
 
 Git history can retain earlier text. Keep credentials and private details out of shared records. Your assistant may send the context it reads to its provider.
 

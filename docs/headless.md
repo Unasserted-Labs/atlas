@@ -1,22 +1,24 @@
 # Direct stdio setup
 
-This guide covers **Legacy library**. For the default folder workspace see [using .atlas files](desktop.md#working-with-project-knowledge).
-
-Use this mode for an MCP client that can start a local process. Packaged builds include Git. For source builds, put Git on PATH. The client launches ATLAS itself, with no desktop, HTTP listener or model provider. Use the [hosted setup](project-continuity.md) instead when you want Codex hooks or a live UI alongside MCP.
+Use direct stdio when an MCP client can start a local process. The client launches the standalone ATLAS apphost, with no open Desktop window, HTTP listener or model provider required by ATLAS. Use [hosted setup](project-continuity.md) for Codex hooks or a live UI alongside MCP. For ordinary file access, open the project's [portable store](portable.md) directly.
 
 ## Register a project folder
 
-Close any ATLAS host using the same data directory. In a **private terminal** in the trusted local project folder, run the standalone executable or built Atlas.Api apphost by its full path. This distinguishes it from the [portable CLI](portable.md) even on case-insensitive systems.
+Close any ATLAS host using the same data directory. In a private terminal, change to the trusted local project folder. Use the **full path** to the standalone executable or built Atlas.Api apphost. It has different commands from the portable `atlas` CLI, even on systems where their filenames differ only by case. Packaged builds include Git. For source builds, put Git on PATH.
 
 ```sh
 /absolute/path/to/Atlas init --write
 ```
 
-Omit `--write` for read-only access. Add `--from /absolute/path/to/expertise.git` to initialize from a trusted local ATLAS clone. Use `--data-dir /absolute/private/path` for separate test storage outside the project folder. The default location is shared with the UI. ATLAS saves local grants under the data directory, separate from the Git expertise history. It does not edit client or project files.
+Omit `--write` for read-only access. Use `--data-dir /absolute/private/path` outside the project for separate test storage. The default data directory is shared with the UI. Use the same directory for all later commands on this connection.
 
-The command prints a single **private** JSON server definition. It includes the command, argument list, working directory and a one-time token under `env.ATLAS_PROJECT_TOKEN`. Keep this out of version control, logs and AI conversations. Add it to your client's private MCP configuration, using the client's secret storage or environment injection where available. Configure this server only for the intended folder. A hard-coded working directory in global settings can give unrelated sessions access to that folder's expertise.
+- **Existing store.** Tools read the working `.atlas/` files, including uncommitted changes. Connecting a file-only copy without a containing Git checkout initializes local history. An existing checkout keeps its current branch and index.
+- **No store yet.** Registration creates the private connection. The first substantive checkpoint creates `.atlas/` and uses the containing Git history or initializes a local repository. Direct setup leaves client configuration and instruction files alone.
+- **Import.** Add `--from /absolute/path/to/publisher` only for a fresh destination without `.atlas/`. Read [what an import copies](portability.md#import-a-starting-point) first. For a read-only reference, choose a [dependency or private attachment](attachments.md).
 
-For Codex, set `ATLAS_PROJECT_TOKEN` in a dedicated client environment. Merge the following into your trusted project's local configuration using the actual command, args and cwd from the output. This sample assumes the packaged executable.
+The command prints a **private** JSON server definition. It includes the command, argument list, working directory and a token under `env.ATLAS_PROJECT_TOKEN`. Save the token securely when displayed. It remains usable until revoked or replaced. Keep it out of version control, logs and AI conversations. Configure the server only for the intended folder. A hard-coded working directory in global client settings can grant unrelated sessions access.
+
+For Codex, set `ATLAS_PROJECT_TOKEN` in a dedicated client environment. Merge these entries into the trusted project's private configuration using the actual command, arguments and working directory from the output. This example assumes a packaged executable.
 
 ```toml
 [mcp_servers.atlas_project]
@@ -26,10 +28,14 @@ cwd = "/absolute/path/to/project"
 env_vars = ["ATLAS_PROJECT_TOKEN"]
 ```
 
-Start a fresh thread and ask the agent to call `atlas_context` with a task. Check the returned head and write access. On a writable project, have it save a verified observation with `atlas_contribute`. Open a second thread and check that it can find and inspect the observation using [the project tools](project-mcp.md).
+## Check the handoff
+
+1. Start a fresh thread. Call `atlas_context` with a task and check the returned `head`, `branch` and `writable`. Use the returned checkpoint head for writes, even if the folder's Git HEAD differs.
+2. With write access on the default `main` checkpoint branch, have the agent propose one verified observation with `atlas_contribute`. Confirm that a new file under `.atlas/records/` has status `proposed`. Use `atlas_inspect` to see the full evidence. Context withholds the proposal's recommendation.
+3. Review it in **Records → Review** between sessions or use the portable CLI's `atlas inspect ID` followed by `atlas review ID accepted VERSION` if warranted. Start a new thread and check the [project tools](project-mcp.md) again. Review the Git diff and commit the intended files to share them. Local checkpoints alone do not publish the change.
 
 ## Access and concurrency
 
-- Repeating `init` fails for an already registered folder. To replace a lost token, run `Atlas rotate` from the same folder, passing the original `--data-dir` if customized. Update the client with the new private configuration. This invalidates the old token and preserves permissions, pauses and pins.
-- Multiple stdio sessions can remain open. Each tool call briefly claims the data directory, validates the grant and working directory, then releases the lease. A running UI or service holds that lease continuously. Close it before direct use or use its hosted MCP connection instead.
-- To change permissions or review history, open the UI against the same directory between sessions. A read-only or pinned binding blocks agent writes. Keep the local account, folder and client trusted. MCP controls access through these tools and cannot sandbox another process running with your user account.
+- Repeating `init` fails for an already registered folder. Run `Atlas rotate` from that folder to replace a lost manual token. Update the client with the new private configuration. Rotation invalidates the old manual token and preserves permissions, pauses and pins.
+- Multiple stdio sessions can remain open. Each tool call briefly claims the data directory, validates the grant and working directory, then releases the lease. A running UI or service holds that lease continuously. Close it before direct use or use its hosted MCP connection.
+- Open the folder in Desktop with the same data directory to change access under **Agent tools → Project settings**. Read-only and pinned connections block agent writes. **Pause access** blocks tool access. These controls apply to ATLAS calls. A local process with independent file access can still read and edit the files.

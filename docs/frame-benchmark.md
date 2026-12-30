@@ -4,6 +4,8 @@ A contributor wants to add a tray panel to a Mac app. Should it start a web view
 
 ## Results
 
+The v0.6 replay used the [published FRAME checkout](../specialists/frame/README.md) at source revision `05ca105` and added it to the consumer with `atlas dependency add`. It reproduced the primary retrieval counts below. The earlier private-attachment path gave the same primary counts. These are retrieval results. The model-choice results later on this page come from the earlier run.
+
 The [FRAME specialist](../specialists/frame/README.md) and a simple filter on the same Markdown tied on all 12 pairs. Every method retrieved the expected lesson in **all 24** first pages. The observed difference was ordering and how much competing advice a reader had to sort through.
 
 | Method | Expected lesson first (24) | Both halves first (12) | Other half also returned (24) |
@@ -13,7 +15,7 @@ The [FRAME specialist](../specialists/frame/README.md) and a simple filter on th
 | ATLAS with pinned FRAME and supplied facts | 24 | 12 | 0 |
 | Markdown with exact filtering, added after the first run | 24 | 12 | 0 |
 
-Earlier ATLAS missed first place on P02a, P06b, P07a and P12a. Markdown missed P06b and P12a. A reader might still choose correctly because the alternatives include their conditions. Counting those alternatives measures exposure, not mistakes.
+Earlier ATLAS missed first place on P02a, P06b, P07a and P12a. Markdown missed P06b and P12a. A reader might still choose correctly because the alternatives include their conditions. The count measures exposure to alternatives. It cannot tell us whether a reader made a mistake.
 
 The six controls have separate interpretations and contribute no points to the table.
 
@@ -32,20 +34,24 @@ Use Git, Python 3.10+ and .NET SDK 10. From the root of this branch in an ATLAS 
 git worktree add --detach ../atlas-baseline e41c12f76841d060d3d57bd6e2833cc6fdc7258c
 dotnet build ../atlas-baseline/src/Atlas.Api -c Release
 dotnet build src/Atlas.Api -c Release
+dotnet build src/Atlas.Cli -c Release
 python3 scripts/frame_benchmark.py \
   --baseline ../atlas-baseline/src/Atlas.Api/bin/Release/net10.0/Atlas.Api \
   --candidate src/Atlas.Api/bin/Release/net10.0/Atlas.Api \
+  --cli src/Atlas.Cli/bin/Release/net10.0/atlas \
   --output /tmp/frame-report.json
 ```
 
-The retrieval run needs no model or external service. It initializes disposable projects under a temporary directory, captures private MCP configuration in memory, contributes each corpus, attaches a newly seeded clone to the candidate and checks that the consumer's local head stayed fixed. It leaves your project bindings alone.
+The retrieval run needs no model or external service. It initializes disposable projects under a temporary directory and keeps private MCP configuration in memory. The candidate contributes proposals, inspects all fields against the source sections and accepts the matched fixtures only in these temporary projects. This review simulates an approved fixture. It supplies no independent validation of the advice.
 
-The JSON report contains the FRAME revision, attachment pin, SHA-256 hashes of the fixtures and application binaries, summaries and raw tool responses. Each row records the supplied task, facts, order of lessons, explicit statuses, bytes and elapsed milliseconds. The additional filtering run is under `control`. Checkpoint IDs, record IDs, composition hashes and timings vary on reruns. Compare outcomes and fixture hashes. Timing includes stdio for ATLAS and an in-process lookup for Markdown, so it does not support a speed comparison.
+With `--cli`, the harness publishes a regular checkout containing `.atlas/`, pins its Git commit in the consumer and checks that the two local policy records are unchanged. Adding a dependency changes the folder snapshot. Omit `--cli` to repeat the earlier private-attachment route, which checks that the consumer's checkpoint head stays fixed. Neither path changes your existing project connections.
+
+The JSON report contains the FRAME revision, publication mode and pin, SHA-256 hashes of the fixtures and both API builds, summaries and raw tool responses. Each row records the supplied task, facts, order of lessons, explicit statuses, bytes and elapsed milliseconds. The additional filtering run is under `control`. Checkpoint IDs, record IDs, composition hashes and timings vary on reruns. Compare outcomes and fixture hashes. Timing includes stdio for ATLAS and an in-process lookup for Markdown, so it does not support a speed comparison.
 
 ## Method
 
 1. Use the same 24 decisions in [FRAME.md](../specialists/frame/FRAME.md) and two [fictional local rules](../scripts/frame_benchmark_policy.md) in all methods. Only the comparison projects contain these kiosk rules. The sources, conditions, rationale and suggested checks come from the same sections.
-2. Run the unmodified ATLAS apphost against one store of 26 records. It receives the conditions in `appliesWhen`. The branch has two writable local rules and a pinned read-only attachment with the other 24. It also has structured `decision`, `outcome`, `when` and `origin` metadata derived from the same text.
+2. Run the unmodified ATLAS apphost against one store of 26 records. It receives the conditions in `appliesWhen`. The candidate has two local rules and a pinned read-only copy of the other 24. It also has structured `decision`, `outcome`, `when` and `origin` metadata derived from the same text.
 3. Index the Markdown by complete section using BM25 (`k1=1.2`, `b=0.75`). Include headings and conditions, split camel case, remove common words, retain exact `key=value` terms alongside words and break ties in file order. Stop before the first section that would exceed the response budget.
 4. Send the same question plus literal `key=value` facts from [the cases](../scripts/frame_benchmark_cases.json) to all methods. Each pair varies one value. The branch additionally receives these facts as MCP `facts`. Take only the first `atlas_context` response or Markdown page, up to 12 items and 4,500 UTF-8 bytes including ATLAS page metadata. This corresponds to ATLAS `budget=1500`. Exclude MCP framing. Warm each method once and rotate call order.
 5. Match exact outcome names from the candidate records, Markdown headings or the earlier application's recommendation text. Score the expected outcome at rank one, anywhere on page one, and the presence of the corresponding alternative. A pair succeeds only if both outcomes rank first for their respective tasks. Control checks use the outcome IDs and, when available, the explicit status fields.
@@ -72,17 +78,18 @@ An independent evaluator rebuilt both executables and replayed retrieval. Separa
 
 An independent author wrote [eight more pairs](../scripts/frame_verify.py) from FRAME documentation before reading the specialist prose or primary prompts. The author knew the areas and fact vocabulary. These questions supply only one structured fact each. On the first recommendation, the expected API name appeared 15/16 times for current ATLAS, 16/16 for Markdown, 13/16 for the branch and 16/16 for filtered Markdown. Across the visible page the alternative API appeared 16, 16, 1 and 4 times respectively. A mention can be a warning. These are identifier counts, separate from the choice scores.
 
-The branch withheld two tray recommendations because macOS appeared only in prose. It also withheld persistence guidance without the kiosk setting. This costs an extra exchange even when a client already knows the answer. A useful next test is whether clients can supply confirmed project facts automatically and ask only for the missing decisions.
+The v0.6 dependency replay also matched the 13/16 first-result count for the candidate and 16/16 for filtered Markdown. The branch withheld two tray recommendations because macOS appeared only in prose. It also withheld persistence guidance without the kiosk setting. This costs an extra exchange even when a client already knows the answer. A useful next test is whether clients can supply confirmed project facts automatically and ask only for the missing decisions.
 
 ### Reproduce the independent checks
 
-Use the same two builds as above. The probe used Python 3.11+, CPU PyTorch 2.8.0, Transformers 4.55.4, BF16, SDPA and four CPU threads. Provide a local Qwen2.5-0.5B-Instruct checkpoint with its tokenizer. The script checks the weights file hash. Exact logits can vary on other hardware. The first two commands require no model.
+Use the same builds as above. The probe used Python 3.11+, CPU PyTorch 2.8.0, Transformers 4.55.4, BF16, SDPA and four CPU threads. Provide a local Qwen2.5-0.5B-Instruct checkpoint with its tokenizer. The script checks the weights file hash. Exact logits can vary on other hardware. The first two commands require no model.
 
 ```sh
 python3 scripts/frame_verify.py --write-cases /tmp/independent-cases.json
 python3 scripts/frame_benchmark.py \
   --baseline ../atlas-baseline/src/Atlas.Api/bin/Release/net10.0/Atlas.Api \
   --candidate src/Atlas.Api/bin/Release/net10.0/Atlas.Api \
+  --cli src/Atlas.Cli/bin/Release/net10.0/atlas \
   --extra-cases /tmp/independent-cases.json --output /tmp/retrieval.json
 for n in 1 2; do
   python3 scripts/frame_choices.py /tmp/retrieval.json "$QWEN_PATH" "/tmp/choices-$n.json" --count "$n"
@@ -96,4 +103,4 @@ Optionally pass `--frame /path/to/frame` to the verifier with the pinned FRAME s
 
 The [optional FRAME API checks](../scripts/frame_api_check/README.md) compile a separate consumer against the pinned FRAME source. Twelve managed assertions passed on Linux with the FRAME CI probe and a small test double for resume behavior. This validates selected API usage in hand-written examples. Native desktop behavior and AI-generated patches remain untested.
 
-During a separate install check, an incidental packaging match appeared ahead of an unresolved tray decision when only the platform was supplied. The resolver now uses availability to break rank ties instead of pushing every clarification to the bottom. A new regression test covers that behavior. Replaying the original fixtures left all 384 model prompts and the reported scores unchanged.
+During a separate install check, an incidental packaging match appeared ahead of an unresolved tray decision when only the platform was supplied. The resolver now uses availability to break rank ties instead of pushing every clarification to the bottom. A new regression test covers that behavior. In the earlier model run, replaying the original fixtures after that change left all 384 prompts and the reported scores unchanged. The v0.6 retrieval replay did not rerun the model.

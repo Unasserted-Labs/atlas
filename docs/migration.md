@@ -34,7 +34,7 @@ git -C /private/review log --all --graph --oneline
 git -C /private/review status --short
 ```
 
-Each reachable v0.5 checkpoint has a corresponding commit with the same parent order, summary and checkpoint time. Git IDs change. Use `pins` in `.git/atlas-migration.json` to translate an old checkpoint to a new commit. The report stays outside tracked files and does not travel with a clone. Back it up privately. A binding's old pin is recorded for reference. No checkout, client or permission is redirected.
+Each reachable v0.5 checkpoint has a corresponding commit with the same parent order, summary and checkpoint time. Git IDs change. Use `pins` in `.git/atlas-migration.json` to translate an old checkpoint to a new commit. The report stays outside tracked files and does not travel with a clone. Back it up privately. On first connection, **Agent tools → Checkpoints** can also open the translated branches and pins through local Git references to these same commits. Choose a prior pin explicitly to resume it. No checkout, client or permission is redirected.
 
 - One Markdown file keeps each lesson ID, full text, basis, limitations, checks, conditions, source references and correction links. The first line supplies a short title. A missing basis is marked explicitly. Evidence files remain at their original locations.
 - Specialist IDs preserve sharing, renames and parent relationships. Structured decisions use scope `ATLAS` so choices for the same decision can still conflict across specialists. The private report keeps their original specialist names under `originalSpecialists`. The original decision, outcome and origin become `key`, `choice` and `sourceOrigin`.

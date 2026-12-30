@@ -119,7 +119,7 @@ public sealed partial class Store
         }
     }
 
-    private PortableCatalog LocalCatalog()
+    internal PortableCatalog LocalCatalog()
     {
         CheckManifest();
         var topics = Files(Specialists, ".json").Select(x => ParseSpecialist(ReadText(x.Path), x.Id)).ToArray();
