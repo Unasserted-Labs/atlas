@@ -3,7 +3,8 @@ using System.Text.Json;
 
 namespace Atlas.Api.Continuity;
 
-internal sealed record CodexStatus(bool Configured, bool Managed, string? Message = null, bool Tracked = false);
+internal sealed record CodexStatus(bool Configured, bool Managed, string? Message = null, bool Tracked = false,
+    string? ManualConfig = null);
 
 public sealed partial class ProjectRegistry
 {
@@ -95,7 +96,11 @@ public sealed partial class ProjectRegistry
                     return new(false, true, "Git can stage the local Codex settings. Reapply setup before committing.");
             }
             catch (AtlasProblem e) { return new(false, entry.CodexBlock != null, e.Message); }
-            if (entry.CodexBlock is not { } block) return new(false, false);
+            if (entry.CodexBlock is not { } block)
+            {
+                try { return new(false, false, ManualConfig: CodexConnection.Manual(entry.Project.Root)); }
+                catch (AtlasProblem e) { return new(false, false, e.Message); }
+            }
             if (!CodexConfigFile.Matches(entry.Project.Root, block))
                 return new(false, true, "The project configuration is missing or has changed. Check .codex/config.toml and retry setup.");
             if (!block.ReplaceLineEndings("\n").Contains(CodexConnection.Render(SessionPath(id)), StringComparison.Ordinal))

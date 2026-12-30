@@ -47,23 +47,23 @@ export function Studio({base, data, root, locked, refresh, tab, setTab, setup, i
   const selected = records.find(r => r.id === current?.id && r.specialist === current.specialist);
   function scope(name: string) {
     setSpecialist(name); choose(''); move(0); setTab('Explorer');
-    filter({query:'',kind:'',includeHistory:false});
-    if (search.current) search.current.value = '';
   }
   function open(entry: Entry) {
     scope(entry.specialist); choose(entry.id);
-    if (!entry.active) filter({query:'',kind:'',includeHistory:true});
+    // Explicit graph or related-lesson navigation must reveal even a filtered-out item.
+    filter({query:'',kind:'',includeHistory:!entry.active});
+    if (search.current) search.current.value = '';
   }
   function compare(next: Pair) {setPair(next); setTab('Compare');}
   const add = !locked && <button className="button primary" onClick={() => edit('new')}><Plus size={15}/>Add lesson</button>;
   const problem = snapshot.error || history.error;
   return <>
     {createPortal(<form className="lookup" onSubmit={e => {
-      e.preventDefault(); setTab('Explorer'); setSpecialist(''); choose(''); move(0);
+      e.preventDefault(); setTab('Explorer'); choose(''); move(0);
       filter({...filters,query:search.current!.value.trim()});
     }}>
       <button aria-label="Search"><Search size={17}/></button>
-      <input ref={search} type="search" aria-label="Search expertise" placeholder="Search project knowledge" maxLength={1000}
+      <input ref={search} type="search" aria-label="Search expertise" placeholder={specialist ? 'Search ' + specialist : 'Search project knowledge'} maxLength={1000}
         onChange={e => {if (!e.target.value && query) {filter({...filters,query:''}); move(0); choose('');}}}/>
       <kbd>Ctrl K</kbd>
     </form>, document.getElementById('lookup')!)}

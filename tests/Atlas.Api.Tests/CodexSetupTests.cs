@@ -120,5 +120,11 @@ public sealed class CodexSetupTests : IDisposable
         Assert.Contains(@"O'\\''Brien", unix);
         Assert.Contains("command = \"'/path/with spaces/Atlas' '--codex-hook'", unix);
         Assert.DoesNotContain("cwd =", unix);
+        var manual = CodexConnection.Render("/path/with spaces/Atlas", [], null, false, "/my project");
+        Assert.Contains("command = \"/path/with spaces/Atlas\"", manual);
+        Assert.Contains("cwd = \"/my project\"", manual);
+        Assert.Contains("ATLAS_PROJECT_TOKEN", manual);
+        Assert.Contains("'/path/with spaces/Atlas' '--codex-hook'", manual);
+        Assert.DoesNotContain("--session", manual);
     }
 }

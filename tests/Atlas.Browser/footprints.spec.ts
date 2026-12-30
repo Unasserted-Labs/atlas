@@ -65,11 +65,17 @@ test('external checkpoint, focused evidence repair, graph and reversible compari
     await button('Timeline').click();
     await page.getByLabel('Filter checkpoints').fill('retrieval behavior');
     await expect(page.getByRole('article')).toHaveCount(1);
+    const directory = page.getByLabel('Specialist directory');
+    await directory.getByRole('button', {name: /Retrieval/}).click();
     await page.keyboard.press('Control+k');
     await expect(page.getByLabel('Search expertise')).toBeFocused();
     await page.keyboard.type('terms');
+    const filtered = page.waitForRequest(r => r.url().endsWith('/find') && r.postDataJSON()?.query === 'terms');
     await page.keyboard.press('Enter');
+    expect((await filtered).postDataJSON().specialist).toBe('Retrieval');
     await expect(page.getByRole('article')).toContainText('Preserve search terms.');
+    await button('All lessons').click();
+    await expect(page.getByLabel('Search expertise')).toHaveValue('terms');
   } finally {
     await request.post(url+'/delete',{data:{}});
     rmSync(root,{recursive:true,force:true});

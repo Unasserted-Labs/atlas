@@ -10,7 +10,7 @@ Keep a separate writable history for your project and attach one or more trusted
 
 ## Attach with the CLI
 
-Run these commands in the root of an existing [project binding](headless.md). Use the same absolute `--data-dir` as setup if you customized it. Close any ATLAS service using this data directory first, or use that service’s owner API instead. The command name in packaged builds is `Atlas`.
+Run these commands in the root of an existing [project binding](headless.md). Use the same absolute `--data-dir` as setup if you customized it. Close any ATLAS service using this data directory first, or use that service’s owner API instead. Here `Atlas` stands for the full path to the standalone executable, including `resources/Atlas.exe` in Windows Desktop packages. This avoids selecting the portable `atlas` tool on case-insensitive systems.
 
 The donor must be a trusted local ATLAS Git repository. Choose a full lowercase **expertise commit** from the donor. In another bound folder, `Atlas store` prints the private `repositoryPath` and selected `head`. Use those values for `--from` and `--pin`. If the head is `empty`, first save a checkpoint there. For a [portable clone](portability.md), obtain a reviewed commit with `git -C /absolute/path/to/expertise.git rev-parse main`.
 

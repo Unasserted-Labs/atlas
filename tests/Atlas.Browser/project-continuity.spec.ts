@@ -102,6 +102,9 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     const token = await page.getByLabel('ATLAS_PROJECT_TOKEN').inputValue();
     expect(token).toMatch(/^atlas_project_/);
     await expect(page.locator('pre')).toContainText('--project-mcp');
+    await expect(page.locator('pre')).toContainText('ATLAS_AGENT_URL');
+    await expect(page.locator('pre')).not.toContainText('command = "Atlas"');
+    await expect(page.locator('pre')).not.toContainText('--session');
     await expect(page.locator('pre')).not.toContainText(token);
     await button('I’ve saved the token').click();
     await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toHaveCount(0);

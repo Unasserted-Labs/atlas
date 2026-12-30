@@ -104,4 +104,30 @@ public sealed partial class ProjectContinuityTests
         }
         Assert.DoesNotContain(".codex", ExpertiseGit(root, "ls-files"));
     }
+
+    [Fact]
+    public async Task A_prototype_binding_cannot_silently_switch_to_an_empty_managed_history()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var setup = await Bind(owner, "prototype");
+        var path = "/api/projects/" + setup.Project.Id;
+        var store = Directory.CreateDirectory(Path.Join(setup.Project.Root, ".atlas", "knowledge")).FullName;
+        var original = Path.Join(store, "original.json");
+        File.WriteAllText(original, "original");
+        var bindings = Path.Join(Data, "expertise", "projects", "bindings.json");
+        var registry = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(bindings))!;
+        registry[0]!["Project"]!["RepositoryMode"] = true;
+        File.WriteAllText(bindings, registry.ToJsonString());
+
+        await KnowledgeCall(owner, path + "/pause", new { paused = true });
+        using var response = await owner.PostAsJsonAsync(path + "/open", new { });
+        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
+        Assert.Contains("experimental JSON store", await response.Content.ReadAsStringAsync());
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(path + "/portable/init", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync("/api/projects", new {
+            root = setup.Project.Root, name = "Old client", repositoryMode = true })).StatusCode);
+        Assert.Equal("original", File.ReadAllText(original));
+        Assert.False(File.Exists(Path.Join(setup.Project.Root, "AGENTS.md")));
+    }
 }

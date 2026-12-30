@@ -32,7 +32,7 @@ Credentials stay in private ATLAS data. Each running host issues a separate cred
 
 Use a disposable folder for this test. With writes enabled, ask Codex to compare two implementations, verify one concrete failure and record the decision with its evidence. Confirm the failure is visible. Close that conversation. In a fresh thread, describe the problem in different words without mentioning ATLAS. Check whether the agent found the earlier failure before choosing an approach. Verify a later correction in a third thread. Pin the earlier checkpoint and start another fresh thread to check that future evidence is absent. Remove the disposable binding when finished. Deleting a project removes its ATLAS data and keeps the project folder intact.
 
-Use **History** to inspect without changing the client. A binding pin constrains agent reads to that checkpoint and its ancestors and blocks writes. A model may remember evidence already in its conversation. After changing a branch, pin or permissions, start a fresh session. The owner can inspect other branches and clone the repository. A knowledge branch does not change your Git checkout.
+Use **Timeline** (**History** in the beta) to inspect without changing the client. A binding pin constrains agent reads to that checkpoint and its ancestors and blocks writes. A model may remember evidence already in its conversation. After changing a branch, pin or permissions, start a fresh session. The owner can inspect other branches and clone the repository. A knowledge branch does not change your Git checkout.
 
 ## Troubleshooting
 

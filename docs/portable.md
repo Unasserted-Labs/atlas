@@ -149,6 +149,8 @@ Reference `Atlas.Portable` directly for a custom host. The default history provi
 
 ## Upgrading previous previews
 
+**Check the manifest first.** The experimental store in [PR #34](https://github.com/Unasserted-Labs/atlas/pull/34) used `{"format":1}` and JSON batches under `.atlas/knowledge/`. The initializer refuses that format without rewriting it. Keep the original checkout and its Git history. Initialize a separate folder and bring selected lessons across as reviewed Markdown proposals, retaining evidence and links to the original commits. Renaming the manifest alone would hide the old lessons.
+
 Install the new package and replace calls to `atlas-repo` with `atlas`. Use `atlas init` for all stores. Use `atlas history` for the timeline. Reserve the `atlas git` prefix for repository analysis and hooks. Replace `observe test ID --trx FILE` with `atlas trx observe ID FILE`. The replay harness uses `ATLAS_CLI` for an explicit executable path.
 
 Schema-one records and their versions need no conversion. Run `atlas init` (or specify your preferred guide), then reinstall any generated hook. Exact previous generated blocks and hooks upgrade in place. Edited blocks and custom hooks are preserved for manual review. Only an exact previous starter README is upgraded. If you customized it, merge the instructions described above yourself.

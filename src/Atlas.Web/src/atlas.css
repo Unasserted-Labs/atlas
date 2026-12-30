@@ -102,7 +102,7 @@ hr {border:0;border-top:1px solid var(--line);margin:16px 0;width:100%}
 .focus {max-width:560px;padding:26px;margin:auto}
 .focus h1 {margin:22px 0 10px}
 @media(max-width:1150px) {
-  .permission,.lookup kbd,.desktop-controls button:first-child {display:none}
+  .permission,.lookup kbd,.desktop-controls button:first-child span {display:none}
   .paper {padding:20px}
   .mast {gap:8px}
 }

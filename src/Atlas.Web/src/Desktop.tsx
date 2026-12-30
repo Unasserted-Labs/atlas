@@ -78,8 +78,8 @@ export function DesktopControls({desktop}: {desktop: Desktop}) {
   }, [desktop]);
   return <>
     <div className="desktop-controls">
-      <button onClick={async () => setFailed(await desktop.call('openBrowser') !== 'ok')}>
-        <ExternalLink size={14}/>Open in browser
+      <button aria-label="Open in browser" title="Open in browser" onClick={async () => setFailed(await desktop.call('openBrowser') !== 'ok')}>
+        <ExternalLink size={14}/><span>Open in browser</span>
       </button>
       <button aria-label="Window controls" title="Window controls" onClick={() => setShow(true)}>
         <Ellipsis size={17}/>

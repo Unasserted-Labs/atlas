@@ -55,6 +55,7 @@ test('a late desktop connection enables both pickers and preserves edits on canc
 
 test('desktop actions send only named commands and preserve WebView editing shortcuts', async ({page}) => {
   const calls = await desktop(page, true);
+  await page.setViewportSize({width: 980, height: 800});
   const open = page.getByRole('button', {name: 'Open in browser'});
   await open.click();
   await expect(page.getByRole('alert')).toContainText('Could not open your browser.');

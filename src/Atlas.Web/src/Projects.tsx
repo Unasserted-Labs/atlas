@@ -14,7 +14,7 @@ import { Compact } from './Footprints';
 const tabs = [['Explorer', FolderOpen], ['Graph', Waypoints], ['Timeline', History], ['Compare', GitCompare], ['Codex Desktop', Monitor], ['Project settings', Settings2]] as const;
 type Tab = typeof tabs[number][0];
 type Confirm = 'rotate' | 'delete';
-type CodexStatus = {configured: boolean; managed: boolean; tracked?: boolean; message?: string};
+type CodexStatus = {configured: boolean; managed: boolean; tracked?: boolean; manualConfig?: string; message?: string};
 
 function SetupScope() {
   return <>Adds MCP and hooks to this folder’s <code>.codex/config.toml</code>. ATLAS skips tracked files. For untracked files it excludes this path locally in the containing Git repository. Credentials stay outside the project.</>;
@@ -265,7 +265,7 @@ function Workspace({desktop, project, update, remove, connect, tab, setTab, agen
     {project.paused && <p className="sp-note">Agent access is paused. You can still inspect the repository here.</p>}
     {notice && <p role="status">{notice}</p>}
     {(error || loadError) && <p role="alert">{error || loadError}</p>}
-    {tab === 'Codex Desktop' && <Connection {...{base, revision, busy}} root={project.root} url={agentUrl} overview={data}
+    {tab === 'Codex Desktop' && <Connection {...{base, revision, busy}} url={agentUrl} overview={data}
       rotate={() => setConfirming('rotate')} configure={install => void run(async () => {
         if (install) await installCodex(base);
         else await post(base + '/codex/remove');
@@ -419,13 +419,13 @@ function CopyButton({text, label}: {text: string; label: string}) {
 
 const testPrompt = 'Call atlas_context with this thread’s ATLAS handle and tell me whether you found any prior project decisions.';
 
-function Connection({base, revision, busy, root, url, overview, rotate, configure}: {
-  base: string; revision: number; busy: boolean; root: string; url: string; overview?: Overview;
+function Connection({base, revision, busy, url, overview, rotate, configure}: {
+  base: string; revision: number; busy: boolean; url: string; overview?: Overview;
   rotate: () => void; configure: (install: boolean) => void;
 }) {
   const h = overview?.health;
   const {data, error} = useQuery<CodexStatus>(base + '/codex', undefined, revision);
-  const config = codexConfig(root);
+  const config = data?.manualConfig;
   return <div className="connection">
     {!data && !error && <p role="status">Checking Codex settings…</p>}
     {error && <p role="alert">Could not check Codex settings. {error} Use Reload to check again.</p>}
@@ -462,10 +462,10 @@ function Connection({base, revision, busy, root, url, overview, rotate, configur
         <summary>Manual setup and project token</summary>
         <p>If you need a token for a manual connection, replace it here. Save the new token privately and update any clients that use it.</p>
         <button className="sp-chip" disabled={busy} onClick={rotate}>Replace project token</button>
-        {data && !data.managed && !data.tracked && <>
+        {config && <>
           <ol>
             <li>Keep ATLAS running. Set <code>ATLAS_PROJECT_TOKEN</code> and <code>ATLAS_AGENT_URL</code> (<code>{url}</code>) in a local environment for this trusted folder only.</li>
-            <li>With Atlas on your PATH, merge these entries into the project’s <code>.codex/config.toml</code>. Preserve existing settings and avoid duplicate hooks.</li>
+            <li>Keep the full headless executable path. Merge these entries into the project’s <code>.codex/config.toml</code>. Preserve existing settings and avoid duplicate hooks.</li>
             <li>Restart Codex Desktop, review the hooks and open a fresh thread in this folder.</li>
           </ol>
           <CopyButton text={config} label="Copy configuration"/>
@@ -475,8 +475,3 @@ function Connection({base, revision, busy, root, url, overview, rotate, configur
     </section>
   </div>;
 }
-
-const codexConfig = (root: string) => '[mcp_servers.atlas_project]\ncwd = ' + JSON.stringify(root) + '\ncommand = "Atlas"\nargs = ["--project-mcp"]\nenv_vars = ["ATLAS_PROJECT_TOKEN", "ATLAS_AGENT_URL"]\n' +
-  ['SessionStart', 'UserPromptSubmit', 'PostToolUse', 'Stop', 'Interrupt'].map(event =>
-    '\n[[hooks.' + event + ']]\n' + (event === 'PostToolUse' ? 'matcher = "^apply_patch$"\n' : '') +
-    '[[hooks.' + event + '.hooks]]\ntype = "command"\ncommand = "Atlas --codex-hook"\ntimeout = ' + (event === 'Interrupt' ? 3 : 6) + '\n').join('');
