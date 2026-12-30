@@ -1,7 +1,7 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
-using Atlas.Adapters.Git;
+using Atlas.Portable;
 
 namespace Atlas.Api.Continuity;
 

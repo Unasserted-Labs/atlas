@@ -1,5 +1,6 @@
-"""Black-box tests of the installed CLI in a plain folder and a Git checkout."""
+"""Exercise the installed CLI with new and existing Git histories."""
 
+import argparse
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
@@ -8,7 +9,7 @@ import shutil
 import subprocess
 
 
-# Freeze the preview.5 text independently of the generated instructions under test.
+# Reproduce the preview.5 and preview.6 blocks independently of current output.
 LEGACY_GUIDE = b"""<!-- atlas-repo:1 -->
 ## Project knowledge
 
@@ -23,9 +24,15 @@ with JSON on stdin or edit Markdown following .atlas/README.md. Preserve stable 
 Keep suggestions proposed until reviewed. Avoid logs, private transcripts and secrets.
 Check pending signals and acknowledge handled IDs with atlas-repo ack ID. No useful
 change means no new record. In read-only sessions return a proposed edit instead."""
+GIT_GUIDE = (
+    LEGACY_GUIDE.replace(b"<!-- atlas-repo:1 -->", b"<!-- atlas:1 -->")
+    .replace(b"## Project knowledge", b"## ATLAS expertise")
+    .replace(b"without code edits", b"without file edits")
+    .replace(b"atlas-repo ", b"atlas git ")
+)
 
 
-def run(directory, *args, data=None, expect=0, env=None):
+def run(directory, *args, data=None, expect=0, env=None, error=None):
     p = subprocess.run(
         args,
         cwd=directory,
@@ -35,41 +42,40 @@ def run(directory, *args, data=None, expect=0, env=None):
         capture_output=True,
     )
     assert p.returncode == expect, (args, p.returncode, p.stdout, p.stderr)
+    if error is not None:
+        assert error in p.stderr, (args, p.stderr)
     return p.stdout
 
 
-def plain_folder(here, cli):
-    here.mkdir()
-    # Use an absolute tool path so even the runtime has no Git on PATH.
-    env = {**os.environ, "PATH": ""}
+def git(here, *args):
+    return run(
+        here,
+        "git",
+        "-c",
+        "user.name=Tests",
+        "-c",
+        "user.email=test@example.invalid",
+        *args,
+    ).strip()
 
-    def tool(*args, **kw):
-        return run(here.parent, cli, "--root", here, *args, env=env, **kw)
 
-    # A flag belonging to the standalone app must never initialize this store.
-    run(here, cli, "init", "--write", env=env, expect=2)
-    assert not list(here.iterdir())
+def upgrade_guides(here, tool):
     guide = here / "AGENTS.md"
-    guide.write_text("Existing instructions\n")
-    for _ in range(2):
-        tool("init", "--guide", "AGENTS.md")
-    assert guide.read_text().startswith("Existing instructions\n")
-    assert guide.read_text().count("<!-- atlas:1 -->") == 1
-    assert "atlas context" in guide.read_text()
-
     prefix = b"\xef\xbb\xbfExisting instructions\r\n\r\n"
     suffix = b"\r\n\r\nKeep this paragraph.\r\n"
-    legacy = prefix + LEGACY_GUIDE.replace(b"\n", b"\r\n") + suffix
-    edited = legacy.replace(b"## Project knowledge", b"## Custom heading")
-    guide.write_bytes(edited)
-    tool("init", "--guide", "AGENTS.md", expect=2)
-    assert guide.read_bytes() == edited
-    guide.write_bytes(legacy)
-    tool("init", "--guide", "AGENTS.md")
-    upgraded = guide.read_bytes()
-    assert upgraded.startswith(prefix) and upgraded.endswith(suffix)
-    assert upgraded.count(b"<!-- atlas:1 -->") == 1
-    assert b"atlas context" in upgraded and b"atlas-repo" not in upgraded
+    for block in (LEGACY_GUIDE.replace(b"\n", b"\r\n"), GIT_GUIDE):
+        legacy = prefix + block + suffix
+        edited = legacy.replace(b"Read .atlas", b"Please read .atlas")
+        guide.write_bytes(edited)
+        tool("init", "--guide", "AGENTS.md", expect=2)
+        assert guide.read_bytes() == edited
+        guide.write_bytes(legacy)
+        tool("init", "--guide", "AGENTS.md")
+        upgraded = guide.read_bytes()
+        assert upgraded.startswith(prefix) and upgraded.endswith(suffix)
+        assert upgraded.count(b"<!-- atlas:1 -->") == 1
+        assert b"atlas context" in upgraded and b"atlas-repo" not in upgraded
+        assert b"atlas git " not in upgraded
 
     wide = here / "CLAUDE.md"
     original = "Existing instructions".encode("utf-16")
@@ -77,6 +83,88 @@ def plain_folder(here, cli):
     tool("init", "--guide", "CLAUDE.md", expect=2)
     assert wide.read_bytes() == original
 
+
+def adoption(here, cli):
+    # Global Git attributes must not silently normalize a pre-existing manifest.
+    store = here / ".atlas"
+    store.mkdir(parents=True)
+    xdg = here / "settings"
+    (xdg / "git").mkdir(parents=True)
+    (xdg / "git" / "attributes").write_text("*.json text\n")
+    manifest = store / "atlas.json"
+    manifest.write_bytes(b'\xef\xbb\xbf{"schema":1}\r\n')
+    (here / ".gitignore").write_text(".atlas/\n")
+    result = json.loads(run(here, cli, "init", env={**os.environ, "XDG_CONFIG_HOME": str(xdg)}))
+    assert "ignore" in result["warning"]
+    assert git(here, "rev-parse", "HEAD:.atlas/atlas.json") == git(
+        here, "hash-object", "--no-filters", str(manifest)
+    )
+
+
+def plain_folder(here, cli, core):
+    here.mkdir()
+    no_git = {**os.environ, "PATH": ""}
+
+    def tool(*args, **kw):
+        return run(here.parent, cli, "--root", here, *args, **kw)
+
+    tool("init", "--write", expect=2)
+    tool("git", "init", expect=2)
+    tool("init", "--guide", "AGENTS.md", env=no_git, expect=2, error="Git")
+    assert not list(here.iterdir())
+    guide = here / "AGENTS.md"
+    guide.write_text("Existing instructions\n")
+    (here / "private.txt").write_text("Not part of the handbook")
+    result = json.loads(tool("init", "--guide", "AGENTS.md"))
+    assert (here / ".git").is_dir()
+    initial = git(here, "rev-parse", "HEAD")
+    assert result["history"] == "created" and result["initialCommit"] == initial
+    assert "warning" not in result
+    assert initial in tool("history")
+    assert git(here, "rev-list", "--count", "HEAD") == "1"
+    assert set(git(here, "ls-tree", "-r", "--name-only", "HEAD").splitlines()) == {
+        ".atlas/.gitignore",
+        ".atlas/README.md",
+        ".atlas/atlas.json",
+    }
+    git(here, "check-ignore", ".atlas/.pending/local.json")
+    assert not (here / ".git/hooks/post-commit").exists()
+    assert json.loads(tool("init", "--guide", "AGENTS.md"))["history"] == "reused"
+    assert git(here, "rev-parse", "HEAD") == initial
+    assert not git(here, "diff", "--cached", "--name-only")
+    assert not (here.parent / ".atlas").exists() and not (here.parent / ".git").exists()
+    assert guide.read_text().startswith("Existing instructions\n")
+    assert guide.read_text().count("<!-- atlas:1 -->") == 1
+    assert "atlas context" in guide.read_text()
+    if core:
+        tool("git", "context", expect=2)
+    else:
+        upgrade_guides(here, tool)
+
+    def offline(*args, **kw):
+        return tool(*args, env=no_git, **kw)
+
+    accepted = host_handoff(offline)
+    if not core:
+        import_trx(here, offline)
+
+    # A damaged working copy must not affect a historical read.
+    git(here, "add", ".atlas/records/style.md")
+    git(here, "commit", "-qm", "Record style")
+    (here / ".atlas/records/style.md").write_text("Broken draft")
+    assert "Record style" in tool("history", "style")
+    assert not tool("context", "--at", initial)
+    assert accepted["lesson"]["body"] in tool("context", "--at", "HEAD")
+    assert json.loads(tool("inspect", "style", "--at", "HEAD")) == accepted
+    hits = json.loads(tool("search", "headings", "--at", "HEAD"))
+    assert hits == [accepted["lesson"]]
+    for check in ("verify", "audit"):
+        assert not json.loads(tool(check, "--at", "HEAD"))
+    assert (here / ".atlas/records/style.md").read_text() == "Broken draft"
+    print("PASS initialization, host handoff without Git on PATH and historical reads")
+
+
+def host_handoff(tool):
     # A provider with no filesystem tools can use just normalized host events.
     start = {"kind": "start", "task": "headings"}
     assert json.loads(tool("agent", data=start))["pending"] == []
@@ -103,7 +191,7 @@ def plain_folder(here, cli):
     assert receipt == json.loads(tool("agent", data=message))
     assert not json.loads(tool("pending"))
     assert not tool("context", "--task", "headings")
-    tool("review", "style", "accepted", receipt["version"])
+    accepted = json.loads(tool("review", "style", "accepted", receipt["version"]))
     assert proposal["body"] in tool("context", "--task", "headings")
     assert proposal["body"] in json.loads(tool("agent", data=start))["context"]
     assert not json.loads(tool("verify"))
@@ -118,7 +206,10 @@ def plain_folder(here, cli):
         data={"kind": "conversation", "id": "chat-3", "transcript": "no"},
         expect=2,
     )
+    return accepted
 
+
+def import_trx(here, tool):
     report = here / "results.trx"
     report.write_text(
         '<TestRun><ResultSummary><Counters passed="4" failed="1" notExecuted="2"/>'
@@ -129,47 +220,38 @@ def plain_folder(here, cli):
     assert json.loads(tool("trx", "observe", "run-1", report)) == counts
     assert json.loads(tool("pending")) == [counts]
     tool("ack", "run-1")
-    assert not (here / ".git").exists()
-    assert not list(here.rglob(".gitignore"))
-    assert not (here.parent / ".atlas").exists()
-    print("PASS installed CLI without Git, guide, host handoff and TRX import")
+    print("PASS guide upgrades and TRX import")
 
 
 def git_checkout(here, cli):
     here.mkdir()
 
     def tool(*args, **kw):
-        return run(here, cli, "git", *args, **kw)
+        return run(here, cli, *args, **kw)
 
-    def git(*args):
-        return run(
-            here,
-            "git",
-            "-c",
-            "user.name=Tests",
-            "-c",
-            "user.email=test@example.invalid",
-            *args,
-        )
-
-    git("init", "-q", "--template=")
-    tool("init", "--guide", "AGENTS.md")
-    assert "atlas git context" in (here / "AGENTS.md").read_text()
-    run(here, cli, "install-hook", expect=2)
+    git(here, "init", "-q", "--template=")
+    assert json.loads(tool("init", "--guide", "AGENTS.md"))["history"] == "reused"
+    assert "atlas context" in (here / "AGENTS.md").read_text()
+    assert not git(here, "rev-list", "--all")
+    assert not git(here, "ls-files")
+    git(here, "check-ignore", ".atlas/.pending/local.json")
+    tool("install-hook", expect=2)
     for _ in range(2):
-        tool("install-hook")
+        tool("git", "install-hook")
     (here / "demo.txt").write_text("v1")
-    git("add", ".")
-    git("commit", "-qm", "Initial code")
-    sha = git("rev-parse", "HEAD").strip()
+    git(here, "add", ".")
+    git(here, "commit", "-qm", "Initial code")
+    sha = git(here, "rev-parse", "HEAD")
     # A fresh clone has neither a hook nor a local pending directory.
     clone = here.parent / "clone"
-    git("clone", "-q", "--no-local", ".", str(clone))
+    git(here, "clone", "-q", "--no-local", ".", str(clone))
     assert not (clone / ".atlas" / ".pending").exists()
     run(clone, cli, "observe", "interview", "local-note")
     assert not run(clone, "git", "status", "--porcelain")
-    assert json.loads(tool("pending")) == [{"id": sha, "kind": "commit"}]
-    assert not git("status", "--porcelain")
+    commit = {"id": sha, "kind": "commit"}
+    assert json.loads(tool("pending")) == [commit]
+    assert json.loads(tool("git", "observe", "commit")) == commit
+    assert not git(here, "status", "--porcelain")
     tool("ack", sha)
     # A conversation-only checkpoint with no code edit.
     tool("observe", "conversation", "turn-1")
@@ -186,37 +268,36 @@ def git_checkout(here, cli):
         path="demo.txt",
         revision=sha,
     )
-    first = json.loads(tool("contribute", data=lesson))
+    first = json.loads(tool("git", "contribute", data=lesson))
     assert not tool("context")
-    assert first == json.loads(tool("contribute", data=lesson))
-    tool("review", "ui", "accepted", first["version"])
+    assert first == json.loads(tool("git", "contribute", data=lesson))
+    tool("git", "review", "ui", "accepted", first["version"])
     tool("ack", "turn-1")
-    git("add", ".atlas")
-    git("commit", "-qm", "Added lesson")
+    git(here, "add", ".atlas")
+    git(here, "commit", "-qm", "Added lesson")
     assert not json.loads(tool("pending"))
 
     # A Git checkout alone must not implicitly enable revision checks.
-    context = run(here, cli, "context")
-    assert "unverified-source" in context and lesson["body"] not in context
-    assert "unverified-source" in run(here, cli, "verify", expect=1)
-    run(here, cli, "reconcile", "--apply")
+    for revision in ((), ("--at", "HEAD")):
+        context = tool("context", *revision)
+        assert "unverified-source" in context and lesson["body"] not in context
+        assert "unverified-source" in tool("verify", *revision, expect=1)
+    tool("reconcile", "--apply")
     assert json.loads(tool("inspect", "ui"))["lesson"]["status"] == "accepted"
-    run(here, cli, "context", "--at", "HEAD", expect=2)
-    assert lesson["body"] in tool("context", "--task", "reuse")
+    assert lesson["body"] in tool("git", "context", "--task", "reuse")
     start = {"kind": "start", "task": "reuse"}
-    assert lesson["body"] in json.loads(tool("agent", data=start))["context"]
-    history = run(here.parent, cli, "--root", here, "git", "history", "ui")
-    assert "Added lesson" in history
+    assert lesson["body"] in json.loads(tool("git", "agent", data=start))["context"]
+    assert "Added lesson" in tool("history", "ui")
     assert not tool("context", "--at", sha)
     (here / "demo.txt").write_text("v2")
-    assert "stale-source" in tool("verify", expect=1)
-    assert lesson["body"] not in tool("context")
-    assert lesson["body"] in tool("context", "--at", "HEAD")
-    tool("reconcile", "--apply")
+    assert "stale-source" in tool("git", "verify", expect=1)
+    assert lesson["body"] not in tool("git", "context")
+    assert lesson["body"] in tool("git", "context", "--at", "HEAD")
+    tool("git", "reconcile", "--apply")
     assert json.loads(tool("inspect", "ui"))["lesson"]["status"] == "challenged"
     hook = here / ".git" / "hooks" / "post-commit"
     hook.write_text("my other hook")
-    tool("install-hook", expect=2)
+    tool("git", "install-hook", expect=2)
     assert hook.read_text() == "my other hook"
     print("PASS Git hook, explicit source checks, reconciliation and history")
 
@@ -224,6 +305,9 @@ def git_checkout(here, cli):
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run with assertions enabled.")
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--core", action="store_true", help="Test a core-only package")
+    args = parser.parse_args()
     tool_path = shutil.which(os.environ.get("ATLAS_CLI", "atlas"))
     if not tool_path:
         raise SystemExit("Install atlas on PATH or set ATLAS_CLI.")
@@ -236,5 +320,7 @@ if __name__ == "__main__":
             del os.environ[key]
     os.environ.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     with TemporaryDirectory() as temp:
-        plain_folder(Path(temp) / "editorial handbook", executable)
-        git_checkout(Path(temp) / "checkout", executable)
+        adoption(Path(temp) / "previous store", executable)
+        plain_folder(Path(temp) / "editorial handbook", executable, args.core)
+        if not args.core:
+            git_checkout(Path(temp) / "checkout", executable)

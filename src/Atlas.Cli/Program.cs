@@ -30,9 +30,8 @@ int Run(string[] argv)
     }
     var adapters = Adapters.Select(root, ref argv, Print);
     if (adapters == null) return 0;
-    var changes = new Contributions(root, adapters.History, adapters.Sources);
-    Action initialize = adapters.Initialize ?? new Store(root).Init;
-    var query = new Query(root, adapters.History, adapters.Sources);
+    var changes = new Contributions(root, sources: adapters.Sources);
+    var query = new Query(root, sources: adapters.Sources);
     var events = new Events(root);
     T Input<T>() where T : class
     {
@@ -48,37 +47,35 @@ int Run(string[] argv)
     {
         Console.WriteLine("""
             atlas [--root DIRECTORY] COMMAND          (current directory by default)
-            init [--guide AGENTS.md|CLAUDE.md]       create a portable .atlas store
+            init [--guide AGENTS.md|CLAUDE.md]       create .atlas and create or reuse local Git history
             agent                                    one normalized host event on stdin
             context [--task TEXT] [--budget BYTES]
-            search TERM | inspect ID
+            search TERM | inspect ID | history [ID]
+            Add --at REV last to context, search, inspect, audit or verify for a committed snapshot.
             contribute [--accept]                    read a JSON proposal from stdin
             amend VERSION [--accept]                 replace by ID from stdin
             review ID STATUS VERSION                 explicitly set a new state
             verify | audit | reconcile [--apply]
             observe KIND ID | pending | checkpoint | ack ID
-            Use a trusted folder. Changes stay local.
+            Use a trusted folder. Only a new repository gets an initial metadata commit.
+            Review and commit subsequent edits with Git. Changes stay local.
             """);
         Adapters.Help();
         return 0;
     }
     switch (argv)
     {
-        case ["init"]:
-            initialize();
-            Print(new { schema = 1 });
-            return 0;
-        case ["init", "--guide", var guide]:
-            if (guide is not ("AGENTS.md" or "CLAUDE.md")) return Usage();
-            initialize();
-            Guidance.Install(root, guide, adapters.Command);
-            Print(new { schema = 1, guide });
+        case ["init"] or ["init", "--guide", "AGENTS.md" or "CLAUDE.md"]:
+            var guide = argv.Length == 3 ? argv[2] : null;
+            var install = guide == null ? null : Guidance.Prepare(root, guide);
+            var state = new Store(root).Init();
+            install?.Invoke();
+            Print(new { schema = 1, state.History, state.InitialCommit, state.Warning, guide });
             return 0;
         case ["agent"]:
-            Print(Input<AgentEvent>().Handle(query, changes, events, adapters.PreparePending));
+            Print(Input<AgentEvent>().Handle(query, changes, events));
             return 0;
         case ["observe", var kind, var key]:
-            adapters.PreparePending?.Invoke();
             Print(events.Observe(kind, key));
             return 0;
         case ["pending"]:
@@ -98,6 +95,9 @@ int Run(string[] argv)
             return 0;
         case ["review", var id, var status, var version]:
             Receipt(changes.Review(id, status, version));
+            return 0;
+        case ["history"]:
+            Console.Write(new GitHistory(root).StoreHistory());
             return 0;
         case ["history", var topic]:
             Console.Write(query.History(topic));

@@ -16,17 +16,39 @@ public sealed partial class Store
         directory = Path.Join(this.root, ".atlas");
     }
 
-    public void Init()
+    public Initialization Init()
     {
         if (!IsDirectory(root)) throw new DirectoryNotFoundException("Choose an existing directory.");
-        if (!IsDirectory(directory)) Directory.CreateDirectory(directory);
+        IsDirectory(directory);
+        IsDirectory(Records);
         var readme = Path.Join(directory, "README.md");
-        var hasReadme = IsFile(readme);
-        var hasRecords = IsDirectory(Records);
-        if (IsFile(ManifestPath)) CheckManifest();
-        else Publish(ManifestPath, JsonSerializer.Serialize(new Manifest(Schema), Json) + "\n");
-        if (!hasRecords) Directory.CreateDirectory(Records);
-        if (!hasReadme) Publish(readme, Guide + "\n");
+        var ignore = Path.Join(directory, ".gitignore");
+        const string rules = ".pending/\n*.lock\n*.tmp\n";
+        var manifest = JsonSerializer.Serialize(new Manifest(Schema), Json) + "\n";
+        if (IsFile(ManifestPath))
+        {
+            manifest = ReadUtf8(ManifestPath);
+            ValidateManifest(manifest);
+        }
+        // A pre-existing standalone store can have private, hand-written content.
+        // Only the validated schema and known template bytes belong in a new history.
+        var baseline = new Dictionary<string, string> { ["atlas.json"] = manifest };
+        void IncludeTemplate(string path, string text)
+        {
+            if (!IsFile(path) || new FileInfo(path).Length == Utf8.GetByteCount(text) &&
+                File.ReadAllBytes(path).SequenceEqual(Utf8.GetBytes(text)))
+                baseline.Add(Path.GetFileName(path), text);
+        }
+        IncludeTemplate(readme, Guide + "\n");
+        IncludeTemplate(ignore, rules);
+        return new GitHistory(root).Initialize(baseline, () =>
+        {
+            if (!IsDirectory(directory)) Directory.CreateDirectory(directory);
+            if (!IsDirectory(Records)) Directory.CreateDirectory(Records);
+            if (!TryCreate(ManifestPath, manifest)) CheckManifest();
+            TryCreate(readme, Guide + "\n");
+            TryCreate(ignore, rules);
+        });
     }
 
     public void CheckManifest()
@@ -114,14 +136,16 @@ public sealed partial class Store
         }
     }
 
-    public static string ReadText(string path)
+    public static string ReadText(string path) => ReadUtf8(path).TrimStart('\uFEFF');
+
+    private static string ReadUtf8(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         var length = stream.Length;
         if (length > FileLimit) throw new InvalidDataException("ATLAS file exceeds 64 KiB.");
         var bytes = new byte[length];
         stream.ReadExactly(bytes);
-        try { return Utf8.GetString(bytes).TrimStart('\uFEFF'); }
+        try { return Utf8.GetString(bytes); }
         catch (System.Text.DecoderFallbackException) { throw new InvalidDataException("Use UTF-8 for ATLAS files."); }
     }
 

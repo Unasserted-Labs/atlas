@@ -1,3 +1,5 @@
+using Atlas.Tests;
+
 namespace Atlas.Portable.Tests;
 
 public sealed class EventTests : IDisposable
@@ -39,8 +41,31 @@ public sealed class EventTests : IDisposable
         Assert.Throws<InvalidDataException>(() => Events.Observe(inspection with { Id = "batch-2", Failed = -1 }));
         Assert.Throws<InvalidDataException>(() => Events.Observe(inspection with { Id = "batch-3", Skipped = null }));
         Assert.Equal(inspection, Assert.Single(Events.Pending()));
-        Assert.Equal("batch-1.json", Path.GetFileName(Assert.Single(Directory.GetFiles(Queue))));
+        Assert.Equal("batch-1.json", Path.GetFileName(Assert.Single(Directory.GetFiles(Queue, "*.json"))));
         Assert.Equal(new Signal("batch-2", "quality-check"), Events.Observe("quality-check", "batch-2"));
+    }
+
+    [Fact]
+    public void Observations_protect_local_reminders_even_with_custom_store_ignores()
+    {
+        new Store(root).Init();
+        File.WriteAllText(Path.Join(root, ".atlas", ".gitignore"), "private/\n");
+        var signal = Events.Observe("meeting", "a");
+        var ignore = Path.Join(Queue, ".gitignore");
+        Assert.Equal("*\n", File.ReadAllText(ignore));
+        Assert.Empty(GitFixture.Run(root, "ls-files", "--others", "--exclude-standard", "--", ".atlas/.pending"));
+
+        File.WriteAllText(ignore, "!*");
+        Assert.Throws<InvalidDataException>(() => Events.Observe("meeting", "b"));
+        Assert.Equal("!*", File.ReadAllText(ignore));
+        Assert.Equal(signal, Assert.Single(Events.Pending()));
+        if (OperatingSystem.IsWindows()) return;
+        File.Delete(ignore);
+        var target = Path.Join(root, "outside");
+        File.CreateSymbolicLink(ignore, target);
+        Assert.Throws<InvalidDataException>(() => Events.Observe("meeting", "b"));
+        Assert.False(File.Exists(target));
+        Assert.False(File.Exists(Path.Join(Queue, "b.json")));
     }
 
     [Fact]

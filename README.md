@@ -4,9 +4,11 @@ ATLAS keeps decisions, procedures and the evidence behind them available to the 
 
 ## Start with a portable expertise store
 
-Run `atlas init` in any trusted folder. An assistant can read and edit the resulting `.atlas/` files with a text editor. The optional [ATLAS CLI](docs/portable.md) adds search, scoped context, proposals, review and checks. It works offline without Desktop, a model account or Git.
+Run `atlas init` in a trusted folder. ATLAS uses one Git-backed `.atlas/` store for every subject. It reuses the containing Git working tree. If there is none, it creates a local repository and makes an initial commit of store metadata. Existing branches, staged changes and unrelated files stay untouched.
 
-For a software repository, `atlas git init --guide AGENTS.md` adds instructions for the working AI. Use `atlas git context` to check linked files and `atlas git history ID` to inspect changes. Test report import is available separately with `atlas trx observe ID FILE`.
+Use `atlas history` for the store timeline, `atlas history ID` for a single lesson or `atlas context --at REV` for a committed snapshot. People and AIs can read and edit the Markdown files directly without Desktop or the CLI. Review and commit lesson changes with Git.
+
+For software work, `atlas git context` optionally checks linked source files. Hooks and TRX test imports are also opt-in. None of them is needed for the store's own history.
 
 [Build the CLI and use adapters](docs/portable.md) · [Chronological FRAME replay](scripts/project005/README.md)
 

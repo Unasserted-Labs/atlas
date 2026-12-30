@@ -4,7 +4,7 @@ using Atlas.Portable;
 // This ingress cannot accept a lesson, run a command or choose another folder.
 internal sealed record AgentEvent(string Kind, string? Id = null, string? Task = null, Lesson? Proposal = null)
 {
-    public object Handle(Query query, Contributions changes, Events signals, Action? preparePending)
+    public object Handle(Query query, Contributions changes, Events signals)
     {
         switch (this)
         {
@@ -14,7 +14,6 @@ internal sealed record AgentEvent(string Kind, string? Id = null, string? Task =
                 var pending = signals.Pending();
                 return new { pending, instruction = pending.Count > 0 ? Guidance.Checkpoint : null };
             case { Kind: not ("start" or "stop" or "propose" or "skip"), Id: { } id, Task: null, Proposal: null }:
-                preparePending?.Invoke();
                 return signals.Observe(Kind, id);
             case { Kind: "propose", Id: { } turn, Task: null, Proposal: { } draft }:
                 Store.ValidateId(turn);

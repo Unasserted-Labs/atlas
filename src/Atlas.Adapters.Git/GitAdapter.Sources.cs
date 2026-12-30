@@ -1,5 +1,6 @@
 using System.Text;
 using Atlas.Portable;
+using static Atlas.Portable.GitHistory;
 
 namespace Atlas.Adapters.Git;
 
@@ -40,7 +41,7 @@ public sealed partial class GitAdapter
         if (revision != null)
         {
             foreach (var chunk in paths.Chunk(24))
-                foreach (var entry in Tree(revision, chunk)) current[entry.File] = entry;
+                foreach (var entry in history.Tree(revision, chunk)) current[entry.File] = entry;
         }
         else
         {
@@ -63,7 +64,7 @@ public sealed partial class GitAdapter
             }
             foreach (var chunk in hash.Chunk(24))
             {
-                var ids = GitRead(["hash-object", "--no-filters", "--", ..chunk]).Split('\n');
+                var ids = history.GitRead(["hash-object", "--no-filters", "--", ..chunk]).Split('\n');
                 for (int i = 0; i < chunk.Length; i++)
                     current[chunk[i]] = new Entry("100644", ids[i].Trim(), chunk[i]);
             }
@@ -87,11 +88,11 @@ public sealed partial class GitAdapter
             {
                 try
                 {
-                    var basis = Resolve(group.Key);
+                    var basis = history.Resolve(group.Key);
                     if (!basis.Equals(group.Key, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidDataException("Expected a full Git commit ID.");
                     foreach (var chunk in group.Where(x => x.Path != null).Select(x => x.Path!).Distinct().Chunk(24))
-                        foreach (var entry in Tree(basis, chunk)) baseline[entry.File] = entry;
+                        foreach (var entry in history.Tree(basis, chunk)) baseline[entry.File] = entry;
                 }
                 catch (InvalidDataException) { unknown = true; }
             }
@@ -116,7 +117,7 @@ public sealed partial class GitAdapter
     {
         try
         {
-            var attrs = GitRead("check-attr", "-z", "text", "eol", "--", path).Split('\0');
+            var attrs = history.GitRead("check-attr", "-z", "text", "eol", "--", path).Split('\0');
             if (attrs is not [_, "text", "set" or "auto", _, "eol", "crlf", ""] || !SourceExists(path))
                 return null;
             using var file = File.OpenRead(Path.Combine(root, path));
@@ -128,7 +129,7 @@ public sealed partial class GitAdapter
             var text = Utf8.GetString(bytes);
             if (!text.Contains("\r\n", StringComparison.Ordinal) ||
                 text.Any(c => char.IsControl(c) && c is not ('\t' or '\r' or '\n'))) return null;
-            var oid = GitBytes(text.Replace("\r\n", "\n"), "hash-object", "--no-filters", "--stdin");
+            var oid = history.GitBytes(text.Replace("\r\n", "\n"), "hash-object", "--no-filters", "--stdin");
             return Utf8.GetString(oid).Trim();
         }
         catch (Exception e) when (e is InvalidDataException or IOException or UnauthorizedAccessException or DecoderFallbackException)

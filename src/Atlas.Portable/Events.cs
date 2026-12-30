@@ -17,6 +17,10 @@ public sealed class Events(string root)
         Validate(signal);
         new Store(folder).CheckManifest();
         if (!Store.IsDirectory(DirectoryPath)) Directory.CreateDirectory(DirectoryPath);
+        // An old clone or a customized store may lack the shared ignore rules.
+        var ignore = Path.Join(DirectoryPath, ".gitignore");
+        if (!Store.TryCreate(ignore, "*\n") && Store.ReadText(ignore).TrimEnd('\r', '\n') != "*")
+            throw new InvalidDataException("Expected .atlas/.pending/.gitignore to contain only *.");
         var path = SignalPath(signal.Id);
         if (!Store.TryCreate(path, JsonSerializer.Serialize(signal, Store.Json) + "\n") && Read(path) != signal)
             throw new InvalidDataException("Another pending event uses this ID.");

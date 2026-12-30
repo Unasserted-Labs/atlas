@@ -27,9 +27,9 @@ Each window started a fresh editor per track with only the prior handoff and new
 
 ## Reuse the harness
 
-Run `bash scripts/verify-portable.sh` from the repository root to test the core and adapters, pack the tool and check the installation in two temporary folders. The first runs without Git on PATH and also checks explicit TRX import. The second exercises the Git adapter, including a real post-commit hook.
+Run `bash scripts/verify-portable.sh` from the repository root to test the core and adapters, pack the tool and check the installation in two temporary folders. The checks cover new Git history, reuse of an existing checkout, current reads without Git on PATH, explicit TRX import and a real post-commit hook. Both builds exercise the same initialization and history commands.
 
-The replay uses the [installed `atlas` tool](../../docs/portable.md) with Python 3.11+ on Linux and Git. Put the tool on PATH or set `ATLAS_CLI` to its absolute path. The harness selects `atlas --root PATH git` for each ATLAS track so it can verify the handoff at each committed revision. The scripts invoke no inference service. The experiment controller must give each task to a fresh AI with no additional evidence.
+The replay uses the [installed `atlas` tool](../../docs/portable.md) with Python 3.11+ on Linux and Git. Put the tool on PATH or set `ATLAS_CLI` to its absolute path. The harness starts every track with an empty Git repository so the first commit represents the first window. It uses `atlas --root PATH init` to reuse that history and checks every committed handoff with the core CLI. The scripts invoke no inference service. The experiment controller must give each task to a fresh AI with no additional evidence.
 
 Copy the Python files into a private folder named p5 outside the source checkout. Work from its parent. Create p5/inputs, actions, states, replies and votes as subfolders of p5. Do not reuse a partially initialized work directory after a failure. The harness commits only to new histories in p5/work. Use the default Git line-ending behavior on Linux and do not disable Python assertions.
 

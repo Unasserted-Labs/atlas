@@ -4,31 +4,10 @@ namespace Atlas.Adapters.Git;
 
 public sealed partial class GitAdapter
 {
-    // This file travels with the store. A fresh clone can receive a generic
-    // observation before anyone has installed a hook or run the Git adapter.
-    public void Initialize()
-    {
-        new Store(root).Init();
-        Store.TryCreate(Path.Join(root, ".atlas", ".gitignore"), ".pending/\n*.lock\n*.tmp\n");
-        ProtectPending();
-    }
-
-    // Keep pending cues out of Git even when the store was initialized without this adapter.
-    public void ProtectPending()
-    {
-        new Store(root).CheckManifest();
-        var directory = Path.Join(root, ".atlas", ".pending");
-        if (!Store.IsDirectory(directory)) Directory.CreateDirectory(directory);
-        var ignore = Path.Join(directory, ".gitignore");
-        if (!Store.TryCreate(ignore, "*\n") && Store.ReadText(ignore).TrimEnd('\r', '\n') != "*")
-            throw new InvalidDataException("Expected .atlas/.pending/.gitignore to contain only *.");
-    }
-
     public Signal ObserveCommit()
     {
         new Store(root).CheckManifest();
-        var hash = Resolve("HEAD");
-        ProtectPending();
+        var hash = history.Resolve("HEAD");
         return new Events(root).Observe("commit", hash);
     }
 
@@ -39,7 +18,6 @@ public sealed partial class GitAdapter
         var git = Path.Join(root, ".git");
         if (!Store.IsDirectory(git))
             throw new InvalidDataException("Install at a primary Git checkout or add 'atlas git observe commit' to your existing hook.");
-        ProtectPending();
         var directory = Path.Join(git, "hooks");
         if (!Store.IsDirectory(directory)) Directory.CreateDirectory(directory);
         var path = Path.Join(directory, "post-commit");

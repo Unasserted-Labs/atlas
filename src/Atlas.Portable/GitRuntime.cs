@@ -1,6 +1,6 @@
 using System.Diagnostics;
 
-namespace Atlas.Adapters.Git;
+namespace Atlas.Portable;
 
 /// <summary>Packaged builds only run the Git shipped alongside the service, never a project-local executable.</summary>
 internal static class GitRuntime

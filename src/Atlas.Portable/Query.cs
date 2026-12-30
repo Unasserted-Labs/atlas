@@ -9,8 +9,7 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
     private readonly Func<string, string, int, int, bool>? ignorePart =
         sources is ISearchAdapter search ? search.IgnorePart : null;
 
-    private IHistoryAdapter HistoryProvider => history ??
-        throw new InvalidOperationException("Select a history adapter for historical reads.");
+    private readonly IHistoryAdapter HistoryProvider = history ?? new GitHistory(root);
 
     public string History(string id)
     {

@@ -56,14 +56,31 @@ public sealed class QueryTests : IDisposable
     }
 
     [Fact]
-    public void Historical_requests_require_an_explicit_history_adapter()
+    public void Default_history_uses_the_initial_commit_and_rejects_unknown_revisions()
     {
         store.Save(Sample("current"));
-        Assert.Throws<InvalidOperationException>(() => query.History("current"));
-        Assert.Throws<InvalidOperationException>(() => query.All("yesterday"));
-        Assert.Throws<InvalidOperationException>(() => query.Context("fence", 1024, "yesterday"));
-        Assert.Throws<InvalidOperationException>(() => query.Audit("yesterday"));
+        Assert.Empty(query.History("current"));
+        Assert.Empty(query.All("HEAD"));
+        Assert.Empty(query.Context("fence", 1024, "HEAD"));
+        Assert.Throws<InvalidDataException>(() => query.All("unknown-revision"));
+        Assert.Throws<InvalidDataException>(() => query.Context("fence", 1024, "unknown-revision"));
+        Assert.Throws<InvalidDataException>(() => query.Audit("unknown-revision"));
         Assert.Contains("[current]", query.Context("fence", 1024));
+    }
+
+    [Fact]
+    public void Current_reads_still_work_on_files_copied_without_git()
+    {
+        var lesson = Sample("current");
+        store.Save(lesson);
+        var git = Path.Join(root, ".git");
+        Directory.Move(git, Path.Join(root, "saved-history"));
+        var copy = new Query(root);
+        Assert.Equal(lesson, Assert.Single(copy.Search("fence")));
+        Assert.Contains("[current]", copy.Context("fence", 1024));
+        Assert.Empty(copy.Audit());
+        Assert.Throws<InvalidDataException>(() => copy.All("HEAD"));
+        Assert.False(Directory.Exists(git));
     }
 
     [Fact]

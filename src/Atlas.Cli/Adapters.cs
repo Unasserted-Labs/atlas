@@ -7,8 +7,7 @@ using Atlas.Adapters.Trx;
 
 // Only command-line arguments may enable integrations. A store, a host event or
 // the contents of the surrounding folder cannot opt a user into an adapter.
-internal sealed record Adapters(IHistoryAdapter? History = null, ISourceAdapter? Sources = null,
-    Action? PreparePending = null, Action? Initialize = null, string Command = "atlas")
+internal sealed record Adapters(ISourceAdapter? Sources = null)
 {
     // A null result means the adapter completed the command itself.
     internal static Adapters? Select(string root, ref string[] argv, Action<object> print)
@@ -16,6 +15,8 @@ internal sealed record Adapters(IHistoryAdapter? History = null, ISourceAdapter?
 #if ATLAS_ADAPTERS
         if (argv is ["git", .. var args])
         {
+            if (args is ["init", ..])
+                throw new ArgumentException("Use atlas init. Every store uses Git history.");
             argv = args;
             return Git(root, args, print);
         }
@@ -47,7 +48,7 @@ internal sealed record Adapters(IHistoryAdapter? History = null, ISourceAdapter?
                 print(git.ObserveCommit());
                 return null;
             default:
-                return new(git, git, git.ProtectPending, git.Initialize, "atlas git");
+                return new(git);
         }
     }
 #endif
@@ -59,8 +60,7 @@ internal sealed record Adapters(IHistoryAdapter? History = null, ISourceAdapter?
 
             Optional adapters (explicit per invocation)
             git COMMAND                              check linked sources and apply repository search rules
-            git history ID | git install-hook | git observe commit
-            git context|search|inspect|audit|verify ... --at REV
+            git install-hook | git observe commit
             trx observe ID FILE                      import test counts
             """);
 #endif

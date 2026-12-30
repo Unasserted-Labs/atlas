@@ -30,7 +30,7 @@ def git(repo, *argv):
 
 
 def cli(repo, *args, body=None):
-    cmd = [os.environ.get("ATLAS_CLI", "atlas"), "--root", str(repo), "git", *args]
+    cmd = [os.environ.get("ATLAS_CLI", "atlas"), "--root", str(repo), *args]
     return subprocess.check_output(
         cmd, input=json.dumps(body) if body else None, text=True
     )
@@ -53,6 +53,7 @@ def apply(job):
         raise ValueError("Use a clean private experiment folder")
     if stage == 1:
         repo.mkdir(parents=True)
+        # Both tracks start unborn so the first commit is the first window.
         git(repo, "init", "-q")
         if job[0] == "a":
             cli(repo, "init")

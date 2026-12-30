@@ -27,7 +27,8 @@ public sealed class StoreTests : IDisposable
         store.Save(Example);
         store.Init();
         Assert.Equal(Example, Assert.Single(store.ReadAll()));
-        Assert.Single(Directory.EnumerateFileSystemEntries(project));
+        Assert.Equal([".atlas", ".git"], Directory.EnumerateFileSystemEntries(project)
+            .Select(Path.GetFileName).Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -150,6 +151,7 @@ public sealed class StoreTests : IDisposable
         var outside = Directory.CreateDirectory(Path.Join(project, "elsewhere")).FullName;
         Directory.CreateSymbolicLink(DirectoryPath, outside);
         Assert.Throws<InvalidDataException>(store.Init);
+        Assert.False(Directory.Exists(Path.Join(project, ".git")));
         Directory.Delete(DirectoryPath);
         store.Init();
         Directory.Delete(Records);
