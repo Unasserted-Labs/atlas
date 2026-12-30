@@ -9,7 +9,7 @@ import shutil
 import subprocess
 
 
-# Reproduce the preview.5 and preview.6 blocks independently of current output.
+# Reproduce the preview.5 through preview.7 blocks independently of current output.
 LEGACY_GUIDE = b"""<!-- atlas-repo:1 -->
 ## Project knowledge
 
@@ -30,6 +30,7 @@ GIT_GUIDE = (
     .replace(b"without code edits", b"without file edits")
     .replace(b"atlas-repo ", b"atlas git ")
 )
+PREVIOUS_GUIDE = GIT_GUIDE.replace(b"atlas git ", b"atlas ")
 
 
 def run(directory, *args, data=None, expect=0, env=None, error=None):
@@ -63,7 +64,7 @@ def upgrade_guides(here, tool):
     guide = here / "AGENTS.md"
     prefix = b"\xef\xbb\xbfExisting instructions\r\n\r\n"
     suffix = b"\r\n\r\nKeep this paragraph.\r\n"
-    for block in (LEGACY_GUIDE.replace(b"\n", b"\r\n"), GIT_GUIDE):
+    for block in (LEGACY_GUIDE.replace(b"\n", b"\r\n"), GIT_GUIDE, PREVIOUS_GUIDE):
         legacy = prefix + block + suffix
         edited = legacy.replace(b"Read .atlas", b"Please read .atlas")
         guide.write_bytes(edited)
@@ -74,7 +75,7 @@ def upgrade_guides(here, tool):
         upgraded = guide.read_bytes()
         assert upgraded.startswith(prefix) and upgraded.endswith(suffix)
         assert upgraded.count(b"<!-- atlas:1 -->") == 1
-        assert b"atlas context" in upgraded and b"atlas-repo" not in upgraded
+        assert b"bootstrap" in upgraded and b"atlas-repo" not in upgraded
         assert b"atlas git " not in upgraded
 
     wide = here / "CLAUDE.md"
@@ -82,6 +83,44 @@ def upgrade_guides(here, tool):
     wide.write_bytes(original)
     tool("init", "--guide", "CLAUDE.md", expect=2)
     assert wide.read_bytes() == original
+
+
+def discovery(here, cli):
+    here.mkdir()
+    agents = here / "AGENTS.md"
+    claude = here / "CLAUDE.md"
+
+    def init(*args, **kw):
+        return run(here, cli, "init", *args, **kw)
+
+    # Validate the second file before publishing any of the first file or store.
+    edited = PREVIOUS_GUIDE + b" Keep this edit."
+    claude.write_bytes(edited)
+    init(expect=2)
+    assert list(here.iterdir()) == [claude] and claude.read_bytes() == edited
+    init("--no-guide", "--guide", "AGENTS.md", expect=2)
+    assert json.loads(init("--no-guide"))["guides"] == []
+    assert not agents.exists() and claude.read_bytes() == edited
+    assert json.loads(init("--guide", "AGENTS.md"))["guides"] == ["AGENTS.md"]
+    assert agents.exists() and claude.read_bytes() == edited
+
+    # An existing single-file import already includes the shared guidance.
+    imported = b"@AGENTS.md\r\n"
+    claude.write_bytes(imported)
+    init()
+    assert claude.read_bytes() == imported
+    original = b"Owner instructions.\r\n"
+    claude.write_bytes(original)
+    assert json.loads(init())["guides"] == ["AGENTS.md", "CLAUDE.md"]
+    assert claude.read_bytes().startswith(original)
+    assert b"\n" not in claude.read_bytes().replace(b"\r\n", b"")
+    before = [path.read_bytes() for path in (agents, claude)]
+    init()
+    assert before == [path.read_bytes() for path in (agents, claude)]
+    for guide in before:
+        assert guide.count(b"<!-- atlas:1 -->") == 1
+        assert all(token in guide for token in (b".atlas/README.md", b"bootstrap", b"evidence"))
+    print("PASS default discovery, opt-out and existing host instructions")
 
 
 def adoption(here, cli):
@@ -115,7 +154,8 @@ def plain_folder(here, cli, core):
     guide = here / "AGENTS.md"
     guide.write_text("Existing instructions\n")
     (here / "private.txt").write_text("Not part of the handbook")
-    result = json.loads(tool("init", "--guide", "AGENTS.md"))
+    result = json.loads(tool("init"))
+    assert result["guides"] == ["AGENTS.md"] and not (here / "CLAUDE.md").exists()
     assert (here / ".git").is_dir()
     initial = git(here, "rev-parse", "HEAD")
     assert result["history"] == "created" and result["initialCommit"] == initial
@@ -135,7 +175,7 @@ def plain_folder(here, cli, core):
     assert not (here.parent / ".atlas").exists() and not (here.parent / ".git").exists()
     assert guide.read_text().startswith("Existing instructions\n")
     assert guide.read_text().count("<!-- atlas:1 -->") == 1
-    assert "atlas context" in guide.read_text()
+    assert ".atlas/README.md" in guide.read_text()
     if core:
         tool("git", "context", expect=2)
     else:
@@ -230,8 +270,8 @@ def git_checkout(here, cli):
         return run(here, cli, *args, **kw)
 
     git(here, "init", "-q", "--template=")
-    assert json.loads(tool("init", "--guide", "AGENTS.md"))["history"] == "reused"
-    assert "atlas context" in (here / "AGENTS.md").read_text()
+    assert json.loads(tool("init"))["history"] == "reused"
+    assert ".atlas/README.md" in (here / "AGENTS.md").read_text()
     assert not git(here, "rev-list", "--all")
     assert not git(here, "ls-files")
     git(here, "check-ignore", ".atlas/.pending/local.json")
@@ -320,6 +360,7 @@ if __name__ == "__main__":
             del os.environ[key]
     os.environ.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull)
     with TemporaryDirectory() as temp:
+        discovery(Path(temp) / "guide discovery", executable)
         adoption(Path(temp) / "previous store", executable)
         plain_folder(Path(temp) / "editorial handbook", executable, args.core)
         if not args.core:

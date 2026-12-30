@@ -47,7 +47,9 @@ int Run(string[] argv)
     {
         Console.WriteLine("""
             atlas [--root DIRECTORY] COMMAND          (current directory by default)
-            init [--guide AGENTS.md|CLAUDE.md]       create .atlas and create or reuse local Git history
+            init [--guide AGENTS.md|CLAUDE.md | --no-guide]
+                Create .atlas and create or reuse local Git history. By default, add instructions
+                to AGENTS.md and an existing CLAUDE.md. Select one guide or skip both.
             agent                                    one normalized host event on stdin
             context [--task TEXT] [--budget BYTES]
             search TERM | inspect ID | history [ID]
@@ -65,12 +67,14 @@ int Run(string[] argv)
     }
     switch (argv)
     {
-        case ["init"] or ["init", "--guide", "AGENTS.md" or "CLAUDE.md"]:
+        case ["init"] or ["init", "--no-guide"] or ["init", "--guide", "AGENTS.md" or "CLAUDE.md"]:
             var guide = argv.Length == 3 ? argv[2] : null;
-            var install = guide == null ? null : Guidance.Prepare(root, guide);
+            string[] guides = guide != null ? [guide] : argv.Length == 1 ? Guidance.DefaultGuides(root) : [];
+            // Preflight every guide before creating files or history.
+            var installs = guides.Select(file => Guidance.Prepare(root, file, guide == null)).ToArray();
             var state = new Store(root).Init();
-            install?.Invoke();
-            Print(new { schema = 1, state.History, state.InitialCommit, state.Warning, guide });
+            foreach (var install in installs) install?.Invoke();
+            Print(new { schema = 1, state.History, state.InitialCommit, state.Warning, guide, guides });
             return 0;
         case ["agent"]:
             Print(Input<AgentEvent>().Handle(query, changes, events));

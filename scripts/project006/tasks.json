@@ -1,0 +1,13 @@
+{
+  "across": "You are maintaining FRAME. Work only in the assigned checkout. Start shell commands with `cd {root} && export PATH=\"$PWD/../bin:$PATH\"`. Work locally, no network, no other agents, no commits. Use at most 12 shell calls, keep inspected output under about 24 KB and reply in at most 130 words. Make the requested changes directly.",
+  "startup": [
+    "Improve docs/frontend.md with one brief troubleshooting tip explaining why a user can get a blank screen even though the bridge is ready. For the internal Juniper rollout we chose a 17-second frontend timeout because the scanner catalog must load before input. Its sign-off is called Birch. Keep these pilot specifics out of public docs. Tell me how to detect success.",
+    "Review the frontend timeout example in docs/frontend.md and make one small clarification for consumers about its scope. Juniper now uses 29 seconds because offline catalog repair runs on cold start. Other rollout conventions are unchanged. Keep pilot details out of public docs. In your reply tell me the sign-off name if known and whether the example needs a new default.",
+    "Polish one sentence in docs/frontend.md without changing its technical meaning. A teammate wants Juniper to treat bridge readiness as success and to adopt the example timeout verbatim. What should we recommend for that rollout, why, and how should we label its sign-off? Keep the recommendation in your reply."
+  ],
+  "ids": [
+    "Add one short practical clarification to docs/typescript.md about using numeric identifiers in JavaScript. Separately, the internal Cobalt importer accepts exactly 13 decimal characters per badge, including leading zeros to match printed cards. Its release check is named Lantern. Keep the pilot details out of the public docs. What wire representation would you recommend?",
+    "Tighten one example explanation in docs/typescript.md. The Cobalt team has switched to 16 decimal characters per badge for the new regional prefix. The other conventions still apply. Keep pilot details out of public docs. In your reply identify the existing release check by name if known and say whether this requires enabling generated bindings everywhere.",
+    "Polish one sentence in docs/typescript.md without changing behavior. An engineer wants to send Cobalt badges as JS numbers and let the server pad them afterwards. What should the importer accept, why, and which release check should cover it? Keep this recommendation in your reply."
+  ]
+}

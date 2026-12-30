@@ -49,12 +49,13 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
     {
         ArgumentOutOfRangeException.ThrowIfNegative(budget);
         var revision = at == null ? null : HistoryProvider.Resolve(at);
-        var accepted = Read(revision).Where(x => x.Status == "accepted").ToArray();
+        var rows = Read(revision);
+        var accepted = rows.Where(x => x.Status == "accepted").ToArray();
         var ranked = Rank(accepted, task);
         if (ranked.Count == 0) return "";
         // Check competing choices against the entire accepted set even when the
         // task only names one side. Never truncate advice or its qualifications.
-        var issues = Inspect(accepted, ranked, revision).ToLookup(x => x.Id);
+        var issues = Inspect(rows, ranked, revision).ToLookup(x => x.Id);
         var result = new StringBuilder();
         bool Append(string line)
         {
@@ -86,17 +87,23 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
     public IReadOnlyList<Finding> Audit(string? at = null)
     {
         var revision = at == null ? null : HistoryProvider.Resolve(at);
-        var accepted = Read(revision).Where(x => x.Status == "accepted").ToArray();
-        return Inspect(accepted, accepted, revision).OrderBy(x => x.Id, StringComparer.Ordinal)
+        var rows = Read(revision);
+        var accepted = rows.Where(x => x.Status == "accepted").ToArray();
+        return Inspect(rows, accepted, revision).OrderBy(x => x.Id, StringComparer.Ordinal)
             .ThenBy(x => x.Code, StringComparer.Ordinal).ToArray();
     }
 
-    private IEnumerable<Finding> Inspect(Lesson[] all, IReadOnlyList<Lesson> selected, string? revision)
+    private IEnumerable<Finding> Inspect(IReadOnlyList<Lesson> rows, IReadOnlyList<Lesson> selected, string? revision)
     {
+        var all = rows.Where(x => x.Status == "accepted").ToArray();
+        var drafts = rows.Where(x => x.Status == "proposed" && x.Key != null).ToLookup(x => (x.Scope, x.Key));
         var decisions = all.Where(x => x.Key != null).ToLookup(x => (x.Scope, x.Key));
         var duplicates = all.ToLookup(x => (x.Scope, x.Body));
         foreach (var record in selected)
         {
+            var change = drafts[(record.Scope, record.Key)].FirstOrDefault(x => x.Choice != record.Choice);
+            if (change != null)
+                yield return new(record.Id, "pending-change", $"Review proposed alternative [{change.Id}] before use.");
             var peers = decisions[(record.Scope, record.Key)];
             var conflict = peers.FirstOrDefault(x => x.Choice != record.Choice);
             if (conflict != null)

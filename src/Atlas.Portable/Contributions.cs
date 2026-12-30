@@ -5,7 +5,7 @@ public sealed class Contributions(string root, IHistoryAdapter? history = null, 
 {
     private readonly Store store = new(root);
 
-    public Lesson Contribute(Lesson input, string? expected = null, bool accept = false)
+    public Lesson Contribute(Lesson input, string? expected = null, bool accept = false, bool draftOnly = false)
     {
         Store.Validate(input);
         sources?.ValidateSource(input);
@@ -14,6 +14,8 @@ public sealed class Contributions(string root, IHistoryAdapter? history = null, 
         var next = accept ? input with { Status = "accepted" } : input;
         var rows = store.ReadAll();
         var old = rows.SingleOrDefault(r => r.Id == next.Id);
+        if (draftOnly && (accept || old != null && old.Status != "proposed"))
+            throw new InvalidDataException("Host events may only change proposals.");
         if (next.EventId != null)
         {
             var replay = rows.FirstOrDefault(r => r.EventId == next.EventId && r.Id == next.Id);
@@ -62,7 +64,7 @@ public sealed class Contributions(string root, IHistoryAdapter? history = null, 
         // concurrent edit could otherwise make the other side look authoritative.
         var disputed = issues.Where(x => x.Code == "conflict").Select(x => x.Id).ToHashSet();
         if (apply)
-            foreach (var id in issues.Where(x => x.Code is not ("duplicate" or "unverified-source") && !disputed.Contains(x.Id))
+            foreach (var id in issues.Where(x => x.Code is not ("duplicate" or "unverified-source" or "pending-change") && !disputed.Contains(x.Id))
                          .Select(x => x.Id).Distinct())
             {
                 if (!snapshot.TryGetValue(id, out var version))

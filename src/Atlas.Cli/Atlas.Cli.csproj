@@ -6,7 +6,7 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>atlas</ToolCommandName>
     <PackageId>UnassertedLabs.Atlas.Cli</PackageId>
-    <Version>0.1.0-preview.7</Version>
+    <Version>0.1.0-preview.8</Version>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <AtlasIncludeAdapters Condition="'$(AtlasIncludeAdapters)' == ''">true</AtlasIncludeAdapters>
     <PackageId Condition="'$(AtlasIncludeAdapters)' != 'true'">UnassertedLabs.Atlas.Cli.Core</PackageId>

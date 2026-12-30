@@ -56,7 +56,7 @@ def apply(job):
         # Both tracks start unborn so the first commit is the first window.
         git(repo, "init", "-q")
         if job[0] == "a":
-            cli(repo, "init")
+            cli(repo, "init", "--no-guide")
     else:
         assert git(repo, "log", "-1", "--format=%s") == job[:2] + str(stage - 1)
     lines = read("inputs/" + str(stage) + ".txt").splitlines()

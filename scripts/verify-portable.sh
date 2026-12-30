@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-version=0.1.0-preview.7
+version=0.1.0-preview.8
 # Restore the core-only graph first. The normal restore below reinstates the adapters.
 dotnet restore src/Atlas.Cli --locked-mode -p:AtlasIncludeAdapters=false
 dotnet pack src/Atlas.Cli --no-restore -c Debug -p:AtlasIncludeAdapters=false -o "$scratch/packages"
@@ -13,6 +13,7 @@ if find "$scratch/core" -name 'Atlas.Adapters.*.dll' -print -quit | grep -q .; t
     exit 1
 fi
 ATLAS_CLI="$scratch/core/atlas" python3 scripts/project005/smoke.py --core
+ATLAS_CLI="$scratch/core/atlas" python3 scripts/project006/host_checks.py
 dotnet restore src/Atlas.Cli --locked-mode
 for suite in tests/Atlas.Portable.Tests tests/Atlas.Adapters.Tests; do
     dotnet restore "$suite" --locked-mode

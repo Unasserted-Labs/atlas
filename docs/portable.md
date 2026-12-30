@@ -10,7 +10,7 @@ From the ATLAS source root with the .NET 10 SDK, build and install the local pre
 
 ```sh
 dotnet pack src/Atlas.Cli -c Release -o ./artifacts/packages
-dotnet tool install --tool-path ./artifacts/bin --source ./artifacts/packages UnassertedLabs.Atlas.Cli --version 0.1.0-preview.7
+dotnet tool install --tool-path ./artifacts/bin --source ./artifacts/packages UnassertedLabs.Atlas.Cli --version 0.1.0-preview.8
 export PATH="$PWD/artifacts/bin:$PATH"
 ```
 
