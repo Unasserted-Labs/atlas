@@ -54,6 +54,10 @@ for name in AtlasDesktop-linux-x64 AtlasDesktop-win-x64 Atlas-linux-x64 Atlas-wi
         mv "$work/input.zip" "$work/out/$name.zip"
     fi
 done
+# A starter contains only the public guide, schema and ignore rules, never our own records.
+git archive --format=zip -o "$work/out/Atlas-Starter.zip" HEAD -- \
+    AGENTS.md .atlas/README.md .atlas/atlas.json .atlas/.gitignore
+unzip -tq "$work/out/Atlas-Starter.zip"
 (cd "$work/out" && sha256sum * > SHA256SUMS.txt)
 
 # Do not move an existing tag or replace published files.
@@ -65,5 +69,5 @@ gh release create "$tag" --target "$GITHUB_SHA" --draft --prerelease --title "AT
 gh release download "$tag" --dir "$work/verify"
 (cd "$work/verify" && sha256sum -c ../out/SHA256SUMS.txt && cmp SHA256SUMS.txt ../out/SHA256SUMS.txt)
 gh release edit "$tag" --draft=false --prerelease
-gh api "$api/releases/tags/$tag" | jq -e '.prerelease and (.draft == false) and (.assets | length == 6)'
+gh api "$api/releases/tags/$tag" | jq -e '.prerelease and (.draft == false) and (.assets | length == 7)'
 test "$(gh api "$api/commits/$tag" --jq .sha)" = "$GITHUB_SHA"

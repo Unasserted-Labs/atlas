@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-test('external checkpoint, focused evidence repair, graph and reversible comparison', async ({page,request}) => {
+test('external file update, focused evidence repair, graph and search share the same lessons', async ({page,request}) => {
   const root = mkdtempSync(join(tmpdir(),'atlas-repair-'));
   const button = (name:string) => page.getByRole('button',{name,exact:true});
   const created = await request.post('/api/projects',{data:{name:'Relay',root}});
@@ -16,20 +16,17 @@ test('external checkpoint, focused evidence repair, graph and reversible compari
     await openTools(page, root);
     await expect(button('Add lesson')).toBeVisible();
     const scope = {decision:'search.terms',outcome:'keep',when:{mode:['strict']},origin:'Retrieval fixture'};
-    const first = await request.post(url+'/checkpoint',{data:{
-      expectedHead:'empty',retryKey:'initial',summary:'Record retrieval behavior',
+    const first = await request.post(url+'/save',{data:{
+      expectedHead:'empty',retryKey:'initial',
       changes:[{specialist:'Retrieval',kind:'decision',text:'Preserve search terms.',sources:['Old.cs'],basis:'Fixture evidence',...scope}]
     }});
     expect(first.ok()).toBeTruthy();
-    const pin = (await first.json()).head;
+    const previous = (await first.json()).head;
     await page.clock.fastForward(16000);
     const toast = page.getByRole('status').filter({hasText:'Project knowledge changed'});
     await toast.screenshot({path:'test-results/atlas/compact.png'});
-    await toast.getByRole('button',{name:'Checkpoints'}).click();
-    await expect(page.getByRole('article')).toContainText('Record retrieval behavior');
-    await expect(page.getByText(/Retrieval .*Preserve search terms\./)).toBeVisible();
-    await page.screenshot({path:'test-results/atlas/timeline.png'});
-    await button('Explorer').click();
+    await toast.getByRole('button',{name:'Open Explorer'}).click();
+    await expect(page.getByRole('article')).toContainText('Preserve search terms.');
     await button('Missing · Repair link').click();
     await page.getByLabel('Replacement file').fill('../outside.cs');
     await button('Update link').click();
@@ -39,10 +36,15 @@ test('external checkpoint, focused evidence repair, graph and reversible compari
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('article')).toContainText('Current.cs');
     await expect(page.getByRole('article')).toContainText('Fixture evidence');
-    const repaired = await request.post(url+'/read',{data:{pin:'latest'}});
+    const repaired = await request.post(url+'/read',{data:{}});
     expect((await repaired.json()).records[0]).toMatchObject({...scope,sources:['Current.cs']});
-    const original = await request.post(url+'/read',{data:{pin}});
-    expect((await original.json()).records[0].sources).toEqual(['Old.cs']);
+    // A stale reader must reload the current files, not see an archived version.
+    const stale = await request.post(url+'/read',{data:{pin:previous}});
+    expect(stale.status()).toBe(409);
+    await button('View evidence').click();
+    await button('Previous lesson').click();
+    await expect(page.getByRole('dialog')).toContainText('Old.cs');
+    await button('Close dialog').click();
     await page.screenshot({path:'test-results/atlas/explorer.png'});
     await button('Graph').click();
     await page.getByLabel('Graph depth').selectOption('1');
@@ -54,17 +56,6 @@ test('external checkpoint, focused evidence repair, graph and reversible compari
     await graph.getByRole('button',{name:'Preserve search terms.'}).press('Enter');
     await button('Open lesson').click();
     await expect(page.getByRole('article')).toContainText('Current.cs');
-    await button('Compare versions').click();
-    await expect(page.locator('del')).toContainText(['Old.cs']);
-    await expect(page.locator('ins')).toContainText(['Current.cs']);
-    await page.screenshot({path:'test-results/atlas/compare.png'});
-    await button('Unified').click();
-    await button('Swap checkpoints').click();
-    await expect(page.locator('del')).toContainText(['Current.cs']);
-    await expect(page.locator('ins')).toContainText(['Old.cs']);
-    await button('Checkpoints').click();
-    await page.getByLabel('Filter checkpoints').fill('retrieval behavior');
-    await expect(page.getByRole('article')).toHaveCount(1);
     const directory = page.getByLabel('Specialist directory');
     await directory.getByRole('button', {name: /Retrieval/}).click();
     await page.keyboard.press('Control+k');
@@ -90,7 +81,7 @@ test('focused FRAME document receives one repair and returns the saved result to
   try {
     const path = join(root,'Updated.cs');
     writeFileSync(path,'// fixture');
-    const saved = await request.post(url+'/checkpoint',{data:{expectedHead:'empty',retryKey:'window',
+    const saved = await request.post(url+'/save',{data:{expectedHead:'empty',retryKey:'window',
       changes:[{specialist:'Storage',kind:'procedure',text:'Check the storage path.',sources:['Missing.cs']}]}});
     expect(saved.ok()).toBeTruthy();
     const calls:string[] = [];
@@ -117,7 +108,7 @@ test('focused FRAME document receives one repair and returns the saved result to
     await expect(page.getByRole('article')).toContainText('Updated.cs');
     await page.setViewportSize({width:800,height:560});
     await page.getByLabel('Appearance').selectOption('dark');
-    for (const name of ['Explorer','Graph','Checkpoints','Compare']) {
+    for (const name of ['Explorer','Graph','Timeline','Specialists','Consult']) {
       await page.getByRole('button',{name,exact:true}).click();
       await expect(page.locator('main h1').first()).toBeVisible();
       expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(800);

@@ -24,13 +24,11 @@ Choose **Open folder** and enter a trusted local path. Desktop also offers a fol
 
 ### Optional Agent tools
 
-Choose **Agent tools → Connect project** to enable local checkpoints, graph exploration and optional [Codex setup](project-continuity.md) for this folder. When connecting a file-only copy, ATLAS initializes local Git metadata and keeps existing lessons out of the initial commit. Agent proposals need review. Commit the reviewed files with Git for other users to receive them.
+Choose **Agent tools → Connect project** for graph exploration, MCP and optional [Codex setup](project-continuity.md). Tools use this folder's working files. Agent proposals need review. Use **Specialists → Pinned dependencies** for [reviewed copies from other folders](portable.md#pin-a-dependency). For older installations, [preserve existing history and reconnect](portability.md#upgrade-older-installations).
 
-Use **Project settings → Attach expertise** to consult a [trusted local snapshot](attachments.md) on just this machine. In **Explorer**, expand **Consult project and attached specialists** and give known facts, one `name=value` per line. The graph and checkpoint history show local memberships. [Checkpoint refs](portability.md) stay local unless you export them. On the main checkpoint branch, edits to the folder appear in the next tool view.
-
-- **Compact** watches the selected project while the app is open at the current branch. It checks for a new head every 15 seconds. A brief notice opens Checkpoints on demand. A hidden desktop window also requests a system notification without project details. Closing the workspace stops this UI watcher. The agent listener continues while the tray is active.
-- **Focused** opens from **Missing · Repair link** in Explorer. Select the replacement inside the project or type its relative path. The browser shows the same task in a dialog. **Later** leaves the lesson untouched. **Update link** saves a correction for all linked specialists. A stale checkpoint requires a reload before retrying.
-- **Expanded** is the main workspace. Press Ctrl+K or Cmd+K to search. Explorer shows evidence and revision details. Graph follows actual specialist memberships and parent relationships. Select a node to recenter, drag to pan, or open a lesson. Checkpoints filters history by author and summary. Inspecting an old checkpoint leaves the agent binding alone until you explicitly pin it. Compare selects two points in this history and highlights changed fields in either direction.
+- **Compact** checks the selected folder's working version every 15 seconds. A notice opens Explorer when a change is detected. A hidden desktop window also requests a system notification without project details. Closing the workspace stops this watcher. The agent listener continues while the tray is active.
+- **Focused** opens from **Missing · Repair link** in Explorer. Select the replacement inside the project or type its relative path. The browser shows the same task in a dialog. **Later** leaves the lesson untouched. **Update link** saves a correction for all linked specialists. Reload if the folder changed before your save.
+- **Expanded** is the main workspace. Press Ctrl+K or Cmd+K to search. Explorer shows evidence and revision details. Graph follows specialist memberships and parent relationships. Select a node to recenter, drag to pan, or open a lesson. For earlier decisions, use **Timeline** or [an ordinary Git worktree](worktrees.md).
 
 ## Local configuration
 

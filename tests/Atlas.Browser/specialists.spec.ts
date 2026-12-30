@@ -116,12 +116,29 @@ test('portable dependencies pin, update and remove a Git revision without agent 
     await expect(resultPanel).toContainText('shell@' + first + '#tray');
     await expect(resultPanel).toContainText('Show icons.');
     await button('Specialists').click();
+    // Another tab updating the pin must invalidate a pending removal.
+    const other = await page.context().newPage();
+    await other.goto('/');
+    await other.getByRole('button',{name:'Specialists',exact:true}).click();
+    await other.getByRole('button',{name:'Remove shell'}).click();
     await button('Update shell').click();
     await save(second, 'Update dependency');
+    await other.getByRole('button',{name:'Remove dependency'}).click();
+    await expect(other.getByRole('dialog').getByRole('alert')).toContainText('Dependency changed');
+    await other.getByRole('button',{name:'Cancel'}).click();
+    await other.getByRole('button',{name:'Consult',exact:true}).click();
+    await other.getByLabel('Task').fill('tray');
+    const consult = other.getByRole('button',{name:'Get guidance'});
+    await consult.click();
+    const response = other.getByRole('region',{name:'Consultation results'});
+    await expect(response).toContainText('Show labels.');
     await button('Remove shell').click();
     await button('Remove dependency').click();
     await expect(dialog).toHaveCount(0);
     await expect(button('Update shell')).toHaveCount(0);
+    await consult.click();
+    await expect(response).toContainText('No matching accepted guidance');
+    await other.close();
     expect(existsSync(join(root,'.atlas','dependencies','shell.md'))).toBe(false);
     expect(git('rev-parse','HEAD')).toBe(second);
   } finally {

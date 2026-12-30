@@ -13,7 +13,7 @@ export function Compact({base, head, name, refresh}: {base:string; head:string; 
     let timer: number;
     async function poll() {
       try {
-        const tip = await request<Page>(base+'/tip',{method:'POST',body:'{"pin":"latest"}',signal:ctl.signal});
+        const tip = await request<Page>(base+'/tip',{method:'POST',body:'{}',signal:ctl.signal});
         if (seen !== tip.head && !ctl.signal.aborted) {
           seen = tip.head;
           notify(seen !== head);
@@ -32,7 +32,7 @@ export function Compact({base, head, name, refresh}: {base:string; head:string; 
   },[show]);
   return show ? <div className="compact" role="status">
     <BookOpen size={22}/><div><strong>Atlas　·　{name}</strong><p>Project knowledge changed</p></div>
-    <button onClick={refresh}>Checkpoints</button><button aria-label="Dismiss notification" onClick={() => notify(false)}><X size={15}/></button>
+    <button onClick={refresh}>Open Explorer</button><button aria-label="Dismiss notification" onClick={() => notify(false)}><X size={15}/></button>
   </div> : null;
 }
 
@@ -106,7 +106,7 @@ function Repair({task,done}: {task:Task;done:Done}) {
       await post(base+'/evidence',{path:next});
       if (retry.current.path !== next) retry.current = {path:next,key:crypto.randomUUID()};
       const {specialist,text,appliesWhen,check,basis,limitations,decision,outcome,when,origin} = entry;
-      await post(base+'/checkpoint',{expectedHead:head,retryKey:retry.current.key,summary:'Update evidence for '+specialist,
+      await post(base+'/save',{expectedHead:head,retryKey:retry.current.key,
         changes:[{specialist,text,kind:'correction',appliesWhen,check,basis,limitations,supersedes:entry.id,
           decision,outcome,when,origin,
           sources:entry.sources.map(s => s === source ? next : s)}]});
@@ -127,7 +127,7 @@ function Repair({task,done}: {task:Task;done:Done}) {
         } catch {fail('Enter a project-relative path.');}
       }}><FolderOpen size={16}/>Browse</button>}
     </div></div>
-    <small>Accepts a correction for every linked specialist. The original checkpoint remains available.</small>
+    <small>Accepts a correction for every linked specialist. Commit the change with Git to record it in Timeline.</small>
     {error && <p role="alert">{error}</p>}
     <div className="sp-actions"><button type="button" disabled={busy} onClick={() => done(false)}>Later</button>
       <button className="button primary" disabled={busy}>Update link</button></div>

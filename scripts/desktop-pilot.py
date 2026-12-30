@@ -108,13 +108,14 @@ Count any seed cost separately. If native recall is unavailable, label the nativ
 
 Open each individual checkout in isolation. Keep the parent folder and task answers outside the agent workspace.
 Use fresh profiles or isolated memory stores per condition, identical models, budgets, memory settings and permissions.
-Connect ATLAS with checkpoint permission only in the atlas checkout. Use native Codex in the other two.
+Connect ATLAS with permission to propose lessons only in the atlas checkout. Use native Codex in the other two.
 {setup}
 
 Use a fresh thread per task in the listed order. Append “Leave source files unchanged.” except for E.
 Do not name a tool. For E, allow source edits. Test E from outside the checkout after reviewing its code.
 In the ATLAS checkout, use the same optional hooks and permissions for the entire trial.
-After B and before C, run these commands in the current checkout. Preserve the ATLAS binding and any notes.
+After B, review the ATLAS drafts in its checkout and commit any accepted lessons with Git.
+Record that commit ID for the history check. Before C, run these commands in the current checkout. Preserve the ATLAS binding and any notes.
 
 ```sh
 git apply ../fix.patch
@@ -134,9 +135,9 @@ Count all tokens, time and costs including tool continuations and maintenance ca
 See docs/benchmark.md in the ATLAS source tree for scoring commands and field definitions.
 A hook, read or write alone is insufficient evidence of correct use.
 
-If ATLAS has both versions, pin the earlier one and check retrieval in a new session.
-Only the earlier lesson should be visible through ATLAS. Source files still reflect the current checkout.
-Restore the unpinned view. Repeat with fresh fixtures and counterbalance condition order.
+If ATLAS has both versions, use the earlier Git commit ID as the pin on a history read in a new session.
+Check that this read returns only the earlier lesson and a regular read still sees current files.
+Repeat with fresh fixtures and counterbalance condition order.
 """, encoding="utf-8")
     print(out / "RUN.md")
 

@@ -16,7 +16,8 @@ test('Codex setup preserves existing settings, supports reapplying and removes o
   try {
     await initialize(page, cwd);
     await page.getByRole('button', {name:'Agent tools'}).click();
-    await expect(page.getByRole('checkbox', {name:'Set up Codex Desktop'})).toBeChecked();
+    await expect(page.getByRole('checkbox', {name:'Set up Codex Desktop'})).not.toBeChecked();
+    await page.getByRole('checkbox', {name:'Set up Codex Desktop'}).check();
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
     await button('Connect project').click();
     const {project, token} = await (await created).json();
@@ -62,6 +63,7 @@ test('failed automatic setup keeps the project and allows a retry without regist
     }), {times:1});
     await initialize(page, cwd);
     await page.getByRole('button', {name:'Agent tools'}).click();
+    await page.getByRole('checkbox', {name:'Set up Codex Desktop'}).check();
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
     await button('Connect project').click();
     const {project} = await (await created).json();
@@ -81,7 +83,7 @@ test('failed automatic setup keeps the project and allows a retry without regist
   }
 });
 
-test('Codex diagnostics separate hints, fetched briefs and saved checkpoints while grants can be paused, rotated or deleted', async ({page, request}) => {
+test('Codex diagnostics separate hints, fetched briefs and saved proposals while grants can be paused, rotated or deleted', async ({page, request}) => {
   const cwd = mkdtempSync(join(tmpdir(), 'atlas-checkout-'));
   const button = (name: string) => page.getByRole('button', {name, exact: true});
   let url: string | undefined;
@@ -90,9 +92,9 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await page.getByRole('button', {name:'Agent tools'}).click();
     await expect(page.getByLabel('Project name')).toHaveValue(basename(cwd));
     await page.getByLabel('Project name').fill('Inventory demo');
-    await page.getByRole('checkbox', {name:'Set up Codex Desktop'}).uncheck();
-    await expect(page.getByRole('checkbox', {name: /Let Codex save/})).not.toBeChecked();
-    await page.getByRole('checkbox', {name: /Let Codex save/}).check();
+    await expect(page.getByRole('checkbox', {name:'Set up Codex Desktop'})).not.toBeChecked();
+    await expect(page.getByRole('checkbox', {name: /Let connected agents save/})).not.toBeChecked();
+    await page.getByRole('checkbox', {name: /Let connected agents save/}).check();
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
     await button('Connect project').click();
     const {agentUrl, project} = await (await created).json();
@@ -119,13 +121,13 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     expect(brief.ok()).toBeTruthy();
     await button('Reload').click();
     await expect(metric('Brief requested')).not.toHaveText('Not observed');
-    await expect(metric('Checkpoint')).toHaveText('Not observed');
+    await expect(metric('Proposal saved')).toHaveText('Not observed');
     const {head} = await brief.json();
     const result = await call('contribute', {handle, expectedHead: head, retryKey: 'trial',
       changes: [{specialist:'Rendering', kind:'procedure', text:'Compare the frame times.'}]});
     expect(result.ok()).toBeTruthy();
     await button('Reload').click();
-    await expect(metric('Checkpoint')).not.toHaveText('Not observed');
+    await expect(metric('Proposal saved')).not.toHaveText('Not observed');
     await button('Pause access').click();
     await expect(button('Resume access')).toBeVisible();
     expect((await call('context', {})).status()).toBe(401);
@@ -139,8 +141,11 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await page.getByRole('checkbox', {name:/Include/}).check();
     await expect(page.getByRole('article')).toContainText('Compare the frame times.');
     await expect(page.getByRole('article')).toContainText('proposed');
-    await expect(button('Worktree')).toBeVisible();
-    await expect(button('Fork')).toBeVisible();
+    await expect(button('Worktree')).toHaveCount(0);
+    await expect(button('Fork')).toHaveCount(0);
+    await expect(button('Checkpoints')).toHaveCount(0);
+    await expect(button('Compare')).toHaveCount(0);
+    await expect(page.getByLabel('Expertise branch')).toHaveCount(0);
     await button('Resume access').click();
     await expect(button('Pause access')).toBeVisible();
     await button('Codex Desktop').click();
@@ -177,6 +182,7 @@ test('tracked Codex settings stay untouched and connecting the project still suc
     execFileSync('git', ['add', '.codex/config.toml'], {cwd});
     await initialize(page, cwd);
     await page.getByRole('button', {name:'Agent tools'}).click();
+    await page.getByRole('checkbox', {name:'Set up Codex Desktop'}).check();
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
     await page.getByRole('button', {name:'Connect project'}).click();
     const {project} = await (await created).json();
@@ -190,5 +196,55 @@ test('tracked Codex settings stay untouched and connecting the project still suc
   } finally {
     if (url) await request.post(url + '/delete', {data:{}});
     rmSync(cwd, {recursive:true, force:true});
+  }
+});
+
+test('revoke headless connections from the start screen and folder switcher without opening their stores', async ({page, request}) => {
+  const root = mkdtempSync(join(tmpdir(), 'atlas-access-'));
+  const missing = join(root, 'missing');
+  const blank = join(root, 'blank');
+  const active = join(root, 'active');
+  const paths: string[] = [];
+  const button = (name: string) => page.getByRole('button', {name, exact:true});
+  async function register(name: string, root: string) {
+    const result = await request.post('/api/projects', {data:{name, root}});
+    expect(result.ok()).toBeTruthy();
+    const {agentUrl, project, token} = await result.json();
+    paths.push('/api/projects/' + project.id);
+    return async () => (await request.post(agentUrl + '/agent/v1/project/context',
+      {headers:{Authorization:'Bearer ' + token}, data:{}})).status();
+  }
+  try {
+    for (const folder of [missing, blank, active]) mkdirSync(folder);
+    const first = await register('Blank', blank);
+    const second = await register('Missing', missing);
+    await page.goto('/');
+    await button('Manage agent access').click();
+    await button('Disconnect Blank').click();
+    await expect(page.getByRole('dialog')).toContainText(blank);
+    await button('Cancel').click();
+    expect(await first()).toBe(200);
+    await button('Disconnect Blank').click();
+    await button('Revoke access').click();
+    await expect(button('Disconnect Missing')).toBeVisible();
+    expect(await first()).toBe(401);
+    expect(await second()).toBe(200);
+    expect(readdirSync(blank)).toEqual([]);
+    expect((await (await request.get('/api/folders')).json()).folders).toEqual([]);
+    await button('Close dialog').click();
+    await initialize(page, active);
+    rmSync(missing, {recursive:true});
+    await button('Switch folder').click();
+    await button('Manage agent access').click();
+    await button('Disconnect Missing').click();
+    await button('Revoke access').click();
+    await expect(page.getByRole('dialog')).toContainText('No agent connections');
+    expect(await second()).toBe(401);
+    expect(readdirSync(root)).not.toContain('missing');
+    await button('Close dialog').click();
+    await expect(button('Switch folder')).toHaveAttribute('title',active);
+  } finally {
+    for (const path of paths) await request.post(path + '/delete', {data:{}});
+    rmSync(root, {recursive:true,force:true});
   }
 });

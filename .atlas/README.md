@@ -23,11 +23,10 @@ and a new choice. Flag it for review. Never overwrite accepted guidance or appro
 your own work. Skip routine edits, unsupported guesses and duplicates. Only write
 when authorized. In read-only work, return a draft if needed.
 
-Search the files directly. Create `records/` if missing. If the CLI is available,
-use `atlas context --task "..."` for accepted guidance and `atlas search TERM` for
-drafts too. For source checks in software projects use `atlas git context` and
-`atlas git audit` when available. Check `atlas pending` and acknowledge only handled
-IDs with `atlas ack ID`. Prefer a short proposal to a transcript.
+Search the files directly. Create `records/` if missing. No ATLAS installation is
+required. From the project root, use `git log -- .atlas` to trace earlier decisions
+and `git diff -- .atlas` to review edits. Check new files with `git status`.
+Leave staging and committing to the usual project workflow. Prefer a short proposal to a transcript.
 
 ## Add a lesson by hand
 
@@ -89,4 +88,4 @@ Before relying on a decision, check *all* records for the same scope and key.
 A condition such as `"when":{"layout":["classroom","theatre"]}` matches either value.
 All keys must match, ignoring case. Skip excluded advice. Ask for missing facts
 that could affect the decision. Withhold conflicting choices for review.
-The optional CLI accepts `atlas context --specialist rooms --fact layout=theatre`.
+If installed, `atlas verify` can check the files for errors and conflicting decisions.

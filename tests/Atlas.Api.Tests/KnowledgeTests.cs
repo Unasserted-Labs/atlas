@@ -21,26 +21,28 @@ public sealed partial class ProjectContinuityTests
         using var owner = host.CreateClient();
         var project = await Bind(owner, "game");
         var path = "/api/projects/" + project.Project.Id;
-        var checkpoint = path + "/checkpoint";
-        var invalid = new CheckpointRequest("empty", "bad", Changes: [
+        var save = path + "/save";
+        var invalid = new SaveRequest("empty", "bad", Changes: [
             new("Main", "requirement", "Important"),
             new("Sub", "decision", "token=secret123", Parent: "Main")]);
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(checkpoint, invalid)).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(save, invalid)).StatusCode);
         Assert.Empty((await KnowledgeCall(owner, path + "/open", new {})).GetProperty("specialists").EnumerateArray());
-        var change = new CheckpointRequest("empty", "author", Changes: [
+        var change = new SaveRequest("empty", "author", Changes: [
             new("Main", "requirement", "Important"),
             new("Sub", "decision", "Choice", Parent: "Main", Paths: ["dir/file.cpp"])]);
-        var other = change with { RetryKey = "other", Summary = "Alternative" };
-        var results = await Task.WhenAll(owner.PostAsJsonAsync(checkpoint, change), owner.PostAsJsonAsync(checkpoint, other));
+        var other = change with { RetryKey = "other" };
+        var results = await Task.WhenAll(owner.PostAsJsonAsync(save, change), owner.PostAsJsonAsync(save, other));
         Assert.Single(results, x => x.StatusCode == HttpStatusCode.Conflict);
-        var saved = await Assert.Single(results, x => x.IsSuccessStatusCode).Content.ReadFromJsonAsync<CheckpointResult>();
+        var saved = await Assert.Single(results, x => x.IsSuccessStatusCode).Content.ReadFromJsonAsync<SaveResult>();
         var accepted = results[0].IsSuccessStatusCode ? change : other;
         var head = saved!.Head;
-        Assert.Equal(head, (await KnowledgeCall(owner, checkpoint, accepted)).GetProperty("head").GetString());
-        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(checkpoint, accepted with { Summary = "Different" })).StatusCode);
-        var cycle = new CheckpointRequest(head, "back", Changes: [new("Main", "decision", "Loop", Parent: "Sub")]);
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(checkpoint, cycle)).StatusCode);
-        var updated = await KnowledgeCall(owner, checkpoint, new CheckpointRequest(head, "next",
+        Assert.Equal(head, (await KnowledgeCall(owner, save, accepted)).GetProperty("head").GetString());
+        var mismatch = accepted with { Changes = [new("Main", "decision", "Different")] };
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(save, mismatch)).StatusCode);
+        var cycle = new SaveRequest(head, "back", Changes: [new("Main", "decision", "Loop", Parent: "Sub")]);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(save, cycle)).StatusCode);
+        var revision = CommitAtlas(project.Project.Root);
+        var updated = await KnowledgeCall(owner, save, new SaveRequest(head, "next",
             Changes: [new("Main", "discovery", "Fresh"), new("Sub", "discovery", "Moved", RenameTo: "Child")]));
         var topics = (await KnowledgeCall(owner, path + "/open", new {})).GetProperty("specialists").EnumerateArray().ToArray();
         Assert.Equal("Main", topics.Single(t => t.GetProperty("name").GetString() == "Child").GetProperty("parent").GetString());
@@ -50,38 +52,41 @@ public sealed partial class ProjectContinuityTests
         Assert.Contains("Fresh", inherited.GetRawText());
         Assert.Equal(HttpStatusCode.NotFound, (await agent.PostAsJsonAsync("/agent/v1/project/inspect",
             new { specialist = "Child", parentDepth = 2 })).StatusCode);
-        var snapshot = await KnowledgeCall(owner, path + "/read", new { pin = head });
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(path + "/read", new { pin = head })).StatusCode);
+        var snapshot = await KnowledgeCall(owner, path + "/read", new { pin = revision });
         Assert.DoesNotContain("Fresh", snapshot.GetRawText());
         Assert.Contains("Sub", snapshot.GetRawText());
-        var diff = await KnowledgeCall(owner, path + "/history", new { from = head, to = updated.GetProperty("head") });
+        var diff = await KnowledgeCall(owner, path + "/history", new { from = revision, to = updated.GetProperty("head") });
         Assert.Contains("Child", diff.GetProperty("changes").GetRawText());
     }
 
     [Fact]
-    public async Task Branch_pins_cannot_read_future_or_sibling_content()
+    public async Task History_follows_the_checked_out_branch_and_rejects_sibling_revisions()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
         var grant = await Bind(owner, "cpu");
         using var client = Adapter(grant);
         var path = "/api/projects/" + grant.Project.Id;
-        const string agent = "/agent/v1/project/";
+        var root = grant.Project.Root;
         async Task<string> Save(string basis, string key, KnowledgeChange change) =>
-            (await KnowledgeCall(owner, path + "/checkpoint", new CheckpointRequest(basis, key, Changes: [change]))).GetProperty("head").GetString()!;
+            (await KnowledgeCall(owner, path + "/save", new SaveRequest(basis, key, Changes: [change]))).GetProperty("head").GetString()!;
         var first = await Save("empty", "init", new("Solver", "decision", "Use version 1"));
-        var original = (await KnowledgeCall(owner, path + "/read", new {})).GetProperty("records")[0].GetProperty("id").GetString();
-        await KnowledgeCall(owner, path + "/fork", new { name = "gpu", pin = first });
-        var cpu = await Save(first, "cpu", new("Solver", "correction", "CPU", Supersedes: original));
-        await KnowledgeCall(owner, path + "/options", new { branch = "gpu", writable = true });
-        var gpu = await Save(first, "gpu", new("Solver", "correction", "GPU", Supersedes: original));
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(agent + "inspect", new { pin = cpu })).StatusCode);
-        await KnowledgeCall(owner, path + "/options", new { pin = first, writable = true });
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(agent + "history", new { from = cpu })).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(agent + "search", new { pin = gpu })).StatusCode);
-        Assert.DoesNotContain(cpu, (await KnowledgeCall(client, agent + "context", new {})).GetRawText());
-        Assert.Equal(HttpStatusCode.Forbidden, (await client.PostAsJsonAsync(agent + "contribute",
-            new CheckpointRequest(first, "mutate", NoChange: true))).StatusCode);
-        await KnowledgeCall(owner, path + "/options", new { branch = "main" });
+        var original = (await KnowledgeCall(owner, path + "/read", new { })).GetProperty("records")[0].GetProperty("id").GetString();
+        var shared = CommitAtlas(root);
+        await Save(first, "cpu", new("Solver", "correction", "CPU", Supersedes: original));
+        var cpu = CommitAtlas(root);
+        ExpertiseGit(root, "switch", "-c", "gpu", shared);
+        await Save(first, "gpu", new("Solver", "correction", "GPU", Supersedes: original));
+        var gpu = CommitAtlas(root);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(Route + "inspect", new { pin = cpu, specialist = "Solver" })).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(Route + "history", new { from = cpu })).StatusCode);
+        Assert.DoesNotContain(cpu, (await KnowledgeCall(client, Route + "history", new { })).GetRawText());
+        Assert.Contains("GPU", (await KnowledgeCall(client, Route + "inspect", new { specialist = "Solver" })).GetRawText());
+        Assert.Contains("Use version 1", (await KnowledgeCall(client, Route + "inspect", new { specialist = "Solver", pin = shared })).GetRawText());
+        ExpertiseGit(root, "switch", "main");
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(Route + "search", new { pin = gpu })).StatusCode);
         Assert.Contains("CPU", (await KnowledgeCall(owner, path + "/read", new { pin = cpu })).GetRawText());
+        Assert.Empty(ExpertiseGit(root, "for-each-ref", "refs/atlas/"));
     }
 }

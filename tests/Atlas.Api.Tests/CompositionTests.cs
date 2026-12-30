@@ -1,5 +1,6 @@
 using System.Text.Json;
 using Atlas.Api.Continuity;
+using Atlas.Portable;
 
 namespace Atlas.Api.Tests;
 
@@ -14,16 +15,16 @@ public sealed class CompositionTests : IDisposable
 
     private (KnowledgeRepository Repository, string Head) Create(string folder, params KnowledgeChange[] changes)
     {
-        var repo = new KnowledgeRepository(Path.Combine(root, folder), folder);
-        var head = repo.Commit("main", "owner", git, new("empty", "first", Changes: changes)).Head;
+        var target = Directory.CreateDirectory(Path.Join(root, folder)).FullName;
+        var repo = new KnowledgeRepository(Path.Join(root, "connections", folder), folder, target);
+        var head = repo.Save("owner", git, new("empty", "first", Changes: changes)).Head;
         return (repo, head);
     }
 
-    private JsonElement Read(KnowledgeRepository repository, string head, string operation, KnowledgeQuery query,
-        params MountedStore[] stores)
+    private JsonElement Read(KnowledgeRepository repository, string head, string operation, KnowledgeQuery query)
     {
-        var project = new Project("demo", "Desktop", root, false, DateTime.UtcNow);
-        var page = repository.AgentPage(head, project, git, operation, query, null, stores);
+        var project = new Project("demo", "Desktop", repository.RepositoryPath, false, DateTime.UtcNow);
+        var page = repository.AgentPage(head, project, git, operation, query);
         var result = JsonSerializer.SerializeToElement(page, JsonSerializerOptions.Web);
         Assert.True(System.Text.Encoding.UTF8.GetByteCount(result.GetRawText()) <= query.Budget * 3);
         return result;
@@ -47,12 +48,14 @@ public sealed class CompositionTests : IDisposable
     public void Preserve_legacy_labels_and_resolve_each_hierarchy_independently()
     {
         var (repo, head) = Create("main", Rule, new("Legacy@X#1", "decision", "A contribution"));
-        var (other, pin) = Create("donor", new("Parent", "decision", "Consult"),
+        var (other, _) = Create("donor", new("Parent", "decision", "Consult"),
             new("Privacy", "decision", "Child", Parent: "Parent"));
-        var store = new MountedStore("team", pin, other);
-        var legacy = Read(repo, head, "inspect", new(Specialist: "Legacy@X#1"), store);
+        var pin = ProjectContinuityTests.CommitAtlas(other.RepositoryPath);
+        new Store(repo.RepositoryPath).AddDependency("team", other.RepositoryPath, pin);
+        head = repo.Head();
+        var legacy = Read(repo, head, "inspect", new(Specialist: "Legacy@X#1"));
         Assert.Single(legacy.GetProperty("records").EnumerateArray());
-        var page = Read(repo, head, "inspect", new(Specialist: "Privacy", ParentDepth: 1), store);
+        var page = Read(repo, head, "inspect", new(Specialist: "Privacy", ParentDepth: 1));
         var row = Assert.Single(page.GetProperty("records").EnumerateArray());
         Assert.Equal("Parent", row.GetProperty("specialist").GetString());
         Assert.StartsWith($"team@{pin}#", row.GetProperty("id").GetString());
@@ -79,7 +82,7 @@ public sealed class CompositionTests : IDisposable
     {
         var (repo, head) = Create("main", Rule);
         var alternative = Rule with { Text = "Isolate profiles", Outcome = "isolate", When = new() { ["os"] = ["windows"] } };
-        var draft = repo.Commit("main", "agent", git, new(head, "proposal", Changes: [alternative]));
+        var draft = repo.Save("agent", git, new(head, "proposal", Changes: [alternative]));
         var query = new KnowledgeQuery(Task: "workspace", Facts: new() { ["os"] = "windows" }, Limit: 1);
         var row = Assert.Single(Read(repo, draft.Head, "context", query).GetProperty("records").EnumerateArray());
         Assert.Equal("proposed", row.GetProperty("reviewStatus").GetString());
@@ -91,7 +94,7 @@ public sealed class CompositionTests : IDisposable
     }
 
     [Fact]
-    public void Malformed_conditions_cannot_publish_a_checkpoint()
+    public void Malformed_conditions_cannot_overwrite_valid_working_files()
     {
         var (repo, head) = Create("main", new KnowledgeChange("Privacy", "decision", "Legacy"));
         KnowledgeChange[] invalid = [
@@ -102,8 +105,8 @@ public sealed class CompositionTests : IDisposable
             Rule with { When = new() { ["os"] = null! } }, Rule with { Origin = "two\nlines" }
         ];
         foreach (var item in invalid)
-            Assert.Throws<AtlasProblem>(() => repo.Commit("main", "owner", git, new(head, "invalid", Changes: [item])));
-        Assert.Equal(head, repo.Head("main"));
+            Assert.Throws<AtlasProblem>(() => repo.Save("owner", git, new(head, "invalid", Changes: [item])));
+        Assert.Equal(head, repo.Head());
         Assert.Throws<AtlasProblem>(() => Read(repo, head, "context",
             new(Facts: new() { ["os"] = "macos", ["Os"] = "windows" })));
     }
@@ -112,20 +115,21 @@ public sealed class CompositionTests : IDisposable
     public void Corrections_cannot_silently_lose_conditions_or_leave_obsolete_conflicts()
     {
         var (repo, head) = Create("main", Rule);
+        var revision = ProjectContinuityTests.CommitAtlas(repo.RepositoryPath);
         var prior = Read(repo, head, "inspect", new(Specialist: Rule.Specialist)).GetProperty("records")[0];
         var changed = Rule with { Kind = "correction", Outcome = "isolate", Text = "Use separate profiles",
             Supersedes = prior.GetProperty("id").GetString() };
-        Assert.Throws<AtlasProblem>(() => repo.Commit("main", "owner", git,
+        Assert.Throws<AtlasProblem>(() => repo.Save("owner", git,
             new(head, "correct", Changes: [changed with { When = null }])));
-        Assert.Throws<AtlasProblem>(() => repo.Commit("main", "owner", git,
+        Assert.Throws<AtlasProblem>(() => repo.Save("owner", git,
             new(head, "correct", Changes: [changed with { Decision = null, Outcome = null }])));
-        var updated = repo.Commit("main", "owner", git, new(head, "correct", Changes: [changed]));
+        var updated = repo.Save("owner", git, new(head, "correct", Changes: [changed]));
         var query = new KnowledgeQuery(Task: "workspace", Facts: new() { ["os"] = "macos" });
         var result = Read(repo, updated.Head, "context", query);
         var row = Assert.Single(result.GetProperty("records").EnumerateArray());
         Assert.Equal("isolate", row.GetProperty("outcome").GetString());
         Assert.Equal("applicable", row.GetProperty("status").GetString());
-        Assert.Equal("persist", Read(repo, head, "context", query).GetProperty("records")[0].GetProperty("outcome").GetString());
+        Assert.Equal("persist", Read(repo, revision, "context", query).GetProperty("records")[0].GetProperty("outcome").GetString());
     }
 
     [Fact]
@@ -147,10 +151,12 @@ public sealed class CompositionTests : IDisposable
     public void A_small_budget_keeps_the_warning_and_a_recoverable_qualified_id()
     {
         var (repo, head) = Create("main", Rule with { Text = "Clear data", Outcome = "clear" });
-        var (donor, pin) = Create("other", Rule with { Limitations = new string('x', 900) });
-        var store = new MountedStore("team", pin, donor);
+        var (donor, _) = Create("other", Rule with { Limitations = new string('x', 900) });
+        var pin = ProjectContinuityTests.CommitAtlas(donor.RepositoryPath);
+        new Store(repo.RepositoryPath).AddDependency("team", donor.RepositoryPath, pin);
+        head = repo.Head();
         var facts = new Dictionary<string, string> { ["os"] = "macos" };
-        var page = Read(repo, head, "context", new(Task: "workspace", Facts: facts, Budget: 256), store);
+        var page = Read(repo, head, "context", new(Task: "workspace", Facts: facts, Budget: 256));
         var row = page.GetProperty("records")[0];
         Assert.Equal("conflict", row.GetProperty("status").GetString());
         Assert.True(row.GetProperty("truncated").GetBoolean());
@@ -158,7 +164,7 @@ public sealed class CompositionTests : IDisposable
         var full = "";
         while (true)
         {
-            var fragment = Read(repo, head, "inspect", q, store);
+            var fragment = Read(repo, head, "inspect", q);
             full += fragment.GetProperty("fragment").GetString();
             if (fragment.GetProperty("nextPart").ValueKind == JsonValueKind.Null) break;
             var part = fragment.GetProperty("nextPart").GetInt32();

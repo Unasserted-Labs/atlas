@@ -18,7 +18,7 @@ python3 specialists/frame/seed.py --atlas "$api" --output "$review"
 "$atlas" --root "$review" search tray
 ```
 
-Choose a new directory for each run. The script registers a disposable project, contributes the lessons over local stdio and checks the returned proposals against every field in the Markdown. It exports a separate Git checkout containing only `.atlas/`. The registration, credential and private checkpoints stay in temporary storage. No running service is needed.
+Choose a new directory for each run. The script registers a disposable project, contributes the lessons over local stdio and checks the returned proposals against every field in the Markdown. It exports a separate Git checkout containing only `.atlas/`. The registration, credential and retry receipts stay in temporary storage. No running service is needed.
 
 The first run produces **proposals**. Read [FRAME.md](FRAME.md), compare the generated `.atlas/records/*.md` with the cited source ranges and check the conditions. Proposals are visible to inspection. They do not supply accepted guidance to `atlas context` or to a pinned dependency.
 
@@ -52,7 +52,7 @@ With no competing policy, look for `native-flyout`. Change `content=commands` to
 
 Review and commit the consumer’s `.atlas/dependencies/frame.md` with the project. It contains the pinned lessons and specialist metadata. A colleague can read it in a fresh checkout without access to the publisher, an installation or a service. Use `"$atlas" dependency update frame "$publisher" NEW_PIN` for a reviewed replacement or `"$atlas" dependency remove frame` to remove the local copy. Review the diff before sharing.
 
-For the [retrieval comparison](../../docs/frame-benchmark.md), add `--cli "$atlas"` to exercise this portable dependency route. Omitting it keeps the original private-attachment comparison. The benchmark accepts only its inspected fixtures in fresh temporary projects.
+For the [retrieval comparison](../../docs/frame-benchmark.md), pass `--cli "$atlas"` to test the dependency command. The benchmark accepts only its inspected fixtures in fresh temporary projects.
 
 ## Maintain the evidence
 

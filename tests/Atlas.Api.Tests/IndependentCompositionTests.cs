@@ -1,24 +1,23 @@
 using System.Net;
 using System.Net.Http.Json;
 using Atlas.Api.Continuity;
+using Atlas.Portable;
 
 namespace Atlas.Api.Tests;
 
 public sealed partial class ProjectContinuityTests
 {
-    // The owner publishes an ordinary checkpoint. Read it back through the authenticated agent listener.
-    private async Task<(string Pin, string Route)> AttachFixture(
+    // Only the publisher's committed files travel to the reader.
+    private async Task<Dependency> PublishFixture(
         HttpClient owner, ProjectSetup checkout, string alias, params object[] changes)
     {
         var author = await Bind(owner, "upstream-" + alias);
         var path = "/api/projects/" + author.Project.Id;
-        var save = await KnowledgeCall(owner, path + "/checkpoint",
-            new { expectedHead = "empty", retryKey = "initial", changes });
-        var pin = save.GetProperty("head").GetString()!;
-        var clonePath = (await KnowledgeCall(owner, path + "/open", new { })).GetProperty("repositoryPath").GetString();
-        var route = $"/api/projects/{checkout.Project.Id}/attachments";
-        await KnowledgeCall(owner, route, new { alias, clonePath, pin });
-        return (pin, route);
+        await KnowledgeCall(owner, path + "/save", new { expectedHead = "empty", retryKey = "initial", changes });
+        var pin = CommitAtlas(author.Project.Root);
+        var reader = new Store(checkout.Project.Root);
+        reader.Init();
+        return reader.AddDependency(alias, author.Project.Root, pin);
     }
 
     [Fact]
@@ -29,7 +28,7 @@ public sealed partial class ProjectContinuityTests
         var checkout = await Bind(owner, "reader");
         using var agent = Adapter(checkout);
         const string task = "tray flyout";
-        await AttachFixture(owner, checkout, "frame",
+        await PublishFixture(owner, checkout, "frame",
             new { specialist = "Tray", kind = "decision", decision = "tray.surface", outcome = "native",
                 text = "Native tray flyout before browser startup.", basis = "FRAME README", check = "Cold launch",
                 when = new { platform = new[] { "windows", "macos" }, content = new[] { "actions" } } },
@@ -65,23 +64,23 @@ public sealed partial class ProjectContinuityTests
         using var owner = host.CreateClient();
         var checkout = await Bind(owner, "editor");
         using var agent = Adapter(checkout);
-        await AttachFixture(owner, checkout, "frame",
+        await PublishFixture(owner, checkout, "frame",
             new { specialist = "Owner", kind = "decision", decision = "session.exit", outcome = "orderly",
                 text = "Use RequestQuitAsync.", basis = "docs/closing.md", check = "Veto and observe session.",
                 when = new { action = new[] { "quit" } } });
         // Synthetic client conflict. No lexical overlap with the requested API name.
-        var policy = await AttachFixture(owner, checkout, "team",
+        var policy = await PublishFixture(owner, checkout, "team",
             new { specialist = "Owner", kind = "requirement", decision = "session.exit", outcome = "forced",
                 text = "Dispose the owner.", basis = "Team policy", check = "Watch the renderer.",
                 when = new { action = new[] { "quit" } } });
         var request = new { task = "RequestQuitAsync", facts = new { action = "quit" }, limit = 1, budget = 900 };
         var view = await Page(agent, "context", request, 900);
-        Assert.Equal("empty", view.GetProperty("head").GetString());
+        Assert.StartsWith("working-", view.GetProperty("head").GetString());
         Assert.Equal("conflict", Assert.Single(view.GetProperty("records").EnumerateArray()).GetProperty("status").GetString());
         var composition = view.GetProperty("composition").GetString();
         Assert.False(string.IsNullOrWhiteSpace(composition));
 
-        await KnowledgeCall(owner, policy.Route + "/remove", new { alias = "team", expectedPin = policy.Pin });
+        new Store(checkout.Project.Root).RemoveDependency("team", policy.Digest);
         using var stale = await agent.PostAsJsonAsync(Route + "context",
             new { request.task, request.facts, composition, offset = 1 });
         Assert.Equal(HttpStatusCode.Conflict, stale.StatusCode);
@@ -105,15 +104,16 @@ public sealed partial class ProjectContinuityTests
             specialist = "Storage", kind = "decision", decision = "profile", outcome = "persist",
             text = "Choose Persistent.", origin = "frame-readme", when = new { survive = new[] { "yes" } }
         };
-        await AttachFixture(owner, checkout, "frame", advice);
-        await AttachFixture(owner, checkout, "fork", advice);
+        await PublishFixture(owner, checkout, "frame", advice);
+        await PublishFixture(owner, checkout, "fork", advice);
         var policy = new
         {
             specialist = "Privacy", kind = "requirement", decision = "profile", outcome = "isolate",
             text = "Clear data on exit.", when = new { shared = new[] { "true" } }
         };
-        await KnowledgeCall(owner, $"/api/projects/{checkout.Project.Id}/checkpoint",
-            new { expectedHead = "empty", retryKey = "policy", changes = new[] { policy } });
+        var head = (await KnowledgeCall(agent, Route + "context", new { })).GetProperty("head").GetString();
+        await KnowledgeCall(owner, $"/api/projects/{checkout.Project.Id}/save",
+            new { expectedHead = head, retryKey = "policy", changes = new[] { policy } });
 
         var first = await Page(agent, "context", new { task, facts = new { survive = "yes" }, budget = 1200 }, 1200);
         var results = first.GetProperty("records").EnumerateArray().ToArray();
@@ -143,8 +143,8 @@ public sealed partial class ProjectContinuityTests
         var checkout = await Bind(owner, "legacy");
         using var agent = Adapter(checkout);
         var legacy = new KnowledgeChange("Storage", "procedure", "Use Ephemeral.", Basis: "FRAME README");
-        await AttachFixture(owner, checkout, "frame", legacy);
-        await AttachFixture(owner, checkout, "fork", legacy, legacy with { Limitations = "Demo only" });
+        await PublishFixture(owner, checkout, "frame", legacy);
+        await PublishFixture(owner, checkout, "fork", legacy, legacy with { Limitations = "Demo only" });
         var page = await Page(agent, "context", new { task = "Ephemeral", budget = 1200 }, 1200);
         var records = page.GetProperty("records").EnumerateArray().ToArray();
         Assert.Equal(2, records.Length);

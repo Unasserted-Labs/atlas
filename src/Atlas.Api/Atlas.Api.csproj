@@ -32,9 +32,8 @@
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
     <PackageReference Include="Tomlyn" Version="2.11.2" />
-    <!-- Share the CLI's portable implementation, including the packaged Git resolver. -->
+    <!-- Share the portable file implementation, including the packaged Git resolver. -->
     <Compile Include="../Atlas.Portable/*.cs" Link="Shared/%(Filename)%(Extension)" />
-    <Compile Include="../Atlas.Cli/Guidance.cs" Link="Shared/Guidance.cs" />
     <Compile Include="../Atlas.Adapters.Git/RepositoryTerms.cs" Link="Shared/RepositoryTerms.cs" />
     <InternalsVisibleTo Include="Atlas.Api.Tests" />
   </ItemGroup>

@@ -88,7 +88,7 @@ public sealed partial class Store
     public void CheckManifest()
     {
         if (!IsDirectory(root) || !IsDirectory(directory) || !IsFile(ManifestPath))
-            throw new InvalidDataException("No portable ATLAS store here. Run atlas init first.");
+            throw new InvalidDataException("Missing .atlas/atlas.json. Copy the starter files or initialize the folder.");
         ValidateManifest(ReadText(ManifestPath));
     }
 
@@ -266,7 +266,7 @@ public sealed partial class Store
         A condition such as `"when":{"layout":["classroom","theatre"]}` matches either value.
         All keys must match, ignoring case. Skip excluded advice. Ask for missing facts
         that could affect the decision. Withhold conflicting choices for review.
-        The optional CLI accepts `atlas context --specialist rooms --fact layout=theatre`.
+        If installed, `atlas verify` can check the files for errors and conflicting decisions.
         """;
 
     private const string DiscoveryGuide = $"""
@@ -282,11 +282,10 @@ public sealed partial class Store
 
         {Finish}
 
-        Search the files directly. Create `records/` if missing. If the CLI is available,
-        use `atlas context --task "..."` for accepted guidance and `atlas search TERM` for
-        drafts too. For source checks in software projects use `atlas git context` and
-        `atlas git audit` when available. Check `atlas pending` and acknowledge only handled
-        IDs with `atlas ack ID`. Prefer a short proposal to a transcript.
+        Search the files directly. Create `records/` if missing. No ATLAS installation is
+        required. From the project root, use `git log -- .atlas` to trace earlier decisions
+        and `git diff -- .atlas` to review edits. Check new files with `git status`.
+        Leave staging and committing to the usual project workflow. Prefer a short proposal to a transcript.
         {Format}
         """;
 

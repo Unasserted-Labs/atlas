@@ -15,20 +15,21 @@ public sealed partial class ProjectContinuityTests
         var setup = await Bind(owner, "policies");
         var path = "/api/projects/" + setup.Project.Id;
         async Task<string> Save(string head, string key, KnowledgeChange change) =>
-            (await KnowledgeCall(owner, path + "/checkpoint", new CheckpointRequest(head, key, Changes: [change])))
+            (await KnowledgeCall(owner, path + "/save", new SaveRequest(head, key, Changes: [change])))
                 .GetProperty("head").GetString()!;
 
         var rule = new KnowledgeChange("Privacy", "decision", "Persist local settings.", Decision: "profile",
             Outcome: "persist", When: new() { ["os"] = ["windows"] }, Origin: "Local policy");
         var first = await Save("empty", "rule", rule);
         var id = (await KnowledgeCall(owner, path + "/read", new { })).GetProperty("records")[0].GetProperty("id").GetString();
-        var pin = await Save(first, "share", new("Startup", "link", "", LinkId: id, Parent: "Privacy"));
+        var working = await Save(first, "share", new("Startup", "link", "", LinkId: id, Parent: "Privacy"));
+        var pin = CommitAtlas(setup.Project.Root);
         var a = await KnowledgeCall(owner, path + "/snapshot", new { pin, limit = 1 });
         Assert.Equal(2, a.GetProperty("topics").GetArrayLength());
         var offset = a.GetProperty("nextOffset").GetInt32();
         Assert.Equal(1, offset);
 
-        var tip = await Save(pin, "fix", rule with { Kind = "correction", Supersedes = id, Text = "Reset on exit.", Outcome = "reset" });
+        var tip = await Save(working, "fix", rule with { Kind = "correction", Supersedes = id, Text = "Reset on exit.", Outcome = "reset" });
         var b = await KnowledgeCall(owner, path + "/snapshot", new { pin, limit = 1, offset });
         Assert.Equal(pin, b.GetProperty("head").GetString());
         Assert.Equal(JsonValueKind.Null, b.GetProperty("nextOffset").ValueKind);
@@ -42,8 +43,9 @@ public sealed partial class ProjectContinuityTests
             Assert.Equal("persist", r.GetProperty("outcome").GetString());
             Assert.Equal("windows", r.GetProperty("when").GetProperty("os")[0].GetString());
         });
-        await ConfigureHost(owner, setup, new { pin });
-        Assert.Equal(pin, (await KnowledgeCall(owner, path + "/tip", new { })).GetProperty("head").GetString());
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(path + "/snapshot",
+            new { pin = working, limit = 1, offset })).StatusCode);
+        Assert.Equal(tip, (await KnowledgeCall(owner, path + "/tip", new { })).GetProperty("head").GetString());
         Assert.Equal(tip, (await KnowledgeCall(owner, path + "/tip", new { pin = "latest" })).GetProperty("head").GetString());
         var latest = await KnowledgeCall(owner, path + "/snapshot", new { pin = tip });
         Assert.Equal(4, latest.GetProperty("records").GetArrayLength());

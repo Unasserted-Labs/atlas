@@ -110,7 +110,7 @@ def initialize(program, location, records, *, legacy=False, reviewed=False):
                 if not legacy or k not in {"decision", "outcome", "origin", "when"}} for record in records]
     with client(config) as call:
         result = call("atlas_contribute", expectedHead="empty", retryKey="frame-seed",
-                      summary="FRAME desktop decisions", changes=changes)
+                      changes=changes)
         head = json.loads(result)["head"]
         if not legacy:
             # Check the complete seed batch, including scopes, before exporting a clone.
@@ -151,7 +151,7 @@ def make_clone(program, location, destination, *, reviewed_sha256=None):
         raise ValueError("FRAME.md differs from the reviewed file")
     records = [record for record, _ in lessons(content=content)]
     project, _, _, _ = initialize(program, location, records, reviewed=reviewed_sha256 is not None)
-    # Keep MCP registration, tokens and private checkpoint refs outside the published checkout.
+    # Keep MCP registration, tokens and retry receipts outside the published checkout.
     output = location / "publication"
     output.mkdir()
     shutil.copytree(project / ".atlas", output / ".atlas")

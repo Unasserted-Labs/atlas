@@ -132,9 +132,7 @@ public sealed partial class ProjectRegistry
         {
             var entries = Load();
             PortableEndpoints.CheckBoundary(root, RegisteredRoots(entries));
-            if (entries.Any(e => e.Project.RepositoryMode && string.Equals(e.Project.Root, root,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) ||
-                Store.IsDirectory(Path.Join(root, ".atlas", "knowledge"))) throw LegacyStore();
+            if (Store.IsDirectory(Path.Join(root, ".atlas", "knowledge"))) throw LegacyStore();
             return action();
         }
     }

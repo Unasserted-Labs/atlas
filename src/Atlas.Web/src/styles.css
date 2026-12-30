@@ -73,38 +73,18 @@ details[open] summary { margin-bottom: 12px; }
 .sp-main { overflow: auto; }
 .sp-page { width: min(1060px, calc(100% - 8vw)); margin: 0 auto; padding-block: clamp(24px,5vh,56px) 60px; }
 .project-title { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 14px; }
-.project-title code, .branch-bar code, .checkpoint-history code { color: var(--dim); }
-.kicker, .knowledge-record strong { display: flex; align-items: center; gap: 7px; text-transform: uppercase; letter-spacing: .085em; color: var(--tint); font-size: 11px; font-weight: 650; }
+.kicker { display: flex; align-items: center; gap: 7px; text-transform: uppercase; letter-spacing: .085em; color: var(--tint); font-size: 11px; font-weight: 650; }
 .sp-rail .kicker, .project-directory .kicker { color: var(--dim); margin: 0 10px 10px; }
-.project-tabs { display: flex; gap: 24px; margin: 20px 0; border-bottom: 1px solid var(--line); overflow: auto; }
-.project-tabs button { color: var(--dim); padding: 12px 0; border-radius: 0; white-space: nowrap; border-bottom-width: 2px; }
-.project-tabs button[aria-current] { border-bottom-color: var(--tint); color: var(--fg); }
-.branch-bar { margin: 12px 0 24px; }
-.branch-bar select { max-width: 45%; font-size: 13px; padding: 6px; }
-.branch-bar code { margin-right: auto; }
 .empty-knowledge { text-align: center; max-width: 412px; margin: 60px auto; }
 .empty-knowledge > svg { margin-bottom: 15px; color: var(--tint); }
 .empty-knowledge p { color: var(--dim); margin: 10px 0 18px; }
 .empty-knowledge button { margin: 4px; }
-.knowledge-layout { display: grid; gap: 26px; grid-template-columns: minmax(162px,22%) minmax(0,1fr); }
 .project-directory { border-right: 1px solid var(--line); padding-right: 14px; }
 .project-directory ul { list-style: none; padding: 0; }
 .project-directory ul ul { padding-left: 8px; margin-left: 7px; border-left: 1px solid var(--line); }
 .project-directory > button, .project-directory li > button { width: 100%; justify-content: space-between; text-align: left; padding: 9px 10px; }
 .project-directory li small { font-variant-numeric: tabular-nums; }
 .section-heading { justify-content: space-between; }
-.knowledge-search { padding: 15px 0; }
-.knowledge-search input[type=search] { flex: 1 0 170px; }
-.knowledge-search label { color: var(--dim); align-self: center; }
-.knowledge-record { padding: 20px 0; border-top: 1px solid var(--line); }
-.knowledge-record p { margin: 8px 0 12px; font-size: 15px; white-space: pre-wrap; }
-.pager { margin-top: 18px; }
-.checkpoint-history article { position: relative; border-left: 1px solid var(--line); margin-left: 7px; padding: 0 0 24px 24px; }
-.checkpoint-history article:last-of-type { border-left-color: transparent; }
-.checkpoint-history article::before { content: ""; position: absolute; background: var(--edge); border: 4px solid var(--bg); width: 10px; height: 10px; border-radius: 50%; top: 2px; left: -9.5px; }
-.checkpoint-history article:first-of-type::before { background: var(--tint); }
-.checkpoint-history article p { color: var(--dim); font-size: 13px; }
-.checkpoint-history .sp-actions:last-child { margin-top: 12px; }
 section { margin-top: 28px; display: grid; gap: 14px; max-width: 735px; }
 .health { display: grid; grid-template-columns: repeat(3,1fr); border: 1px solid var(--line); padding: 16px 20px; gap: 20px; border-radius: 9px; margin: 0; }
 .health dt { color: var(--dim); font-size: 13px; }
@@ -129,10 +109,8 @@ section { margin-top: 28px; display: grid; gap: 14px; max-width: 735px; }
   .sp-links { margin: 0 0 0 auto; display: flex; gap: 8px; }
   .desktop-controls { margin-bottom: 0; }
   .sp-links select { width: 124px; }
-  .project-tabs { gap: 15px; }
 }
 @media (max-width: 665px) {
-  .knowledge-layout { display: block; }
   .project-directory { max-height: 170px; overflow: auto; border-right: none; margin-bottom: 20px; }
   .health { grid-template-columns: repeat(2,1fr); }
   .modal { padding: 17px; }

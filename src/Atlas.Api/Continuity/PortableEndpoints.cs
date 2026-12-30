@@ -2,8 +2,7 @@ using Atlas.Portable;
 
 namespace Atlas.Api.Continuity;
 
-// Only the local owner can opt in. A grant on a managed checkpoint never grants
-// access to the working folder's portable lessons, in either direction.
+// Owner-only folder operations use the same files as agent connections.
 internal static class PortableEndpoints
 {
     internal sealed record Browse(string? Search = null, int Offset = 0);

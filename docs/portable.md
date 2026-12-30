@@ -1,6 +1,10 @@
 # Portable ATLAS
 
-Every subject uses the same Git-backed `.atlas/` folder. Run `atlas init` once in the folder that should own the expertise. Git supplies the timeline for a venue handbook, a research project or a software product.
+Every subject uses the same Git-backed `.atlas/` folder. Git supplies the timeline for a venue handbook, a research project or a software product.
+
+**No installation required.** Open an existing folder, read `.atlas/README.md` and inspect relevant files in `.atlas/records/`. A person or an AI can propose a lesson by editing the Markdown directly. Review the changes and commit them with the project. Git records the decision with the work it explains.
+
+To start manually, copy the [starter guide](../.atlas/README.md), [manifest](../.atlas/atlas.json) and [ignore rules](../.atlas/.gitignore) into a new `.atlas/` folder. Leave the original records behind. Point the project's instructions at the guide. Inside an existing Git checkout, use the same repository. In a standalone folder, run `git init` once. Desktop and the optional CLI can perform this setup for you.
 
 With Git on PATH, the CLI can initialize a store and read committed history. Anyone with file access can read or edit the current Markdown without installing ATLAS or Git. The CLI works locally without a model, account, Desktop process or server.
 
@@ -64,7 +68,7 @@ For evidence, use a short historical citation in the text. To check a particular
 
 ```sh
 atlas observe interview turn-07
-atlas checkpoint
+atlas pending
 atlas contribute <<'JSON'
 {"id":"seating","kind":"procedure","scope":"Bookings","title":"Quote capacity by layout","body":"Check the requested seating plan before quoting a capacity. Round tables leave less space for aisles.","origin":"interview","evidence":"Facilities lead, turn 07","eventId":"turn-07"}
 JSON
@@ -142,7 +146,7 @@ atlas dependency remove frame --expect CURRENT_DIGEST
 
 Replace placeholders with the reviewed revision and the digest from the current list. Update and remove are separate operations. Optionally append a specialist ID after the revision on add to limit the copy. Updates retain that selection unless changed explicitly. The local publisher path, drafts, working edits and dependencies of dependencies are excluded. Pending alternatives can prevent pinning. Check the resulting `.atlas/dependencies/frame.md` diff before committing.
 
-The consumer can now read the copy offline. IDs include the alias and exact revision as `frame@COMMIT#ID`. Use the full ID with `atlas inspect`. Only an explicit update changes the pin. The digest detects changes to the copy. Verify the publisher and content separately. Keep confidential material out of shared dependencies. A [private attachment](attachments.md) remains local to an agent connection.
+The consumer can now read the copy offline. IDs include the alias and exact revision as `frame@COMMIT#ID`. Use the full ID with `atlas inspect`. Only an explicit update changes the pin. The digest detects changes to the copy. Verify the publisher and content separately. Keep confidential material out of shared dependencies. In Desktop use **Specialists → Pinned dependencies → Pin dependency**. Supply the source folder, alias, Git revision and optional specialist ID. Review the pinned copy and test it in **Consult** before committing. Replace or remove the copy through **Specialists** to preserve its integrity check.
 
 ### Connect an AI or another host
 
@@ -152,7 +156,7 @@ Send one JSON object on stdin to `atlas agent`. Each invocation returns JSON. A 
 | --- | --- | --- |
 | Begin | `{"kind":"start","task":"capacity"}` | Pass the instruction and accepted context to the working AI. The response includes a bootstrap flag, up to five relevant draft IDs and pending signals. |
 | Observation | `{"kind":"interview","id":"t-7"}` | Record a cue. Observation kinds and lesson origins accept portable names such as conversation, inspection, review or survey. |
-| Checkpoint | `{"kind":"stop"}` | Review the closing instruction even when the queue is empty. Avoid recursive stop events. |
+| End of task | `{"kind":"stop"}` | Review the closing instruction even when the queue is empty. Avoid recursive stop events. |
 | Proposal | `{"kind":"propose","id":"t-7","proposal":{...}}` | Supply a full proposal as above with a matching event ID or omit the event ID. A successful save acknowledges the cue. |
 | No lasting change | `{"kind":"skip","id":"t-7"}` | Acknowledge just that event. |
 
@@ -193,6 +197,8 @@ This adapter reads a local test result file and saves only the run ID and pass, 
 Reference `Atlas.Portable` directly for a custom host. The default history provider is `GitHistory`. A host can inject an `IHistoryAdapter` for specialized reads or an `ISourceAdapter` for evidence checks. A source adapter can also implement `ISearchAdapter` to filter noisy terms. For example, the handbook tests resolve an edition name once and use that same edition for both records and evidence checks.
 
 ## Upgrading previous previews
+
+For earlier agent checkpoints and private v0.5 libraries, [preserve local history and reconnect](portability.md#upgrade-older-installations).
 
 **Check the manifest first.** The experimental store in [PR #34](https://github.com/Unasserted-Labs/atlas/pull/34) used `{"format":1}` and JSON batches under `.atlas/knowledge/`. The initializer refuses that format without rewriting it. Keep the original checkout and its Git history. Initialize a separate folder and bring selected lessons across as reviewed Markdown proposals, retaining evidence and links to the original commits. Renaming the manifest alone would hide the old lessons.
 

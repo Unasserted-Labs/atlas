@@ -7,7 +7,7 @@ internal sealed partial class KnowledgeRepository
     // Provider-independent estimate. Bound the entire serialized tool result, including page metadata.
     // MCP framing and the client's tokenizer are outside ATLAS.
     public object AgentPage(string head, Project project, GitState? git, string operation, KnowledgeQuery q,
-        IReadOnlySet<string>? roots = null, MountedStore[]? attachments = null)
+        IReadOnlySet<string>? roots = null)
     {
         if (q.Budget is < 256 or > 16000 || q.Part < 0)
             throw AtlasProblem.Invalid("Use a budget of 256–16000 estimated tokens and a nonnegative part.");
@@ -16,7 +16,7 @@ internal sealed partial class KnowledgeRepository
         {
             if (q.From == null)
             {
-                if (q.To != null) throw AtlasProblem.Invalid("Specify from to compare checkpoints.");
+                if (q.To != null) throw AtlasProblem.Invalid("Specify from to compare revisions.");
                 return Pack(page, "commits", Commits(head, q), q);
             }
             var changes = Diff(Resolve(q.From, head), Resolve(q.To ?? head, head)).Skip(q.Offset);
@@ -25,11 +25,11 @@ internal sealed partial class KnowledgeRepository
 
         var index = Index(head);
         var inspect = operation == "inspect";
-        var composed = index.Pins.Length != 0 || attachments is { Length: > 0 } || index.Structured || q.Facts != null || q.Composition != null;
+        var composed = index.Pins.Length != 0 || index.Structured || q.Facts != null || q.Composition != null;
         if (operation == "context")
         {
-            page["branch"] = project.Branch;
-            page["writable"] = project.Writable && project.Pin == null && head == Head(project.Branch);
+            page["branch"] = git?.Branch;
+            page["writable"] = project.Writable && head == Head();
             page["sourceRevision"] = git?.Revision;
             // No recent-record fallback on misses. A blank task explicitly requests orientation.
             q = new(Task: q.Task, Query: q.Task, Offset: q.Offset, Limit: q.Limit, Budget: q.Budget, Part: q.Part,
@@ -38,7 +38,7 @@ internal sealed partial class KnowledgeRepository
         if (inspect && (string.IsNullOrWhiteSpace(q.Id) == string.IsNullOrWhiteSpace(q.Specialist)))
             throw AtlasProblem.Invalid("Inspect one record id or one specialist.");
         if (composed)
-            return Compose(page, index, project, git, operation, q, roots, attachments ?? []);
+            return Compose(page, index, project, git, operation, q, roots);
         var hits = Rank(index, ref q, inspect);
         object Present(Hit hit)
         {

@@ -2,7 +2,14 @@ using Atlas.Api.Continuity;
 using Atlas.Api.Hosting;
 
 if (args is ["migrate", ..]) { Environment.ExitCode = MigrationCommand.Run(args); return; }
-if (args is ["init" or "rotate" or "store" or "attach" or "attachments" or "detach" or "--local-mcp", ..])
+if (args is ["export-checkpoints", ..]) { Environment.ExitCode = CheckpointExport.Run(args); return; }
+if (args is ["attach" or "attachments" or "detach", ..])
+{
+    Console.Error.WriteLine("Private attachments were removed. Use reviewed .atlas/dependencies files.");
+    Environment.ExitCode = 1;
+    return;
+}
+if (args is ["init" or "rotate" or "store" or "--local-mcp", ..])
 {
     Environment.ExitCode = await Headless.RunAsync(args);
     return;
@@ -18,7 +25,14 @@ if (args is ["--project-mcp"] or ["--project-mcp", "--session", _])
     return;
 }
 var launch = LocalLaunchOptions.Parse(args);
-if (launch.ShowHelp) { Console.WriteLine(LocalAppHost.Help); Console.WriteLine(Headless.Help); Console.WriteLine(MigrationCommand.Help); return; }
+if (launch.ShowHelp)
+{
+    Console.WriteLine(LocalAppHost.Help);
+    Console.WriteLine(Headless.Help);
+    Console.WriteLine(MigrationCommand.Help);
+    Console.WriteLine(CheckpointExport.Help);
+    return;
+}
 await AtlasHost.Build(launch).RunAsync();
 
 public partial class Program { }

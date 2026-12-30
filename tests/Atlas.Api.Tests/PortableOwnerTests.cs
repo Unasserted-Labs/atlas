@@ -112,30 +112,41 @@ public sealed partial class ProjectContinuityTests
     }
 
     [Fact]
-    public async Task A_prototype_binding_cannot_silently_switch_to_an_empty_managed_history()
+    public async Task A_prior_private_connection_does_not_grant_write_access_to_the_folder()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
-        var setup = await Bind(owner, "prototype");
-        var path = "/api/projects/" + setup.Project.Id;
-        var store = Directory.CreateDirectory(Path.Join(setup.Project.Root, ".atlas", "knowledge")).FullName;
+        var root = Directory.CreateDirectory(Path.Join(directory, "old-connection")).FullName;
+        var old = Directory.CreateDirectory(Path.Join(Data, "expertise", "connections")).FullName;
+        var bindings = Path.Join(old, "bindings.json");
+        var prior = JsonSerializer.Serialize(new[] { new { Project = new { Id = "private", Root = root,
+            Name = "Old", Writable = true, Branch = "alternate" } } });
+        File.WriteAllText(bindings, prior);
+        Assert.Empty((await owner.GetFromJsonAsync<JsonElement>("/api/projects")).GetProperty("projects").EnumerateArray());
+        var setup = (await KnowledgeCall(owner, "/api/projects", new { name = "New connection", root }))
+            .Deserialize<ProjectSetup>(JsonSerializerOptions.Web)!;
+        Assert.False(setup.Project.Writable);
+        using var agent = Adapter(setup);
+        Assert.Equal(HttpStatusCode.Forbidden, (await agent.PostAsJsonAsync(Route + "contribute",
+            new SaveRequest("empty", "forbidden", Changes: [new("Inventory", "decision", "No grant")]))).StatusCode);
+        Assert.Equal(prior, File.ReadAllText(bindings));
+        Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+    }
+
+    [Fact]
+    public async Task A_prototype_store_is_never_overwritten_during_initialization()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var root = Path.Join(directory, "prototype");
+        var store = Directory.CreateDirectory(Path.Join(root, ".atlas", "knowledge")).FullName;
         var original = Path.Join(store, "original.json");
         File.WriteAllText(original, "original");
-        var bindings = Path.Join(Data, "expertise", "connections", "bindings.json");
-        var registry = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(bindings))!;
-        registry[0]!["Project"]!["RepositoryMode"] = true;
-        File.WriteAllText(bindings, registry.ToJsonString());
-
-        await KnowledgeCall(owner, path + "/pause", new { paused = true });
-        using var response = await owner.PostAsJsonAsync(path + "/open", new { });
-        Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
-        Assert.Contains("experimental JSON store", await response.Content.ReadAsStringAsync());
-        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(path + "/portable/init", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync("/api/projects",
+            new { root, name = "Prototype" })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(Folders,
-            new { root = setup.Project.Root, initialize = true })).StatusCode);
-        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync("/api/projects", new {
-            root = setup.Project.Root, name = "Old client", repositoryMode = true })).StatusCode);
+            new { root, initialize = true })).StatusCode);
         Assert.Equal("original", File.ReadAllText(original));
-        Assert.False(File.Exists(Path.Join(setup.Project.Root, "AGENTS.md")));
+        Assert.False(File.Exists(Path.Join(root, "AGENTS.md")));
     }
 }

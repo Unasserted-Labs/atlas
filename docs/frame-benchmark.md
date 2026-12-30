@@ -44,7 +44,7 @@ python3 scripts/frame_benchmark.py \
 
 The retrieval run needs no model or external service. It initializes disposable projects under a temporary directory and keeps private MCP configuration in memory. The candidate contributes proposals, inspects all fields against the source sections and accepts the matched fixtures only in these temporary projects. This review simulates an approved fixture. It supplies no independent validation of the advice.
 
-With `--cli`, the harness publishes a regular checkout containing `.atlas/`, pins its Git commit in the consumer and checks that the two local policy records are unchanged. Adding a dependency changes the folder snapshot. Omit `--cli` to repeat the earlier private-attachment route, which checks that the consumer's checkpoint head stays fixed. Neither path changes your existing project connections.
+The benchmark uses the optional CLI to pin a reviewed Git commit in a disposable consumer and check that the two local policy records are unchanged. The retired private-attachment comparison is historical.
 
 The JSON report contains the FRAME revision, publication mode and pin, SHA-256 hashes of the fixtures and both API builds, summaries and raw tool responses. Each row records the supplied task, facts, order of lessons, explicit statuses, bytes and elapsed milliseconds. The additional filtering run is under `control`. Checkpoint IDs, record IDs, composition hashes and timings vary on reruns. Compare outcomes and fixture hashes. Timing includes stdio for ATLAS and an in-process lookup for Markdown, so it does not support a speed comparison.
 

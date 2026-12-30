@@ -2,7 +2,6 @@ using Atlas.Adapters.Git;
 using Atlas.Portable;
 using Atlas.Search;
 using System.Text;
-using static Atlas.Api.Continuity.FolderJournal;
 
 namespace Atlas.Api.Continuity;
 
@@ -15,7 +14,7 @@ public sealed record KnowledgeQuery(string? Handle = null, string? Pin = null, i
 internal sealed partial class KnowledgeRepository
 {
     // One disposable projection per repository. A pin change rebuilds from that exact manifest.
-    private sealed record View(string Head, Checkpoint Info, KnowledgeTopic[] Directory, KnowledgeRecord[] Records,
+    private sealed record View(string Head, KnowledgeTopic[] Directory, KnowledgeRecord[] Records,
         KeywordIndex Keywords, ILookup<string, KnowledgeRecord> Decisions, bool Structured, SourceView[] Pins);
     private View? cached;
     private View Index(string head)
@@ -38,7 +37,7 @@ internal sealed partial class KnowledgeRepository
         {
             var items = t.Records.Select(id => snapshot.Lessons[id] with { Id = id, Specialist = t.Name }).ToArray();
             directory.Add(new(t.Name, t.Description, t.Aliases, t.Paths, t.ParentId == null ? null : topics[t.ParentId].Name,
-                TopicRevision(t, snapshot), items.Count(r => r.Active && !replaced.Contains(r.Id)), t.Id));
+                TopicRevision(t, snapshot), items.Count(r => r.Active && r.ReviewStatus == "accepted" && !replaced.Contains(r.Id)), t.Id));
             metadata[t.Name] = string.Join(' ', [t.Name, t.Description, ..t.Aliases, ..t.Paths]);
             foreach (var item in items)
             {
@@ -49,20 +48,18 @@ internal sealed partial class KnowledgeRepository
         var ordered = records.AsEnumerable().Reverse().OrderByDescending(r => r.Created).ToArray();
         var decisions = ordered.Where(r => r.Active && r.ReviewStatus == "accepted" && r.Decision != null).DistinctBy(r => r.Id)
             .ToLookup(DecisionGroup, Names);
-        return new(head, snapshot.Info, [..directory], ordered, new(search, metadata, RepositoryTerms.IgnorePart), decisions,
+        return new(head, [..directory], ordered, new(search, metadata, RepositoryTerms.IgnorePart), decisions,
             ordered.Any(IsStructured), Dependencies(snapshot));
     }
     private static string TopicRevision(Topic topic, Snapshot snapshot) =>
         LibraryText.Hash(LibraryText.Encode(new { topic, Records = topic.Records.Select(id => snapshot.Lessons[id]) }));
-    public string? Revision(string head) => At(head).Info.Git.Revision;
 
     public object Open(string head, Project p, GitState git, object health)
     {
         var index = Index(head);
-        var writable = p.Writable && p.Pin == null && head == Head(p.Branch);
+        var writable = p.Writable && head == Head();
         var outline = index.Directory.Select(t => new { t.Id, t.Name, t.Parent, t.Count, t.Description });
-        return new { Head = head, p.Branch, Writable = writable, Git = git, Health = health, RepositoryPath, CheckpointRevision = index.Info.Git.Revision,
-            Branches = Branches(), Specialists = outline };
+        return new { Head = head, Writable = writable, Git = git, Health = health, RepositoryPath, Specialists = outline };
     }
 
     // Owner views need every specialist membership. Ranked search deliberately deduplicates lessons.
@@ -153,6 +150,8 @@ internal sealed partial class KnowledgeRepository
     {
         var index = Index(head);
         var ranked = Rank(index, ref q, expand);
+        if (!q.IncludeHistory && q.Id == null)
+            ranked = ranked.Where(hit => hit.Record.ReviewStatus == "accepted").ToArray();
         var results = new List<object>();
         var size = 0;
         foreach (var hit in ranked.Skip(q.Offset).Take(q.Limit))
@@ -172,7 +171,6 @@ internal sealed partial class KnowledgeRepository
     {
         var a = At(from);
         var b = At(to);
-        if (a.Info.Git != b.Info.Git) yield return $"Git {a.Info.Git.Revision ?? "unknown"} → {b.Info.Git.Revision ?? "unknown"}";
         foreach (var id in a.Topics.Keys.Union(b.Topics.Keys))
         {
             var before = a.Topics.GetValueOrDefault(id);
@@ -186,24 +184,35 @@ internal sealed partial class KnowledgeRepository
                 yield return $"+ {name} / {item.Kind} {record} {LibraryText.Clip(item.Text, 200)}" + (item.Supersedes == null ? "" : $" supersedes {item.Supersedes}");
             }
             foreach (var record in (before?.Records ?? []).Intersect(after?.Records ?? []))
-                if (a.Files[LessonFile(record)].Oid != b.Files[LessonFile(record)].Oid)
+                if (a.Files[LessonFile(record)] != b.Files[LessonFile(record)])
                     yield return $"~ {name} / {record} {b.Lessons[record].ReviewStatus}";
             foreach (var record in (before?.Records ?? []).Except(after?.Records ?? []))
                 yield return $"- {name} / {record}";
         }
     }
 
-    private IEnumerable<KnowledgeCommit> Commits(string head, KnowledgeQuery q) =>
-        gitStore.History(head, q.Offset, q.Limit + 1).Select(line =>
+    // Committing files can advance Git history without changing the working hash.
+    // Page a log against the same commit even if HEAD advances between requests.
+    public string HistoryTip(string head) => GitHistory.IsCommitId(head) || !FolderBookmarks.CheckHistoryRoot(root)
+        ? head : new GitHistory(root).CurrentCommit() ?? head;
+
+    private IEnumerable<KnowledgeCommit> Commits(string head, KnowledgeQuery q)
+    {
+        if (!GitHistory.IsCommitId(head)) yield break;
+        var log = new GitHistory(root).FolderLog(head, q.Offset, q.Limit + 1);
+        foreach (var row in log.Split('\n', StringSplitOptions.RemoveEmptyEntries))
         {
-            var ids = line.Split(' ');
-            var info = At(ids[0]).Info;
-            return new KnowledgeCommit(ids[0], ids[1..], info.Created, info.Author, info.Summary, info.Git);
-        });
+            if (row.Split('\0', 4) is not [var id, var parents, var time, var summary] ||
+                !long.TryParse(time, out var seconds)) throw new InvalidDataException("Invalid Git history.");
+            yield return new KnowledgeCommit(id, parents.Split(' ', StringSplitOptions.RemoveEmptyEntries),
+                DateTimeOffset.FromUnixTimeSeconds(seconds).UtcDateTime, "git", LibraryText.Clip(summary, 1000),
+                new(null, id, null));
+        }
+    }
 
     public object History(string head, KnowledgeQuery q)
     {
-        var commits = Commits(head, q).ToArray();
+        var commits = q.From == null ? Commits(head, q).ToArray() : [];
         string[] changes = q.From == null ? [] : Diff(Resolve(q.From, head), Resolve(q.To ?? head, head))
             .Skip(q.Offset).Take(q.Limit + 1).ToArray();
         return new { Head = head, Commits = commits.Take(q.Limit), Changes = changes.Take(q.Limit),

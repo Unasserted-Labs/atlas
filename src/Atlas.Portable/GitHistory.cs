@@ -79,10 +79,25 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
         return Log($".atlas/records/{id}.md");
     }
 
-    private string Log(string path)
+    internal string? CurrentCommit() => IsUnborn() ? null : Resolve("HEAD");
+
+    internal bool IsAncestor(string revision, string tip)
     {
-        var (exit, output) = TryRun(root, null, "log", "--no-show-signature", "--no-notes", "--no-patch",
-            "--no-ext-diff", "--no-textconv", "--no-color", "--no-follow", "--format=%H %cI %s", "HEAD", "--", path);
+        RequireCommitId(revision);
+        if (tip != "HEAD") RequireCommitId(tip);
+        return TryRun(root, null, "merge-base", "--is-ancestor", revision, tip).ExitCode == 0;
+    }
+
+    internal string FolderLog(string revision, int offset, int count)
+    {
+        if (revision != "HEAD") RequireCommitId(revision);
+        return Log(".atlas/", revision, "%H%x00%P%x00%ct%x00%s", $"--skip={offset}", $"--max-count={count}");
+    }
+
+    private string Log(string path, string revision = "HEAD", string format = "%H %cI %s", params string[] paging)
+    {
+        var (exit, output) = TryRun(root, null, ["log", "--no-show-signature", "--no-notes", "--no-patch",
+            "--no-ext-diff", "--no-textconv", "--no-color", "--no-follow", "--format=" + format, ..paging, revision, "--", path]);
         if (exit == 0) return output;
 
         if (exit == 128 && IsUnborn()) return "";
@@ -137,6 +152,13 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
 
     internal PortableCatalog ReadCatalogAt(string revision, bool includeDependencies = true, bool required = false)
     {
+        var packages = new Dictionary<string, string>();
+        var local = ReadLocalAt(revision, includeDependencies ? packages : null, required);
+        return Store.Compose(local, packages.Select(x => (x.Key, x.Value)));
+    }
+
+    internal PortableCatalog ReadLocalAt(string revision, Dictionary<string, string>? packages, bool required = false)
+    {
         RequireCommitId(revision);
         // Walk only recognized folders and reject links at every level. Batch all
         // blobs at this same resolved commit, including metadata and pinned copies.
@@ -154,7 +176,7 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
         Store.ValidateManifest(GitRead("cat-file", "blob", manifest.Oid).TrimStart('\uFEFF'));
 
         var folders = new Dictionary<string, string> { [".atlas/records"] = ".md", [".atlas/specialists"] = ".json" };
-        if (includeDependencies) folders.Add(".atlas/dependencies", ".md");
+        if (packages != null) folders.Add(".atlas/dependencies", ".md");
         var paths = new List<string>();
         foreach (var folder in folders.Keys)
         {
@@ -178,18 +200,17 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
         if (files.Count == 0) return new([], [], []);
         var lessons = new List<Lesson>();
         var topics = new List<Specialist>();
-        var packages = new List<(string Id, string Text)>();
         foreach (var (file, text) in ReadBlobs(files))
         {
             var id = Path.GetFileNameWithoutExtension(file.File);
             if (file.File.StartsWith(".atlas/specialists/", StringComparison.Ordinal))
                 topics.Add(Store.ParseSpecialist(text, id));
             else if (file.File.StartsWith(".atlas/dependencies/", StringComparison.Ordinal))
-                packages.Add((id, text));
+                packages!.Add(id, text);
             else lessons.Add(Store.Parse(text, id));
         }
         Store.ValidateGraph(lessons, topics);
-        return Store.Compose(new(lessons, topics, []), packages);
+        return new(lessons, topics, []);
     }
 
     internal IEnumerable<(Entry File, string Text)> ReadBlobs(IReadOnlyList<Entry> files)

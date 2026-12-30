@@ -10,6 +10,12 @@ dotnet restore src/Atlas.Cli --locked-mode -p:AtlasIncludeAdapters=false
 dotnet pack src/Atlas.Cli --no-restore -c Release -p:AtlasIncludeAdapters=false -o "$scratch/packages"
 dotnet tool install --tool-path "$scratch/core" --source "$scratch/packages" UnassertedLabs.Atlas.Cli.Core --version "$version"
 test "$("$scratch/core/atlas" --version)" = "$version"
+# The four files in the zero-install starter must match the initializer.
+mkdir "$scratch/starter"
+"$scratch/core/atlas" --root "$scratch/starter" init
+for file in AGENTS.md .atlas/README.md .atlas/atlas.json .atlas/.gitignore; do
+    cmp "$file" "$scratch/starter/$file"
+done
 if find "$scratch/core" -name 'Atlas.Adapters.*.dll' -print -quit | grep -q .; then
     echo "Unexpected adapter in the core package" >&2
     exit 1

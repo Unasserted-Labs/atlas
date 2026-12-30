@@ -116,13 +116,6 @@ def check_draft(tool, item, text):
     assert not draft["active"] and text not in json.dumps(context)
 
 
-def checkpoint_ref(git, root):
-    ref, = git(root, "for-each-ref", "--format=%(refname)", "refs/atlas/").splitlines()
-    assert re.fullmatch(r"refs/atlas/[^/]+/main", ref)
-    assert git(root, "ls-tree", "--name-only", ref) == ".atlas"
-    return ref
-
-
 def wait_ready(process, base):
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
@@ -305,7 +298,9 @@ def main():
         assert not any(shutil.which(tool, path=environment["PATH"]) for tool in ("node", "dotnet", "git"))
 
         def git(cwd, *args):
-            return subprocess.check_output([bundled_git, *args], cwd=cwd, env=environment, text=True, timeout=20).strip()
+            # Fixture commits run on an empty PATH, without any background maintenance helpers.
+            return subprocess.check_output([bundled_git, "-c", "maintenance.auto=false", *args],
+                                           cwd=cwd, env=environment, text=True, timeout=20).strip()
 
         root = directory / "source with spaces"
         git(directory, "init", "--template=", "-q", "-b", "main", str(root))
@@ -318,8 +313,15 @@ def main():
         staged.write_text("Keep the unstaged version too.")
 
         def source_state():
-            return (git(root, "rev-parse", "HEAD"), git(root, "ls-files", "--stage"),
+            return (git(root, "ls-files", "--stage", "--", ".", ":(exclude).atlas"),
                     git(root, "status", "--porcelain", "--", ".", ":(exclude).atlas"))
+
+        def commit_lessons(subject):
+            # Act as the user. Keep their unrelated staged and unstaged edits intact.
+            git(root, "add", "--", ".atlas")
+            git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.org",
+                "commit", "-qm", subject, "--", ".atlas")
+            return git(root, "rev-parse", "HEAD")
 
         before = source_state()
 
@@ -361,6 +363,10 @@ def main():
                         assert detail["reviewStatus"] == "proposed" and detail["check"] == failure["changes"][0]["check"]
                         assert detail["text"] == failure["changes"][0]["text"]
                         assert (root / ".atlas" / "records" / (item["id"] + ".md")).is_file()
+                        assert first.startswith("working-") and not tool("atlas_history")["commits"]
+                        assert git(root, "rev-parse", "HEAD") == revision and source_state() == before
+                        assert not git(root, "for-each-ref", "refs/atlas/")
+                        first_commit = commit_lessons("Describe transfer failure")
                         correction = dict(expectedHead=first, retryKey="revision", changes=[{
                             "specialist": "Inventory", "kind": "correction", "text": "Cap the shared transfer.",
                             "supersedes": item["id"], "basis": "This case now totals 3."}])
@@ -370,14 +376,16 @@ def main():
                         assert replacement["kind"] == "correction" and replacement["id"] != item["id"]
                         check_draft(tool, replacement, correction["changes"][0]["text"])
                         assert not tool("atlas_search", query="typography")["records"]
-                        assert tool("atlas_inspect", specialist="Inventory", pin=first)["records"][0]["kind"] == "failure"
+                        tool("atlas_inspect", specialist="Inventory", pin=first, denied=True)
+                        assert tool("atlas_inspect", specialist="Inventory", pin=first_commit)["records"][0]["kind"] == "failure"
                     expertise = Path(json.loads(request(base, owner + "/open", data={})[0])["repositoryPath"])
                     assert expertise == root and not list(data_dir.rglob("expertise.git"))
-                    ref = checkpoint_ref(git, root)
-                    assert git(root, "rev-parse", ref) == second
-                    assert git(root, "rev-parse", ref + "^") == first
-                    assert git(root, "rev-parse", "main") == revision
-                    assert '"status": "proposed"' in git(root, "show", f"{ref}:.atlas/records/{replacement['id']}.md")
+                    assert not git(root, "for-each-ref", "refs/atlas/")
+                    assert git(root, "rev-parse", "main") == first_commit
+                    assert not git(root, "diff", "--cached", "--name-only", "--", ".atlas")
+                    second_commit = commit_lessons("Correct transfer rule")
+                    assert git(root, "rev-parse", "HEAD^") == first_commit
+                    assert '"status": "proposed"' in git(root, "show", f"HEAD:.atlas/records/{replacement['id']}.md")
                     status = json.loads(request(base, owner + "/codex/install", data={})[0])
                     assert status["managed"] and status["configured"]
                     assert git(root, "check-ignore", ".codex/config.toml") == ".codex/config.toml"
@@ -396,14 +404,14 @@ def main():
                     with mcp(executable, environment, setup, output) as tool:
                         assert tool("atlas_contribute", **correction)["head"] == second
                         assert tool("atlas_context")["head"] == second
-                        assert first in json.dumps(tool("atlas_history"))
+                        assert [row["id"] for row in tool("atlas_history")["commits"]] == [second_commit, first_commit]
                         review_folder_lesson(base, root, replacement["id"])
                         refreshed = tool("atlas_context", task="uncapped")
                         reviewed = refreshed["head"]
-                        assert reviewed != second and git(root, "rev-parse", ref + "^") == second
-                        assert git(root, "rev-parse", ref) == reviewed
+                        assert reviewed != second and git(root, "rev-parse", "HEAD") == second_commit
+                        assert not git(root, "for-each-ref", "refs/atlas/")
                         assert refreshed["records"][0]["text"] == correction["changes"][0]["text"]
-                        old, = tool("atlas_inspect", id=replacement["id"], pin=second)["records"]
+                        old, = tool("atlas_inspect", id=replacement["id"], pin=second_commit)["records"]
                         assert old["reviewStatus"] == "proposed"
                         assert tool("atlas_contribute", **correction)["head"] == second
                         assert tool("atlas_context")["head"] == reviewed
@@ -423,7 +431,7 @@ def main():
                     codex_file.unlink()
                     assert original.read_bytes() == b"untouched"
                     assert old_registry.read_text() == "invalid legacy data must stay untouched"
-                    assert git(root, "rev-parse", "HEAD") == revision
+                    assert git(root, "rev-parse", "HEAD") == second_commit
                     assert source_state() == before
                     assert (root / "untracked.txt").read_text() == "Leave this alone."
                     assert git(root, "show", ":staged.txt") == "Keep the staged version."
@@ -448,7 +456,7 @@ def main():
                 proposed, = tool("atlas_search", query="uncapped")["records"]
                 check_draft(tool, proposed, failure["changes"][0]["text"])
             assert (plain / ".atlas" / "records" / (proposed["id"] + ".md")).is_file()
-            assert git(plain, "rev-parse", checkpoint_ref(git, plain)) == initial
+            assert initial.startswith("working-") and not git(plain, "for-each-ref", "refs/atlas/")
             assert git(plain, "rev-list", "--count", "HEAD") == "1"
             assert set(git(plain, "ls-tree", "-r", "--name-only", "HEAD").splitlines()) == {
                 ".atlas/.gitignore", ".atlas/README.md", ".atlas/atlas.json"}
@@ -463,6 +471,9 @@ def main():
                 assert brief["records"][0]["text"] == correction["changes"][0]["text"]
                 tool("atlas_contribute", denied=True, **correction)
             assert source_state() == before
+            assert not git(root, "for-each-ref", "refs/atlas/")
+            assert git(root, "rev-parse", "HEAD") == second_commit
+            assert not git(root, "diff", "--cached", "--name-only", "--", ".atlas")
         except BaseException:
             if log.exists():
                 print(log.read_text(encoding="utf-8", errors="replace")[-12000:])

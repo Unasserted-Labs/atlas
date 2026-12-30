@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, FileText, Folder, Maximize, Minus, Plus } from 'lucide-react';
-import type { Entry, Specialist } from './projectApi';
+import { accepted, type Entry, type Specialist } from './projectApi';
 import { clip } from './snapshot';
 
 type Node = {key:string; label:string; lesson?:Entry; neighbors:Set<string>};
@@ -13,7 +13,7 @@ function network(specialists: Specialist[], records: Entry[]) {
   }
   for (const s of specialists) nodes.set(topic(s.name),{key:topic(s.name),label:s.name,neighbors:new Set()});
   for (const s of specialists) if (s.parent) join(topic(s.name),topic(s.parent));
-  for (const r of records) if (r.active) {
+  for (const r of records) if (accepted(r)) {
     if (!nodes.has(r.id)) nodes.set(r.id,{key:r.id,label:r.text,lesson:r,neighbors:new Set()});
     join(r.id,topic(r.specialist));
   }

@@ -1,5 +1,6 @@
 using System.Text;
-using Atlas.Portable;
+
+namespace Atlas.Portable;
 
 internal static class Guidance
 {

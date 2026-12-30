@@ -64,7 +64,7 @@ public sealed class ProjectMcpTests
                 basis = "step(3, 5) produced (0, 5).", appliesWhen = when, check, aliases = new[] { "warehouse" } } }
         };
 
-        string pin;
+        string pin, revision;
         await using (var a = await Connect())
         {
             var names = (await a.ListToolsAsync(cancellationToken: ct)).Select(x => x.Name).Order().ToArray();
@@ -73,7 +73,8 @@ public sealed class ProjectMcpTests
             await Call(a, "atlas_contribute", initial, expectError: true);
             await Configure(new { writable = true });
             pin = (await Call(a, "atlas_contribute", initial)).GetProperty("head").GetString()!;
-            Assert.Matches("^[0-9a-f]{40}$", pin);
+            Assert.StartsWith("working-", pin);
+            revision = ProjectContinuityTests.CommitAtlas(folder.Root);
             Assert.Equal(pin, (await Call(a, "atlas_contribute", initial)).GetProperty("head").GetString());
             await Call(a, "atlas_contribute", initial with { retryKey = "stale" }, expectError: true);
         }
@@ -124,17 +125,17 @@ public sealed class ProjectMcpTests
             Assert.Equal("Batch untested", active.GetProperty("limitations").GetString());
             var found = await Call(c, "atlas_search", new { query = "overdraft" });
             Assert.Equal(second, Assert.Single(found.GetProperty("records").EnumerateArray()).GetProperty("text").GetString());
-            var history = await Call(c, "atlas_history", new { from = pin, to = head });
+            var history = await Call(c, "atlas_history", new { from = revision, to = head });
             Assert.NotEmpty(history.GetProperty("changes").EnumerateArray());
-            await Configure(new { pin, writable = false });
-            var historical = await Call(c, "atlas_inspect", new { specialist = "Inventory" });
+            await Configure(new { writable = false });
+            var historical = await Call(c, "atlas_inspect", new { pin = revision, specialist = "Inventory" });
             Assert.Contains(first, historical.GetRawText());
             Assert.DoesNotContain(second, historical.GetRawText());
-            var search = await Call(c, "atlas_search", new { query = "clamped" });
+            var search = await Call(c, "atlas_search", new { pin = revision, query = "clamped" });
             Assert.Empty(search.GetProperty("records").EnumerateArray());
-            await Call(c, "atlas_history", new { from = head }, expectError: true);
-            await Call(c, "atlas_inspect", new { pin = head, specialist = "Inventory" }, expectError: true);
-            await Call(c, "atlas_contribute", initial with { expectedHead = head, retryKey = "pinned" }, expectError: true);
+            await Call(c, "atlas_history", new { from = pin }, expectError: true);
+            await Call(c, "atlas_inspect", new { pin, specialist = "Inventory" }, expectError: true);
+            await Call(c, "atlas_contribute", initial with { expectedHead = head, retryKey = "read-only" }, expectError: true);
             (await owner.PostAsJsonAsync(url + "/pause", new { paused = true }, ct)).EnsureSuccessStatusCode();
             await Call(c, "atlas_context", new { }, expectError: true);
         }
@@ -147,6 +148,6 @@ public sealed class ProjectMcpTests
     {
         public string Root { get; } = Path.Combine(Path.GetTempPath(), "atlas-mcp-" + Guid.NewGuid());
         public TemporaryFolder() => Directory.CreateDirectory(Root);
-        public void Dispose() => Directory.Delete(Root, true);
+        public void Dispose() => AtlasFactory.RemoveFixture(Root);
     }
 }

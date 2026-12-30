@@ -1,4 +1,4 @@
-using System.Diagnostics;
+using Atlas.Tests;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
@@ -8,15 +8,14 @@ namespace Atlas.Api.Tests;
 
 public sealed partial class ProjectContinuityTests
 {
-    private static string ExpertiseGit(string path, params string[] args)
+    private static string ExpertiseGit(string path, params string[] args) => GitFixture.Run(path, args);
+
+    // Only an explicit user commit should turn a working version into a historical revision.
+    internal static string CommitAtlas(string root, string subject = "Update lessons")
     {
-        var start = new ProcessStartInfo("git") { WorkingDirectory = path, RedirectStandardOutput = true };
-        foreach (var arg in args) start.ArgumentList.Add(arg);
-        using var process = Process.Start(start)!;
-        var result = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        Assert.Equal(0, process.ExitCode);
-        return result.Trim();
+        ExpertiseGit(root, "add", "--", ".atlas");
+        ExpertiseGit(root, "commit", "-m", subject, "--", ".atlas");
+        return ExpertiseGit(root, "rev-parse", "HEAD");
     }
 
     [Fact]
@@ -26,26 +25,29 @@ public sealed partial class ProjectContinuityTests
         using var owner = host.CreateClient();
         var first = await Bind(owner, "solver");
         var path = "/api/projects/" + first.Project.Id;
-        var before = File.ReadAllBytes(Path.Join(first.Project.Root, ".git", "HEAD"));
+        var repo = first.Project.Root;
         async Task<string> Save(string current, string key, KnowledgeChange change) =>
-            (await KnowledgeCall(owner, path + "/checkpoint", new CheckpointRequest(current, key, Changes: [change])))
+            (await KnowledgeCall(owner, path + "/save", new SaveRequest(current, key, Changes: [change])))
                 .GetProperty("head").GetString()!;
         var pin = await Save("empty", "original", new("Inventory", "failure", "Clamping stock alone permits overshipping",
             Basis: "3 became 5", AppliesWhen: "Overdraft", Check: "Recheck stock", Sources: ["tests/run.json"]));
+        Assert.Empty(ExpertiseGit(repo, "for-each-ref"));
+        Assert.False(File.Exists(Path.Join(repo, ".git", "index")));
         var original = (await KnowledgeCall(owner, path + "/read", new { })).GetProperty("records")[0].GetProperty("id").GetString();
         var linked = await Save(pin, "add", new("Shipping", "link", "", Parent: "Inventory", LinkId: original));
+        var earlierRevision = CommitAtlas(repo, "Include shared guidance");
         var tip = await Save(linked, "fix", new("Inventory", "correction", "Cap both sides once", Supersedes: original));
-        var repo = (await KnowledgeCall(owner, path + "/open", new { })).GetProperty("repositoryPath").GetString()!;
-        Assert.Equal(tip, ExpertiseGit(repo, "for-each-ref", "--format=%(objectname)", "refs/atlas"));
-        Assert.Equal("3", ExpertiseGit(repo, "rev-list", "--count", tip));
-        Assert.Equal(before, File.ReadAllBytes(Path.Join(first.Project.Root, ".git", "HEAD")));
-        Assert.False(File.Exists(Path.Join(first.Project.Root, ".git", "index")));
+        Assert.Equal(earlierRevision, ExpertiseGit(repo, "rev-parse", "HEAD"));
+        Assert.Empty(ExpertiseGit(repo, "diff", "--cached", "--name-only"));
+        Assert.Empty(ExpertiseGit(repo, "for-each-ref", "refs/atlas/"));
+        Assert.False(Directory.Exists(Path.Join(repo, ".atlas", ".git")));
+        var latest = CommitAtlas(repo, "Correct transfer");
         var clone = Path.Join(directory, "copy");
-        ExpertiseGit(directory, "init", "-b", "main", clone);
-        ExpertiseGit(clone, "fetch", "--no-tags", repo, tip);
-        ExpertiseGit(clone, "reset", "--hard", "FETCH_HEAD");
+        ExpertiseGit(directory, "clone", "--no-local", repo, clone);
+        Assert.Equal(latest, ExpertiseGit(clone, "rev-parse", "HEAD"));
         var files = ExpertiseGit(clone, "ls-files").Split('\n');
-        Assert.Equal(6, files.Length);
+        Assert.DoesNotContain(".atlas/checkpoint.json", files);
+        Assert.Equal(2, files.Count(p => p.StartsWith(".atlas/specialists/")));
         Assert.Equal(2, files.Count(p => p.StartsWith(".atlas/records/")));
         foreach (var file in files)
         {
@@ -56,9 +58,7 @@ public sealed partial class ProjectContinuityTests
         }
         await KnowledgeCall(owner, path + "/delete", new { });
         Assert.Equal(2, new Atlas.Portable.Store(repo).ReadAll().Count);
-        var root = Directory.CreateDirectory(Path.Join(directory, "next")).FullName;
-        ExpertiseGit(root, "init", "-b", "main");
-        var next = await KnowledgeCall(owner, "/api/projects", new { name = "Fresh", root, clonePath = clone });
+        var next = await KnowledgeCall(owner, "/api/projects", new { name = "Fresh", root = clone });
         var setup = next.Deserialize<ProjectSetup>(new JsonSerializerOptions(JsonSerializerDefaults.Web))!;
         Assert.False(setup.Project.Writable);
         Assert.NotEqual(first.Token, setup.Token);
@@ -66,10 +66,15 @@ public sealed partial class ProjectContinuityTests
         var open = await KnowledgeCall(agent, "/agent/v1/project/context", new { });
         Assert.Equal(tip, open.GetProperty("head").GetString());
         Assert.False(open.TryGetProperty("repositoryPath", out _));
+        Assert.Empty(ExpertiseGit(clone, "status", "--porcelain"));
+        Assert.Empty(ExpertiseGit(clone, "for-each-ref", "refs/atlas/"));
+        var log = await KnowledgeCall(agent, Route + "history", new { });
+        Assert.Equal(new[] { latest, earlierRevision }, log.GetProperty("commits").EnumerateArray()
+            .Select(row => row.GetProperty("id").GetString()));
         var read = await KnowledgeCall(agent, "/agent/v1/project/inspect", new { specialist = "Shipping" });
         var current = Assert.Single(read.GetProperty("records").EnumerateArray());
         Assert.Equal("Cap both sides once", current.GetProperty("text").GetString());
-        var earlier = await KnowledgeCall(agent, "/agent/v1/project/inspect", new { specialist = "Shipping", pin = linked });
+        var earlier = await KnowledgeCall(agent, "/agent/v1/project/inspect", new { specialist = "Shipping", pin = earlierRevision });
         Assert.Contains("Overdraft", earlier.GetRawText());
         Assert.Contains("Recheck stock", earlier.GetRawText());
         Assert.DoesNotContain("Cap both", earlier.GetRawText());
@@ -86,29 +91,27 @@ public sealed partial class ProjectContinuityTests
     [Fact]
     public async Task Receipt_survives_restart_while_git_contains_no_local_acknowledgments()
     {
-        var request = new CheckpointRequest("empty", "replay",
+        var request = new SaveRequest("empty", "replay",
             Changes: [new("Architecture", "decision", "Use two passes")]);
         string path, original, tip;
         using (var host = new AtlasFactory(Data))
         using (var owner = host.CreateClient())
         {
             path = "/api/projects/" + (await Bind(owner, "restart")).Project.Id;
-            original = (await KnowledgeCall(owner, path + "/checkpoint", request)).GetProperty("head").GetString()!;
-            tip = (await KnowledgeCall(owner, path + "/checkpoint", request with { ExpectedHead = original,
+            original = (await KnowledgeCall(owner, path + "/save", request)).GetProperty("head").GetString()!;
+            tip = (await KnowledgeCall(owner, path + "/save", request with { ExpectedHead = original,
                 RetryKey = "later", Changes = [new("Shipping", "measurement", "12 ms")] })).GetProperty("head").GetString()!;
         }
         using var next = new AtlasFactory(Data);
         using var client = next.CreateClient();
-        Assert.Equal(original, (await KnowledgeCall(client, path + "/checkpoint", request)).GetProperty("head").GetString());
-        var acknowledge = new CheckpointRequest(tip, "no-op", NoChange: true);
-        Assert.True((await KnowledgeCall(client, path + "/checkpoint", acknowledge)).GetProperty("noChange").GetBoolean());
+        Assert.Equal(original, (await KnowledgeCall(client, path + "/save", request)).GetProperty("head").GetString());
+        var acknowledge = new SaveRequest(tip, "no-op", NoChange: true);
+        Assert.True((await KnowledgeCall(client, path + "/save", acknowledge)).GetProperty("noChange").GetBoolean());
         var history = await KnowledgeCall(client, path + "/history", new { });
         Assert.Equal(tip, history.GetProperty("head").GetString());
-        Assert.Equal(2, history.GetProperty("commits").GetArrayLength());
-        foreach (var value in new[] { "invalid/path", "..", "HEAD", "-d" })
-            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path + "/fork", new { name = value, pin = tip })).StatusCode);
+        Assert.Empty(history.GetProperty("commits").EnumerateArray());
         foreach (var value in new[] { "/home/myname/input.txt", @"C:\temp\private.txt", "../secrets.txt" })
-            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path + "/checkpoint",
-                new CheckpointRequest(tip, "bad", Changes: [new("Private", "failure", "Rejected", Sources: [value])]))).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(path + "/save",
+                new SaveRequest(tip, "bad", Changes: [new("Private", "failure", "Rejected", Sources: [value])]))).StatusCode);
     }
 }

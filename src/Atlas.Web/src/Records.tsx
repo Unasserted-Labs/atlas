@@ -3,7 +3,7 @@ import { ArrowLeft, Bot, FolderTree, MessagesSquare, FileText, GitCompare, Histo
 import { Modal } from './Dialogs';
 import { CompareRecord, FolderHistory, type Revision } from './FolderHistory';
 import { Proposal, transitions, type Action, type VersionedLesson } from './Proposal';
-import { short, time, useQuery, type ProjectSetup } from './projectApi';
+import { short, time, useQuery } from './projectApi';
 import { FolderConsult } from './Consult';
 import { Specialists, type Catalog } from './Specialists';
 import { AgentTools } from './Projects';
@@ -15,11 +15,9 @@ type Finding = {id: string; code: string; detail: string};
 type Page = {total: number; records: VersionedLesson[]; findings: Finding[]};
 const pageSize = 50;
 
-export function Records({folder, desktop, worktree, showTools}: {
-  folder: Folder; desktop?: Desktop; worktree: (setup: ProjectSetup) => void; showTools: boolean;
-}) {
+export function Records({folder, desktop}: {folder: Folder; desktop?: Desktop}) {
   const base = '/folders/' + folder.id;
-  const [view, navigate] = useState<View>(showTools ? 'tools' : 'working');
+  const [view, navigate] = useState<View>('working');
   const [revision, refresh] = useState(0);
   const [notice, setNotice] = useState('');
   function visit(next: View) {navigate(next); setNotice('');}
@@ -57,7 +55,7 @@ export function Records({folder, desktop, worktree, showTools}: {
     {notice && <div className="folder-notice" role="status">{notice} Review and commit the changes with Git.
       <button aria-label="Dismiss" onClick={() => setNotice('')}><X size={15}/></button>
     </div>}
-    {view === 'tools' ? <AgentTools {...{folder, desktop, worktree}}/> :
+    {view === 'tools' ? <AgentTools folder={folder}/> :
       view === 'specialists' ? <Specialists {...{base, desktop, reload}} refresh={revision}/> :
       view === 'consult' ? <FolderConsult key={revision} base={base} refresh={revision}/> :
       view === 'history' ? <main className="timeline-scroll"><FolderHistory base={base} refresh={revision} inspect={visit}/></main> :

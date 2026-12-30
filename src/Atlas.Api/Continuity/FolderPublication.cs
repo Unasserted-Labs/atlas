@@ -1,80 +1,58 @@
 using System.Text;
 using Atlas.Portable;
-using static Atlas.Api.Continuity.FolderJournal;
 
 namespace Atlas.Api.Continuity;
 
 internal sealed partial class KnowledgeRepository
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    private static bool Editable(string key) => key.StartsWith("records/") || key.StartsWith("specialists/") ||
-        key.StartsWith("dependencies/");
-
-    private Dictionary<string,string> WorkingFiles()
+    private static Dictionary<string,string> Collect(PortableCatalog local, Dictionary<string,string> dependencies)
     {
-        var store = new Store(root!);
-        var local = store.LocalCatalog();
         var files = local.Lessons.ToDictionary(x => LessonFile(x.Id), Store.Render);
         foreach (var t in local.Specialists) files.Add(TopicFile(t.Id), Store.Render(t));
-        foreach (var (alias, content) in store.DependencyFiles())
+        foreach (var (alias, content) in dependencies)
             files.Add("dependencies/" + alias + ".md", content);
         return files;
     }
 
-    private static bool Matches(Dictionary<string,string> working, Dictionary<string,Entry> committed) =>
-        working.Count == committed.Keys.Count(Editable) &&
-        working.All(x => committed.TryGetValue(x.Key, out var e) && e.Content == x.Value);
+    // Hash only the normalized data consumed by this view. No object database,
+    // checkout, index or on-disk cache needs to be updated on a read.
+    private static string Version(Dictionary<string,string> files) => files.Count == 0 ? Empty :
+        "working-" + LibraryText.Hash(LibraryText.Encode(files.OrderBy(x => x.Key, StringComparer.Ordinal)
+            .Select(x => new { x.Key, Hash = LibraryText.Hash(x.Value) })));
 
-    // The main tool view always follows the folder, including external edits. Checkpoint refs
-    // are local to this Git repository. Neither source HEAD nor the user's index is updated.
-    private Dictionary<string,string> Current()
+    private Dictionary<string,string> WorkingFiles(bool locked = false)
     {
-        var refs = gitStore.Branches();
-        if (root == null || !gitStore.HasManifest) return refs;
-        // Do not capture a partial set of files while the CLI or another connection
-        // is publishing. Stable reads of an unchanged checkout require no file writes.
-        var busy = Path.Join(root, ".atlas", "graph.lock");
-        if (Path.Exists(busy)) throw AtlasProblem.Conflict("Folder is being edited. Retry shortly.");
-        var files = WorkingFiles();
-        var previous = gitStore.Read(refs["main"]);
-        if (Matches(files, previous)) return refs;
-        var info = Initial with { Created = DateTime.UtcNow, Author = "files", Summary = "Read changed ATLAS files" };
-        files["atlas.json"] = "{\"schema\":1}\n";
-        files["checkpoint.json"] = LibraryText.Encode(info) + "\n";
-        var next = gitStore.Write(refs["main"], info.Summary, previous, files);
-        using var lease = new FileStream(busy, FileMode.CreateNew, FileAccess.Write, FileShare.None, 1, FileOptions.DeleteOnClose);
-        if (!Matches(WorkingFiles(), files.ToDictionary(x => x.Key, x => new Entry("", x.Value))))
-            throw AtlasProblem.Conflict("Folder changed during refresh. Retry with the new version.");
-        gitStore.Publish("main", refs["main"], next);
-        refs["main"] = next;
-        return refs;
+        var folder = Path.Join(root, ".atlas");
+        if (!Store.IsDirectory(folder)) return [];
+        if (!locked && Path.Exists(Path.Join(folder, "graph.lock")))
+            throw AtlasProblem.Conflict("Folder is being edited. Retry shortly.");
+        if (!Store.IsFile(Path.Join(folder, "atlas.json")) && !Directory.EnumerateFileSystemEntries(folder).Any()) return [];
+        var store = new Store(root);
+        return Collect(store.LocalCatalog(), store.DependencyFiles());
     }
 
     private void EnsureStore()
     {
-        if (root == null || gitStore.HasManifest) return;
-        var dir = Path.Join(root, ".atlas");
-        if (Store.IsDirectory(dir) && Directory.EnumerateFileSystemEntries(dir).Any())
-            throw AtlasProblem.Invalid("Invalid folder. Check the .atlas manifest before connecting.");
+        if (Store.IsFile(Path.Join(root, ".atlas", "atlas.json"))) return;
+        FolderBookmarks.CheckHistoryRoot(root);
         new Store(root).Init([], prepareGit);
     }
 
-    private void PublishFiles(string branch, string head, string next, Dictionary<string,Entry> original,
-        Dictionary<string,string> content, bool import = false)
+    private void PublishFiles(Dictionary<string,string> original, Dictionary<string,string> content, Action complete)
     {
-        if (root == null || branch != "main") { gitStore.Publish(branch, head, next); return; }
         var folder = Path.Join(root, ".atlas");
         using var lease = new FileStream(Path.Join(folder, "graph.lock"), FileMode.CreateNew, FileAccess.Write,
             FileShare.None, 1, FileOptions.DeleteOnClose);
-        if (!Matches(WorkingFiles(), original))
-            throw AtlasProblem.Conflict("Folder changed during the checkpoint. Refresh before saving.");
+        if (Version(WorkingFiles(locked: true)) != Version(original))
+            throw AtlasProblem.Conflict("Folder changed. Refresh before saving.");
         var files = new List<(string File,string Stage,byte[]? Before,byte[] After)>();
         var applied = 0;
         try
         {
-            foreach (var (key, value) in content.Where(e => Editable(e.Key)).OrderBy(x => x.Key))
+            foreach (var (key, value) in content.OrderBy(x => x.Key))
             {
-                if (original.TryGetValue(key, out var previous) && previous.Content == value) continue;
+                if (original.TryGetValue(key, out var previous) && previous == value) continue;
                 var file = Path.Join(folder, key);
                 var dir = Path.GetDirectoryName(file)!;
                 if (!Store.IsDirectory(dir)) Directory.CreateDirectory(dir);
@@ -83,8 +61,12 @@ internal sealed partial class KnowledgeRepository
                     throw AtlasProblem.Conflict("Folder changed. Refresh before saving.");
                 var stage = file + "." + Guid.NewGuid().ToString("N") + ".tmp";
                 var bytes = Utf8.GetBytes(value);
+                using var output = new FileStream(stage, FileMode.CreateNew, FileAccess.Write, FileShare.None);
                 files.Add((file, stage, before, bytes));
-                File.WriteAllBytes(stage, bytes);
+                if (before != null && !OperatingSystem.IsWindows())
+                    File.SetUnixFileMode(stage, File.GetUnixFileMode(file));
+                output.Write(bytes);
+                output.Flush(flushToDisk: true);
             }
             foreach (var (file, stage, before, _) in files)
             {
@@ -93,7 +75,9 @@ internal sealed partial class KnowledgeRepository
                 File.Move(stage, file, before != null);
                 applied++;
             }
-            if (!import) gitStore.Publish(branch, head, next);
+            if (Version(WorkingFiles(locked: true)) != Version(content))
+                throw AtlasProblem.Conflict("Folder changed while saving. Refresh and retry.");
+            complete();
         }
         catch
         {

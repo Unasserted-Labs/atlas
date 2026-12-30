@@ -1,6 +1,6 @@
 # Direct stdio setup
 
-Use direct stdio when an MCP client can start a local process. The client launches the standalone ATLAS apphost, with no open Desktop window, HTTP listener or model provider required by ATLAS. Use [hosted setup](project-continuity.md) for Codex hooks or a live UI alongside MCP. For ordinary file access, open the project's [portable store](portable.md) directly.
+This connection is optional. Use direct stdio when an MCP client can start a local process. The client launches the standalone ATLAS apphost, with no open Desktop window, HTTP listener or model provider required by ATLAS. Use [hosted setup](project-continuity.md) for Codex hooks or a live UI alongside MCP. For ordinary file access, open the project's [portable store](portable.md) directly.
 
 ## Register a project folder
 
@@ -12,9 +12,11 @@ Close any ATLAS host using the same data directory. In a private terminal, chang
 
 Omit `--write` for read-only access. Use `--data-dir /absolute/private/path` outside the project for separate test storage. The default data directory is shared with the UI. Use the same directory for all later commands on this connection.
 
-- **Existing store.** Tools read the working `.atlas/` files, including uncommitted changes. Connecting a file-only copy without a containing Git checkout initializes local history. An existing checkout keeps its current branch and index.
-- **No store yet.** Registration creates the private connection. The first substantive checkpoint creates `.atlas/` and uses the containing Git history or initializes a local repository. Direct setup leaves client configuration and instruction files alone.
-- **Import.** Add `--from /absolute/path/to/publisher` only for a fresh destination without `.atlas/`. Read [what an import copies](portability.md#import-a-starting-point) first. For a read-only reference, choose a [dependency or private attachment](attachments.md).
+- **Existing store.** Tools read the working `.atlas/` files, including uncommitted changes. Reading a file-only copy leaves it as supplied. Clone the project for full history.
+- **No store yet.** Registration creates the private connection. The first substantive save creates `.atlas/` and uses the containing Git history or initializes a local repository. Direct setup leaves client configuration and instruction files alone.
+- **Earlier previews.** [Preserve existing history and reconnect](portability.md#upgrade-older-installations). To consult another folder, [pin a dependency](portable.md#pin-a-dependency).
+
+To revoke a grant later, use [Manage agent access](project-continuity.md#manage-access) in the UI with the same data directory. This works even for folders that have never been opened in Desktop.
 
 The command prints a **private** JSON server definition. It includes the command, argument list, working directory and a token under `env.ATLAS_PROJECT_TOKEN`. Save the token securely when displayed. It remains usable until revoked or replaced. Keep it out of version control, logs and AI conversations. Configure the server only for the intended folder. A hard-coded working directory in global client settings can grant unrelated sessions access.
 
@@ -30,12 +32,12 @@ env_vars = ["ATLAS_PROJECT_TOKEN"]
 
 ## Check the handoff
 
-1. Start a fresh thread. Call `atlas_context` with a task and check the returned `head`, `branch` and `writable`. Use the returned checkpoint head for writes, even if the folder's Git HEAD differs.
-2. With write access on the default `main` checkpoint branch, have the agent propose one verified observation with `atlas_contribute`. Confirm that a new file under `.atlas/records/` has status `proposed`. Use `atlas_inspect` to see the full evidence. Context withholds the proposal's recommendation.
-3. Review it in **Records → Review** between sessions or use the portable CLI's `atlas inspect ID` followed by `atlas review ID accepted VERSION` if warranted. Start a new thread and check the [project tools](project-mcp.md) again. Review the Git diff and commit the intended files to share them. Local checkpoints alone do not publish the change.
+1. Start a fresh thread. Call `atlas_context` with a task and check the returned `head`, `branch` and `writable`. Use the current working version in `head` as `expectedHead` for writes. `Atlas store` shows the connected folder and working version.
+2. With proposal access, have the agent propose one verified observation with `atlas_contribute`. Confirm that a new file under `.atlas/records/` has status `proposed`. Use `atlas_inspect` to see the full evidence. Context withholds the proposal's recommendation.
+3. Review it in **Records → Review** between sessions or use the portable CLI's `atlas inspect ID` followed by `atlas review ID accepted VERSION` if warranted. Start a new thread and check the [project tools](project-mcp.md) again. Review the Git diff and commit the intended files to share them.
 
 ## Access and concurrency
 
-- Repeating `init` fails for an already registered folder. Run `Atlas rotate` from that folder to replace a lost manual token. Update the client with the new private configuration. Rotation invalidates the old manual token and preserves permissions, pauses and pins.
+- Repeating `init` fails for an already registered folder. Run `Atlas rotate` from that folder to replace a lost manual token. Update the client with the new private configuration. Rotation invalidates the old manual token and preserves permissions and pauses.
 - Multiple stdio sessions can remain open. Each tool call briefly claims the data directory, validates the grant and working directory, then releases the lease. A running UI or service holds that lease continuously. Close it before direct use or use its hosted MCP connection.
-- Open the folder in Desktop with the same data directory to change access under **Agent tools → Project settings**. Read-only and pinned connections block agent writes. **Pause access** blocks tool access. These controls apply to ATLAS calls. A local process with independent file access can still read and edit the files.
+- Open the folder in Desktop with the same data directory to change access under **Agent tools → Project settings**. Read-only connections block agent writes. **Pause access** blocks tool access. These controls apply to ATLAS calls. A local process with independent file access can still read and edit the files.

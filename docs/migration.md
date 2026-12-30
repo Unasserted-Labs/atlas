@@ -34,7 +34,7 @@ git -C /private/review log --all --graph --oneline
 git -C /private/review status --short
 ```
 
-Each reachable v0.5 checkpoint has a corresponding commit with the same parent order, summary and checkpoint time. Git IDs change. Use `pins` in `.git/atlas-migration.json` to translate an old checkpoint to a new commit. The report stays outside tracked files and does not travel with a clone. Back it up privately. On first connection, **Agent tools → Checkpoints** can also open the translated branches and pins through local Git references to these same commits. Choose a prior pin explicitly to resume it. No checkout, client or permission is redirected.
+Each reachable v0.5 checkpoint has a corresponding commit with the same parent order, summary and checkpoint time. Git IDs change. Use `pins` in `.git/atlas-migration.json` to translate an old checkpoint to a new commit. The report stays outside tracked files and does not travel with a clone. Back it up privately. To investigate a translated revision, inspect it with Git or [open a separate worktree](worktrees.md). This leaves existing clients and permissions alone.
 
 - One Markdown file keeps each lesson ID, full text, basis, limitations, checks, conditions, source references and correction links. The first line supplies a short title. A missing basis is marked explicitly. Evidence files remain at their original locations.
 - Specialist IDs preserve sharing, renames and parent relationships. Structured decisions use scope `ATLAS` so choices for the same decision can still conflict across specialists. The private report keeps their original specialist names under `originalSpecialists`. The original decision, outcome and origin become `key`, `choice` and `sourceOrigin`.
@@ -52,7 +52,7 @@ Atlas migrate --from /private/backup/expertise/projects/BINDING_ID/attachments/S
 
 This option requires the one-checkpoint shallow copy at exactly that pin. It creates a single root commit. Missing ancestors cannot be reconstructed. Review and commit the intended lessons in the converted publisher, then add a [dependency](portable.md) at the reviewed revision. Importing proposals alone leaves nothing approved for reuse.
 
-Set up any optional connection to the new folder explicitly and issue fresh credentials. Old grants, tokens, connection settings, retry keys and hooks stay private in the old setup. Disable old clients you no longer need. Conversion does not revoke their existing access.
+[Set up optional connections](project-continuity.md) to the new folder explicitly and issue fresh credentials. Old grants, tokens, connection settings, retry keys and hooks stay private in the old setup. Disable old clients you no longer need. Conversion does not revoke their existing access.
 
 ## Roll back
 

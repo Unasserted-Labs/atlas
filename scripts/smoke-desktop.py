@@ -168,9 +168,9 @@ def exercise(executable, directory):
         assert set(root.iterdir()) == {root / ".codex"}
         change = {"specialist": "Watering", "kind": "decision", "text": "Skip watering after rainfall.",
                   "decision": "irrigation", "outcome": "skip", "when": {"soil": ["wet"]}}
-        head = api(base, owner + "/checkpoint", {
+        head = api(base, owner + "/save", {
             "expectedHead": "empty", "retryKey": "desktop-test", "changes": [change]})["head"]
-        assert head != "empty"
+        assert head.startswith("working-")
         assert Path(api(base, owner + "/open", {})["repositoryPath"]) == root
         assert (root / ".git" / "HEAD").is_file() and (root / ".atlas" / "README.md").is_file()
         assert not list(data.rglob("expertise.git"))

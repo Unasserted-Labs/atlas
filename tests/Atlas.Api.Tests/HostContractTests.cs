@@ -96,22 +96,22 @@ public sealed partial class ProjectContinuityTests
         var hinted = await Health();
         Assert.NotNull(hinted.LastHint);
         Assert.Null(hinted.LastOpen);
-        Assert.Null(hinted.LastCheckpoint);
+        Assert.Null(hinted.LastSave);
         (await agent.PostAsJsonAsync(Route + "context", new { handle })).EnsureSuccessStatusCode();
         Assert.NotNull((await Health()).LastOpen);
 
         await Report(agent, prompt with { Kind = "edit", Paths = ["Solver.cs"] });
         Assert.Equal(1, (await Health()).Pending);
-        var noChange = new CheckpointRequest("empty", "seen", NoChange: true, Handle: handle);
+        var noChange = new SaveRequest("empty", "seen", NoChange: true, Handle: handle);
         (await agent.PostAsJsonAsync(Route + "contribute", noChange)).EnsureSuccessStatusCode();
         var reviewed = await Health();
         Assert.Equal(0, reviewed.Pending);
-        Assert.Null(reviewed.LastCheckpoint);
+        Assert.Null(reviewed.LastSave);
 
-        var write = new CheckpointRequest("empty", "record", Handle: handle, Changes: [
+        var write = new SaveRequest("empty", "record", Handle: handle, Changes: [
             new("Inventory", "measurement", "Updated transfer stays within budget.", Basis: "Measured at 6 ms.")]);
         (await agent.PostAsJsonAsync(Route + "contribute", write)).EnsureSuccessStatusCode();
-        Assert.NotNull((await Health()).LastCheckpoint);
+        Assert.NotNull((await Health()).LastSave);
     }
 
     [Fact]

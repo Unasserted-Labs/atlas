@@ -99,11 +99,13 @@ public sealed partial class Store
         if (LocalPath.IsMatch(value)) throw new InvalidDataException($"Remove machine-specific paths from {name}.");
     }
 
+    internal static bool IsKind(string kind) => kind is "principle" or "decision" or "experience" or "procedure" or "fact" or "preference" or "hypothesis"
+            or "requirement" or "failure" or "measurement" or "question" or "discovery" or "correction";
+
     public static void Validate(Lesson lesson)
     {
         ValidateId(lesson.Id);
-        if (lesson.Kind is not ("principle" or "decision" or "experience" or "procedure" or "fact" or "preference" or "hypothesis"
-            or "requirement" or "failure" or "measurement" or "question" or "discovery" or "correction"))
+        if (!IsKind(lesson.Kind))
             throw new InvalidDataException("Unknown lesson kind.");
         ValidateSlug(lesson.Origin, "origin");
         if (lesson.Status is not ("proposed" or "accepted" or "challenged" or "superseded" or "rejected" or "archived"))

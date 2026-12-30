@@ -73,22 +73,22 @@ public sealed class ProjectKnowledgeTools(ProjectTransport transport)
         Post("inspect", new { id, specialist, budget, handle, pin, offset, limit, parentDepth, part, facts, composition }, cancellationToken);
 
     [McpServerTool(Name = "atlas_history", ReadOnly = true, Destructive = false, OpenWorld = false),
-     Description("List checkpoint ancestry. Supply from to list changes from that checkpoint to the head or an explicit to checkpoint.")]
+     Description("List ordinary Git commits affecting .atlas. Supply from with a full commit ID to compare with working files or a to commit.")]
     public Task<string> History(string? from = null, string? to = null, int budget = 1500, string? handle = null, string? pin = null,
         int offset = 0, int limit = 12, int part = 0, CancellationToken cancellationToken = default) =>
         Post("history", new { from, to, budget, handle, pin, offset, limit, part }, cancellationToken);
 
     [McpServerTool(Name = "atlas_contribute", ReadOnly = false, Destructive = false, OpenWorld = false, Idempotent = true),
-     Description("Propose up to 32 changes in one checkpoint. An owner reviews proposals. Pass the current hook handle if supplied. " +
+     Description("Propose up to 32 changes in the working folder without staging or committing. An owner reviews proposals. Pass the current hook handle if supplied. " +
         "Use the exact expectedHead from atlas_context and a unique retryKey. Repeat an identical request after transport failure. " +
-        "Each change needs specialist, kind and text. Kinds: requirement, decision, hypothesis, failure, measurement, procedure, " +
+        "Each change needs specialist, kind and text. Kinds: principle, experience, fact, preference, requirement, decision, hypothesis, failure, measurement, procedure, " +
         "question, discovery, correction. Include basis, sources, appliesWhen, check and limitations. Set supersedes to correct a lesson. " +
         "Optional when maps property names to allowed string arrays. Pair decision and outcome slugs for conflict resolution, and origin for evidence lineage. Reuse a specialist or create one by name with optional parent, paths and aliases. Only owners may edit existing specialists or link reviewed lessons. To share a draft use kind=link, linkId and empty text. " +
         "Use relative paths. Keep credentials, raw conversations and local machine paths out of records. " +
         "For a requested acknowledgement with nothing durable, set noChange=true and omit changes.")]
     public Task<string> Contribute(string expectedHead, string retryKey, KnowledgeChange[]? changes = null,
-        string? summary = null, bool noChange = false, string? handle = null, CancellationToken cancellationToken = default) =>
-        Post("contribute", new { expectedHead, retryKey, changes, summary, noChange, handle }, cancellationToken);
+        bool noChange = false, string? handle = null, CancellationToken cancellationToken = default) =>
+        Post("contribute", new { expectedHead, retryKey, changes, noChange, handle }, cancellationToken);
 
     private async Task<string> Post(string operation, object request, CancellationToken ct)
     {
@@ -106,15 +106,15 @@ public sealed class ProjectKnowledgeTools(ProjectTransport transport)
             }
             throw new McpException(response.StatusCode switch
             {
-                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "Project access denied. Check the binding, pin and permissions in ATLAS.",
-                HttpStatusCode.NotFound => "No such record or checkpoint in this project view.",
-                _ => "ATLAS could not complete this request. If retrying a checkpoint, repeat the exact request and retryKey."
+                HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden => "Project access denied. Check the binding and permissions in ATLAS.",
+                HttpStatusCode.NotFound => "No such record or revision in this project view.",
+                _ => "ATLAS could not complete this request. If retrying a save, repeat the exact request and retryKey."
             });
         }
         catch (Exception e) when (e is HttpRequestException or JsonException or NotSupportedException ||
             e is OperationCanceledException && !ct.IsCancellationRequested)
         {
-            throw new McpException("ATLAS is unavailable. Continue working. If retrying a checkpoint, repeat the exact request and retryKey.");
+            throw new McpException("ATLAS is unavailable. Continue working. If retrying a save, repeat the exact request and retryKey.");
         }
     }
 }

@@ -11,7 +11,7 @@ public sealed partial class ProjectContinuityTests
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
         var path = "/api/projects/" + (await Bind(owner, "ranking")).Project.Id;
-        await KnowledgeCall(owner, path + "/checkpoint", new CheckpointRequest("empty", "seed", Changes: [
+        await KnowledgeCall(owner, path + "/save", new SaveRequest("empty", "seed", Changes: [
             new("Memory", "decision", "Release the GPUBuffer at the fence.",
                 Paths: ["src/Store/PageAllocator.cs"], Aliases: ["mémoire"]),
             new("Display", "failure", "The cached image freezes.", Basis: "The GPU was busy.",

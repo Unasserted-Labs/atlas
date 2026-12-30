@@ -85,7 +85,7 @@ def result(request, tool):
 
 
 def session_steps():
-    # These calls are deliberately scripted. No actual agent makes a retrieval or checkpoint decision.
+    # These calls are deliberately scripted. No actual agent makes a retrieval or save decision.
     handles = []
 
     def open_brief(request):
@@ -96,7 +96,7 @@ def session_steps():
             assert NEXT in visible and "indigo" not in visible and ANSWER not in visible
         return call(request, "atlas_context", task="editor navigation", handle=handles[-1])
 
-    def checkpoint(request):
+    def save(request):
         assert "empty" in result(request, "atlas_context")
         return call(request, "atlas_contribute", handle=handles[-1], expectedHead="empty", retryKey="fixture-editor",
                     changes=[{"specialist": "Editor", "kind": "decision", "text": FIRST, "basis": "User correction"}])
@@ -118,7 +118,7 @@ def session_steps():
         assert "User correction" in result(request, "atlas_inspect")
         return message("Use indigo tabs.")
 
-    return iter([open_brief, checkpoint, saved, open_brief, verify, inspect, complete])
+    return iter([open_brief, save, saved, open_brief, verify, inspect, complete])
 
 
 def trust_fixture_hooks(repo, env, command):
@@ -208,8 +208,8 @@ env_vars=["ATLAS_PROJECT_TOKEN", "ATLAS_AGENT_URL"]
         model.shutdown()
     assert next(model.steps, None) is None
     health = api(f'/api/projects/{grant["project"]["id"]}/open', {"limit": 3})["health"]
-    assert health["lastHint"] and health["lastOpen"] and health["lastCheckpoint"]
-    print("PASS: distinct hook handles, a project checkpoint and targeted reads over stdio.")
+    assert health["lastHint"] and health["lastOpen"] and health["lastSave"]
+    print("PASS: distinct hook handles, a project save and targeted reads over stdio.")
 
 
 def main():

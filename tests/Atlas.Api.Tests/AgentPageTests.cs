@@ -27,7 +27,7 @@ public sealed partial class ProjectContinuityTests
         using var agent = Adapter(setup);
         var changes = Enumerable.Range(0, 8).Select(i => new KnowledgeChange("Solver", "measurement",
             $"Import run {i} took 4 ms", Basis: "Read on demand", AppliesWhen: "CPU only", Limitations: "Synthetic"));
-        var pin = (await KnowledgeCall(owner, $"/api/projects/{setup.Project.Id}/checkpoint", new CheckpointRequest("empty", "seed",
+        var pin = (await KnowledgeCall(owner, $"/api/projects/{setup.Project.Id}/save", new SaveRequest("empty", "seed",
             Changes: [.. changes, new("Editor", "decision", "Unrelated formatting")]))).GetProperty("head").GetString();
 
         var ids = new HashSet<string>();
@@ -53,6 +53,30 @@ public sealed partial class ProjectContinuityTests
     }
 
     [Fact]
+    public async Task History_pages_stay_on_the_same_git_commit_when_only_the_guide_changes()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var setup = await Bind(owner, "log-pages");
+        using var agent = Adapter(setup);
+        var root = setup.Project.Root;
+        var guide = Path.Join(root, ".atlas", "README.md");
+        Directory.CreateDirectory(Path.GetDirectoryName(guide)!);
+        File.WriteAllText(Path.Join(root, ".atlas", "atlas.json"), "{\"schema\":1}");
+        File.WriteAllText(guide, "First");
+        var first = CommitAtlas(root);
+        File.AppendAllText(guide, " revision");
+        var second = CommitAtlas(root);
+        var page = await KnowledgeCall(agent, Route + "history", new { limit = 1 });
+        var pin = page.GetProperty("head").GetString();
+        Assert.Equal(second, pin);
+        File.AppendAllText(guide, " later");
+        CommitAtlas(root);
+        var next = await KnowledgeCall(agent, Route + "history", new { limit = 1, pin, offset = 1 });
+        Assert.Equal(first, Assert.Single(next.GetProperty("commits").EnumerateArray()).GetProperty("id").GetString());
+    }
+
+    [Fact]
     public async Task Minimum_budget_preserves_large_unicode_evidence_and_history_across_part_boundaries()
     {
         using var host = new AtlasFactory(Data);
@@ -61,8 +85,10 @@ public sealed partial class ProjectContinuityTests
         await ConfigureHost(owner, setup, new { writable = true });
         using var agent = Adapter(setup);
         var text = string.Concat(Enumerable.Repeat("液体☃😀 \"test\"\n", 85));
-        var pin = (await KnowledgeCall(agent, Route + "contribute", new CheckpointRequest("empty", "parts", text[..800],
-            [new("Solver", "decision", text, Sources: ["tests/trace.log"])]))).GetProperty("head").GetString();
+        var pin = (await KnowledgeCall(agent, Route + "contribute", new SaveRequest("empty", "parts",
+            Changes: [new("Solver", "decision", text, Sources: ["tests/trace.log"])]))).GetProperty("head").GetString();
+        var subject = string.Concat(Enumerable.Repeat("液体☃😀", 60));
+        var revision = CommitAtlas(setup.Project.Root, subject);
         var search = await Page(agent, "search", new { query = "solver", budget = 256 });
         var preview = Assert.Single(search.GetProperty("records").EnumerateArray());
         Assert.True(preview.GetProperty("truncated").GetBoolean());
@@ -74,8 +100,9 @@ public sealed partial class ProjectContinuityTests
             var data = new StringBuilder();
             while (part != null)
             {
-                var page = await Page(agent, operation, new { budget = 256, pin, id, part });
-                Assert.Equal(pin, page.GetProperty("head").GetString());
+                var expected = operation == "history" ? revision : pin;
+                var page = await Page(agent, operation, new { budget = 256, pin = expected, id, part });
+                Assert.Equal(expected, page.GetProperty("head").GetString());
                 data.Append(page.GetProperty("fragment").GetString());
                 var next = page.GetProperty("nextPart").Deserialize<int?>();
                 Assert.True(next == null || next > part);
@@ -87,7 +114,7 @@ public sealed partial class ProjectContinuityTests
         var record = await Reassemble("inspect");
         Assert.Equal(text.Trim(), record.GetProperty("text").GetString());
         Assert.Equal("tests/trace.log", record.GetProperty("missingSources")[0].GetString());
-        Assert.Equal(text[..800].Trim(), (await Reassemble("history")).GetProperty("summary").GetString());
+        Assert.Equal(subject, (await Reassemble("history")).GetProperty("summary").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await agent.PostAsJsonAsync(Route + "inspect",
             new { id, part = int.MaxValue })).StatusCode);
     }

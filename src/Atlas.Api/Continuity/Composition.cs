@@ -116,24 +116,22 @@ internal sealed partial class KnowledgeRepository
     }
 
     private object Compose(Dictionary<string,object?> page, View local, Project project, GitState? git, string operation,
-        KnowledgeQuery q, IReadOnlySet<string>? roots, MountedStore[] attachments)
+        KnowledgeQuery q, IReadOnlySet<string>? roots)
     {
         var facts = Applicability.Facts(q.Facts);
-        var sorted = attachments.OrderBy(a => a.Alias, StringComparer.Ordinal).ToArray();
         var composition = LibraryText.Hash(LibraryText.Encode(new
         {
             project.Id, project.GrantVersion, local.Head, SourceRevision = git?.Revision,
             operation, q.Query, RecordId = q.Id, q.Specialist, q.Source, q.Kind, q.IncludeHistory, q.ParentDepth,
-            Stores = sorted.Select(s => new { s.Alias, s.Pin }),
             Facts = facts.OrderBy(f => f.Key, Names)
         }));
         if ((q.Composition != null && composition != q.Composition) ||
             ((q.Offset > 0 || q.Part > 0) && q.Composition == null))
             throw AtlasProblem.Conflict("Changed or missing composition. Restart at page one with current access and the same facts.");
         page["composition"] = composition;
-        SourceView[] sources = [new("local", local), ..local.Pins, ..sorted.Select(s => new SourceView(s.Alias, s.Repository.Index(s.Pin)))];
+        SourceView[] sources = [new("local", local), ..local.Pins];
         if (sources.Select(s => s.Alias).Distinct(Names).Count() != sources.Length)
-            throw AtlasProblem.Conflict("Duplicate specialist alias. Rename a dependency or remove the private attachment.");
+            throw AtlasProblem.Conflict("Duplicate specialist alias. Rename a dependency.");
         // Like portable context, withhold a disputed recommendation even if its proposed
         // alternative uses different search terms or would fall outside the result budget.
         var pending = operation != "context" ? null : sources.SelectMany(s => s.Index.Records

@@ -7,7 +7,7 @@ namespace Atlas.Api.Tests;
 public sealed partial class ProjectContinuityTests
 {
     [Fact]
-    public async Task Old_wording_finds_current_corrections_after_65_unrelated_checkpoints_without_leaking_across_pins()
+    public async Task Old_wording_finds_current_corrections_after_65_unrelated_edits_without_leaking_across_pins()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
@@ -20,9 +20,9 @@ public sealed partial class ProjectContinuityTests
         async Task<string> Save(string key, KnowledgeChange change)
         {
             using var response = await client.PostAsJsonAsync("/agent/v1/project/contribute",
-                new CheckpointRequest(head, key, Changes: [change]));
+                new SaveRequest(head, key, Changes: [change]));
             Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
-            return head = (await response.Content.ReadFromJsonAsync<CheckpointResult>())!.Head;
+            return head = (await response.Content.ReadFromJsonAsync<SaveResult>())!.Head;
         }
         async Task<JsonElement[]> Find(string query = "zebracloud", string? pin = null, bool includeHistory = false)
         {
@@ -32,9 +32,11 @@ public sealed partial class ProjectContinuityTests
             return result.GetProperty("records").EnumerateArray().ToArray();
         }
 
-        var original = await Save("original", new("Storage", "decision", "Archive with zebracloud."));
+        await Save("original", new("Storage", "decision", "Archive with zebracloud."));
+        var original = CommitAtlas(setup.Project.Root);
         var first = Assert.Single(await Find()).GetProperty("id").GetString();
-        var middle = await Save("second", new("Storage", "correction", "Keep local copies.", Supersedes: first));
+        await Save("second", new("Storage", "correction", "Keep local copies.", Supersedes: first));
+        var middle = CommitAtlas(setup.Project.Root);
         var second = Assert.Single(await Find("local")).GetProperty("id").GetString();
         for (int i = 0; i < 65; i++)
             await Save($"seed-{i}", new("Storage", "measurement", $"Disk benchmark {i}"));

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { errorMessage, post } from './api';
 import { Modal } from './Dialogs';
-import { requiredFacts } from './projectApi';
+import { kinds, requiredFacts } from './projectApi';
 import type { Specialist } from './Specialists';
 
 export type Lesson = {
@@ -13,8 +13,6 @@ export type Lesson = {
 };
 export type VersionedLesson = {lesson: Lesson; version: string};
 
-const kinds = ['decision', 'principle', 'experience', 'procedure', 'fact', 'preference', 'hypothesis',
-  'requirement', 'failure', 'measurement', 'question', 'discovery', 'correction'];
 export const transitions: Record<string, string[]> = {
   proposed: ['accepted', 'rejected'],
   accepted: ['challenged', 'superseded'],

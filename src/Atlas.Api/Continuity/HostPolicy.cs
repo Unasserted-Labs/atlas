@@ -12,19 +12,18 @@ public sealed record HostEvent(string Client, string Kind, string Cwd, string Se
 }
 
 public sealed record HostReply(string? Handle = null, bool Open = false, bool Writable = false, bool Continue = false);
-public sealed record HookHealth(DateTime? LastEvent, DateTime? LastHint, DateTime? LastOpen, DateTime? LastCheckpoint,
+public sealed record HookHealth(DateTime? LastEvent, DateTime? LastHint, DateTime? LastOpen, DateTime? LastSave,
     int Pending, int Replayed);
 
 /// <summary>Serialized under ProjectRegistry.Access. Session state contains neither text nor paths.</summary>
 internal sealed class HostPolicy(string directory)
 {
     private sealed record SessionState(string? Turn = null, bool Pending = false, bool Ended = false, bool Continued = false,
-        DateTime? Event = null, DateTime? Hint = null, DateTime? Open = null, DateTime? Checkpoint = null,
+        DateTime? Event = null, DateTime? Hint = null, DateTime? Open = null, DateTime? Save = null,
         int Gaps = 0, int Replayed = 0, string[]? Seen = null, string[]? Covered = null);
 
     private string Scope(Project project) => Path.Combine(directory, "hooks", HostEvent.Key(project.Id, project.Root,
-        project.GrantVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), project.Branch, project.Pin,
-        project.Writable.ToString()));
+        project.GrantVersion.ToString(System.Globalization.CultureInfo.InvariantCulture), project.Writable.ToString()));
     private static SessionState Read(string path) => JsonSerializer.Deserialize<SessionState>(File.ReadAllText(path))
         ?? throw new InvalidDataException("Missing ATLAS session state.");
 
@@ -63,7 +62,7 @@ internal sealed class HostPolicy(string directory)
         var state = Read(path);
         var key = HostEvent.Key(retryKey);
         if (state.Covered?.Contains(key) == true) return;
-        Write(path, state with { Pending = false, Checkpoint = noChange ? state.Checkpoint : DateTime.UtcNow, Covered = [..state.Covered ?? [], key] });
+        Write(path, state with { Pending = false, Save = noChange ? state.Save : DateTime.UtcNow, Covered = [..state.Covered ?? [], key] });
     }
 
     public HookHealth Health(Project project)
@@ -71,7 +70,7 @@ internal sealed class HostPolicy(string directory)
         var path = Scope(project);
         SessionState[] states = Directory.Exists(path) ? Directory.GetFiles(path, "*.json").Select(Read).ToArray() : [];
         return new(states.Max(x => x.Event), states.Max(x => x.Hint), states.Max(x => x.Open),
-            states.Max(x => x.Checkpoint), states.Count(x => x.Pending) + states.Sum(x => x.Gaps), states.Sum(x => x.Replayed));
+            states.Max(x => x.Save), states.Count(x => x.Pending) + states.Sum(x => x.Gaps), states.Sum(x => x.Replayed));
     }
 
     public HostReply Apply(HostEvent input, Project project)
@@ -87,7 +86,7 @@ internal sealed class HostPolicy(string directory)
         var state = File.Exists(path) ? Read(path) : new SessionState();
         var turn = HostEvent.Key(input.TurnId);
         var id = HostEvent.Key(input.Kind, turn, input.EventId);
-        var writable = project.Writable && project.Pin is null;
+        var writable = project.Writable;
         var now = DateTime.UtcNow;
 
         // Session resume and context compaction can repeat without a new turn ID.

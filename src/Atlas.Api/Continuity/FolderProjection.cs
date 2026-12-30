@@ -1,36 +1,29 @@
 using System.Text.Json;
 using Atlas.Portable;
-using static Atlas.Api.Continuity.FolderJournal;
 
 namespace Atlas.Api.Continuity;
 
 // Convert to the existing graph and agent views in memory. Markdown is the only persisted lesson format.
 internal sealed partial class KnowledgeRepository
 {
-    private readonly string? root;
-    private readonly Action<string>? prepareGit;
     private static string TopicFile(string id) => $"specialists/{id}.json";
     private static string LessonFile(string id) => $"records/{id}.md";
-    private static readonly Checkpoint Initial = new(2, DateTime.UnixEpoch, "", "", new(null, null, null));
-
-    private static (Lesson[] Lessons, Specialist[] Topics) Decode(Dictionary<string,Entry> files)
+    private static (Lesson[] Lessons, Specialist[] Topics) Decode(Dictionary<string,string> files)
     {
         var records = new List<Lesson>();
         var topics = new List<Specialist>();
         foreach (var (name, file) in files)
         {
             var id = Path.GetFileNameWithoutExtension(name);
-            if (name == "atlas.json") Store.ValidateManifest(file.Content);
-            else if (name == "checkpoint.json") continue;
-            else if (name == LessonFile(id)) records.Add(Store.Parse(file.Content, id));
-            else if (name == TopicFile(id)) topics.Add(Store.ParseSpecialist(file.Content, id));
-            else if (name != $"dependencies/{id}.md") throw new InvalidDataException("Unexpected checkpoint entry.");
+            if (name == LessonFile(id)) records.Add(Store.Parse(file, id));
+            else if (name == TopicFile(id)) topics.Add(Store.ParseSpecialist(file, id));
+            else if (name != $"dependencies/{id}.md") throw new InvalidDataException("Unexpected folder entry.");
         }
         Store.ValidateGraph(records, topics);
         return (records.ToArray(), topics.ToArray());
     }
 
-    private static Snapshot ProjectFiles(Checkpoint info, Dictionary<string,Entry> files,
+    private static Snapshot ProjectFiles(Dictionary<string,string> files,
         IEnumerable<Lesson> records, IEnumerable<Specialist> specialists)
     {
         var topics = specialists.ToDictionary(t => t.Id,
@@ -66,7 +59,7 @@ internal sealed partial class KnowledgeRepository
         }
         foreach (var (id, linked) in memberships)
             topics[id] = topics[id] with { Records = linked.ToArray() };
-        return new(info, topics, items, files);
+        return new(topics, items, files);
     }
 
     // Pins stored alongside a folder travel with Git. Project each one independently
@@ -77,7 +70,7 @@ internal sealed partial class KnowledgeRepository
         foreach (var (path, file) in snapshot.Files.Where(e => e.Key.StartsWith("dependencies/")))
         {
             var alias = Path.GetFileNameWithoutExtension(path);
-            var package = Store.Compose(new([], [], []), [(alias, file.Content)]);
+            var package = Store.Compose(new([], [], []), [(alias, file)]);
             var pin = package.Dependencies.Single();
             string Local(string id) => id[(id.IndexOf('#') + 1)..];
             var records = package.Lessons.Select(x => x with
@@ -89,23 +82,29 @@ internal sealed partial class KnowledgeRepository
             {
                 Id = Local(t.Id), ParentId = t.ParentId == null ? null : Local(t.ParentId)
             });
-            mounts.Add(new SourceView(alias, BuildView(pin.Revision, ProjectFiles(Initial, [], records, topics))));
+            mounts.Add(new SourceView(alias, BuildView(pin.Revision, ProjectFiles([], records, topics))));
         }
         return mounts.ToArray();
     }
 
     private Snapshot At(string head)
     {
-        if (head == Empty) return new(Initial, [], [], []);
         try
         {
-            var files = gitStore.Read(head);
-            var info = files.TryGetValue("checkpoint.json", out var file)
-                ? LibraryText.Decode<Checkpoint>(file.Content) : Initial with { Summary = gitStore.Subject(head) };
-            if (info.Format is not (1 or 2) || info.Git == null || info.Summary == null)
-                throw AtlasProblem.Invalid("Unsupported expertise checkpoint.");
+            Dictionary<string,string> files;
+            if (GitHistory.IsCommitId(head))
+            {
+                var packages = new Dictionary<string,string>();
+                var local = new GitHistory(root).ReadLocalAt(head, packages);
+                files = Collect(local, packages);
+            }
+            else
+            {
+                files = WorkingFiles();
+                if (Version(files) != head) throw AtlasProblem.Conflict("Working files changed. Refresh and retry.");
+            }
             var (lessons, specialists) = Decode(files);
-            return ProjectFiles(info, files, lessons, specialists);
+            return ProjectFiles(files, lessons, specialists);
         }
         catch (Exception e) when (e is JsonException or InvalidDataException or ArgumentException)
         {
@@ -116,13 +115,7 @@ internal sealed partial class KnowledgeRepository
     private static Dictionary<string,string> Files(Snapshot snapshot)
     {
         var original = snapshot.Files;
-        var files = new Dictionary<string,string>
-        {
-            ["atlas.json"] = "{\"schema\":1}\n",
-            ["checkpoint.json"] = LibraryText.Encode(snapshot.Info) + "\n"
-        };
-        foreach (var (name, entry) in original.Where(e => e.Key.StartsWith("dependencies/")))
-            files.Add(name, entry.Content);
+        var files = original.Where(e => e.Key.StartsWith("dependencies/")).ToDictionary();
         var links = snapshot.Lessons.Keys.ToDictionary(id => id, _ => new List<string>());
         foreach (var t in snapshot.Topics.Values)
             foreach (var member in t.Records) links[member].Add(t.Id);
@@ -139,7 +132,7 @@ internal sealed partial class KnowledgeRepository
             Lesson lesson;
             if (original.TryGetValue(name, out var prior))
             {
-                lesson = Store.Parse(prior.Content, r.Id);
+                lesson = Store.Parse(prior, r.Id);
                 if (lesson.Specialists is { Length: > 0 } || members.Length > 1)
                 {
                     var ids = lesson.Specialists ?? [];
@@ -168,7 +161,7 @@ internal sealed partial class KnowledgeRepository
             files.Add(TopicFile(t.Id), Store.Render(new Specialist(t.Id,t.Name,t.Description,t.Aliases,t.Paths,t.ParentId)));
         }
         // Verify exactly the graph that another reader will open, without implicit groups.
-        _ = Decode(files.ToDictionary(x => x.Key, x => new Entry("", x.Value)));
+        _ = Decode(files);
         return files;
     }
 }

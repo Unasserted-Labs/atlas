@@ -7,17 +7,14 @@ internal static class Headless
 {
     internal const string Help = """
 
-        Run from a trusted local folder. Agent tools reuse or initialize its Git history.
-        Atlas init [--write] [--from <clone>]  Connect this folder. --write allows proposals.
+        Run from a trusted local folder. Agent tools read and edit the working files.
+        Atlas init [--write]                  Connect this folder. --write allows proposals.
         Atlas rotate                           Replace a lost credential without changing access.
         Atlas --local-mcp                      Use the configured ATLAS_PROJECT_TOKEN over stdio.
 
-        Atlas store                            Show the folder path and tool checkpoint.
-        Atlas attachments                      List read-only attachments for this folder.
-        Atlas attach <alias> --from <clone> --pin <checkpoint> [--expected-pin <old>]
-        Atlas detach <alias> --expected-pin <checkpoint>
+        Atlas store                            Show the folder path and working version.
 
-        Connection commands accept --data-dir <absolute directory>. Use absolute paths for clones.
+        Connection commands accept --data-dir <absolute directory>.
         Atlas migrate --help                   Preview or convert a private v0.5 library.
         init and rotate print private MCP configuration including a token. Never commit or log it.
         """;
@@ -30,25 +27,14 @@ internal static class Headless
         try
         {
             var command = args[0];
-            string? data = null, clone = null, pin = null, expectedPin = null;
+            string? data = null;
             var write = false;
-            var hasAlias = command is "attach" or "detach";
-            if (hasAlias && args.Length < 3) throw AtlasProblem.Invalid(Help);
-            for (int i = hasAlias ? 2 : 1; i < args.Length; i++)
+            for (int i = 1; i < args.Length; i++)
             {
                 switch (args[i])
                 {
                     case "--data-dir" when data == null && i + 1 < args.Length && Path.IsPathFullyQualified(args[i + 1]):
                         data = Path.GetFullPath(args[++i]);
-                        break;
-                    case "--from" when (command is "init" or "attach") && clone == null && i + 1 < args.Length && Path.IsPathFullyQualified(args[i + 1]):
-                        clone = args[++i];
-                        break;
-                    case "--pin" when command == "attach" && pin == null && i + 1 < args.Length:
-                        pin = args[++i];
-                        break;
-                    case "--expected-pin" when hasAlias && expectedPin == null && i + 1 < args.Length:
-                        expectedPin = args[++i];
                         break;
                     case "--write" when command == "init" && !write:
                         write = true;
@@ -77,20 +63,14 @@ internal static class Headless
             if (command is not ("init" or "rotate"))
             {
                 var id = BindingId();
-                object result = command switch
-                {
-                    "store" => projects.WithKnowledge(id, null, (p, _, repo, _) =>
-                        new { repo.RepositoryPath, Head = p.Pin ?? repo.Head(p.Branch) }),
-                    "attachments" => projects.ListAttachments(id),
-                    "attach" when clone != null && pin != null => projects.Attach(id, new(args[1], clone, pin, expectedPin)),
-                    "detach" when expectedPin != null => projects.Detach(id, new(args[1], expectedPin)),
-                    _ => throw AtlasProblem.Invalid(Help)
-                };
+                if (command != "store") throw AtlasProblem.Invalid(Help);
+                var result = projects.WithKnowledge(id, null, (_, _, repo, _) =>
+                    new { repo.RepositoryPath, Head = repo.Head() });
                 Console.WriteLine(LibraryText.Encode(result));
                 return 0;
             }
             var setup = command == "init"
-                ? projects.Create(LibraryText.Clip(Path.GetFileName(root), 99), root, Origin, new(Writable: write), clone)
+                ? projects.Create(LibraryText.Clip(Path.GetFileName(root), 99), root, Origin, new(Writable: write))
                 : projects.Rotate(BindingId(), Origin);
             var (program, prefix) = Hosting.AtlasBuild.AdapterCommand();
             var arguments = new List<string>(prefix);
@@ -111,7 +91,6 @@ internal static class Headless
     }
 
     // Reuse the exact agent operations, including permission checks and checkout validation.
-    // Only the binding directory and immutable Git projections survive between calls.
     private sealed class LocalHandler(IConfiguration config) : HttpMessageHandler
     {
         private ProjectRegistry? registry;
@@ -150,7 +129,7 @@ internal static class Headless
                 object result;
                 if (operation == "contribute")
                     result = await KnowledgeEndpoints.Write(projects, grant,
-                        JsonSerializer.Deserialize<CheckpointRequest>(body, LibraryText.Json)!, false, ct);
+                        JsonSerializer.Deserialize<SaveRequest>(body, LibraryText.Json)!, false, ct);
                 else if (KnowledgeEndpoints.AgentReads.Contains(operation))
                     result = await KnowledgeEndpoints.Read(projects, grant, operation,
                         JsonSerializer.Deserialize<KnowledgeQuery>(body, LibraryText.Json)!, false, ct);

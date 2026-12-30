@@ -1,19 +1,8 @@
 import { useRef, useState } from 'react';
-import { FolderTree, GitBranch, GitFork, Folder } from 'lucide-react';
+import { Folder } from 'lucide-react';
 import { Modal } from './Dialogs';
 import { errorMessage, post } from './api';
-import { byline, kinds, requiredFacts, short, useQuery, type Entry, type History, type Overview, type ProjectSetup, type Records, type Specialist } from './projectApi';
-
-interface Workspace { base: string; data: Overview; locked: boolean; refresh: () => void }
-
-function Pager({offset, next, step, move}: {offset: number; next?: number | null; step: number; move: (v: number) => void}) {
-  if (offset === 0 && next == null) return null;
-  return <div className="sp-actions pager">
-    <button className="sp-chip" disabled={!offset} onClick={() => move(Math.max(0,offset - step))}>Previous</button>
-    <small>Page {Math.floor(offset/step) + 1}</small>
-    <button className="sp-chip" disabled={next == null} onClick={() => move(next!)}>Next</button>
-  </div>;
-}
+import { accepted, byline, kinds, requiredFacts, short, useQuery, type Entry, type Records, type Specialist } from './projectApi';
 
 export function Directory({topics, selected, select}: {
   topics: Specialist[]; selected: string; select: (name: string) => void;
@@ -38,11 +27,11 @@ export function Directory({topics, selected, select}: {
   </aside>;
 }
 
-export function Evidence({base, pin, id, specialist, close, correct}: {
-  base: string; pin: string; id: string; specialist: string; close: () => void; correct?: (entry: Entry) => void;
+export function Evidence({base, head, id, specialist, close, correct}: {
+  base: string; head: string; id: string; specialist: string; close: () => void; correct?: (entry: Entry) => void;
 }) {
   const [selected, setSelected] = useState(id);
-  const {data, error} = useQuery<Records>(base + '/read', {pin, id: selected, specialist: selected === id ? specialist : undefined});
+  const {data, error} = useQuery<Records>(base + '/read', {pin: head, id: selected, specialist: selected === id ? specialist : undefined});
   const record = data?.records.find(r => r.id === selected);
   return <Modal title="Lesson evidence" onClose={close}>
     <div className="form-fields">
@@ -66,7 +55,7 @@ export function Evidence({base, pin, id, specialist, close, correct}: {
         <div className="sp-actions">
           {record.supersedes && <button className="sp-chip" onClick={() => setSelected(record.supersedes!)}>Previous lesson</button>}
           {id !== selected && <button className="sp-chip" onClick={() => setSelected(id)}>Return to selection</button>}
-          {correct && record.active && <button className="button secondary" onClick={() => correct(record)}>Correct lesson</button>}
+          {correct && accepted(record) && <button className="button secondary" onClick={() => correct(record)}>Correct lesson</button>}
         </div>
       </> : error || data ? <p role="alert">{error || 'Lesson unavailable.'}</p> : <p role="status">Reading evidence…</p>}
     </div>
@@ -99,11 +88,11 @@ export function RecordEditor({base, head, topics, selected, initial, close, refr
         aliases: f.get('aliases') ? lines(String(f.get('aliases'))) : undefined,
         paths: f.get('paths') ? lines(String(f.get('paths'))) : undefined
       };
-      const payload = {expectedHead: head, summary: f.get('summary'), changes: [change]};
+      const payload = {expectedHead: head, changes: [change]};
       const json = JSON.stringify(payload);
       if (retry.current.payload !== json) retry.current = {payload: json, key: crypto.randomUUID()};
       try {
-        await post(base + '/checkpoint', {...payload, retryKey: retry.current.key});
+        await post(base + '/save', {...payload, retryKey: retry.current.key});
         refresh();
       } catch (e) {setError(errorMessage(e)); setBusy(false);}
     }}>
@@ -142,10 +131,9 @@ export function RecordEditor({base, head, topics, selected, initial, close, refr
           <label>Paths, one per line<textarea name="paths" rows={2}/></label>
         </div>
       </details>
-      <label>Checkpoint summary<input name="summary" maxLength={1000}/></label>
       {error && <p role="alert">{error}</p>}
       <small>This saves an accepted lesson. Use New proposal under Records if it still needs review.</small>
-      <button className="button primary" disabled={busy}>Accept and save checkpoint</button>
+      <button className="button primary" disabled={busy}>Accept and save lesson</button>
     </form>
   </Modal>;
 }
@@ -160,8 +148,8 @@ export function LinkLesson({base, head, entry, topics, close, refresh}: DialogPr
       const name = String(new FormData(event.currentTarget).get('name')).trim();
       if (name !== retry.current.name) retry.current = {name, key: crypto.randomUUID()};
       try {
-        await post(base + '/checkpoint', {expectedHead: head, retryKey: retry.current.key,
-          summary: 'Link lesson to ' + name, changes: [{specialist: name, kind: 'link', linkId: entry.id, text: ''}]});
+        await post(base + '/save', {expectedHead: head, retryKey: retry.current.key,
+          changes: [{specialist: name, kind: 'link', linkId: entry.id, text: ''}]});
         refresh();
       } catch (e) {setError(errorMessage(e)); setBusy(false);}
     }}>
@@ -174,79 +162,4 @@ export function LinkLesson({base, head, entry, topics, close, refresh}: DialogPr
       <button className="button primary" disabled={busy}>Save link</button>
     </form>
   </Modal>;
-}
-
-export function Comparison({base, head, from, to, close}: Pick<DialogProps,'base'|'head'|'close'> & {from: string; to: string}) {
-  const [offset, setOffset] = useState(0);
-  const {data, error} = useQuery<History>(base + '/history', {pin: head, from, to, offset, limit: 24});
-  return <Modal title="Checkpoint changes" subtitle={short(from) + ' → ' + short(to)} onClose={close}>
-    {error && <p role="alert">{error}</p>}
-    {data && <>
-      {!data.changes.length && <p>No changes.</p>}
-      {data.changes.map((line, index) => <pre key={index}>{line}</pre>)}
-      <Pager offset={offset} next={data.changes.length < 24 ? null : data.nextOffset} step={24} move={setOffset}/>
-    </>}
-  </Modal>;
-}
-
-export function Branches({base, data, locked, connect, switchTo, refresh}: Workspace & {
-  connect: (setup: ProjectSetup) => void; switchTo: (branch: string) => Promise<void>;
-}) {
-  const [action, setAction] = useState<'Fork' | 'Worktree' | 'Switch'>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [selected, setSelected] = useState('');
-  const [existing, setExisting] = useState(false);
-  const names = Object.keys(data.branches);
-  const worktrees = names.filter(n => data.branches[n] === data.head);
-  function show(next: typeof action, branch = '') {
-    setAction(next); setError(''); setSelected(branch); setExisting(false);
-  }
-  return <>
-    <div className="sp-actions branch-bar">
-      <GitBranch size={16}/>
-      <select aria-label="Expertise branch" value={data.branch} disabled={locked} onChange={e => show('Switch', e.target.value)}>
-        {names.map(name => <option key={name}>{name}</option>)}
-      </select>
-      <code title={data.head}>{short(data.head)}</code>
-      {data.head !== 'empty' && <button className="sp-chip" onClick={() => show('Fork')}><GitFork size={14}/>Fork</button>}
-      {data.git?.revision && data.checkpointRevision && worktrees.length > 0 &&
-        <button className="sp-chip" onClick={() => show('Worktree', worktrees[0])}><FolderTree size={14}/>Worktree</button>}
-    </div>
-    {action && <Modal title={action === 'Worktree' ? 'Connect a worktree' : action + ' expertise branch'}
-      onClose={() => {if (!busy) show(undefined);}}>
-      <form className="form-fields" onSubmit={async event => {
-        event.preventDefault(); setBusy(true); setError('');
-        const f = new FormData(event.currentTarget);
-        try {
-          if (action === 'Fork') {
-            await post(base + '/fork', {pin: data.head, name: f.get('name')});
-          } else if (action === 'Worktree') {
-            const setup = await post<ProjectSetup>(base + '/worktree', {pin: data.head, branch: selected, root: f.get('root'), existing});
-            show(undefined);
-            connect(setup);
-            return;
-          } else {await switchTo(selected); return;}
-          refresh();
-        } catch (e) {setError(errorMessage(e));} finally {setBusy(false);}
-      }}>
-        {action === 'Fork' && <>
-          <p>Start from {short(data.head)}. This creates a separate expertise branch and leaves Codex on its current binding.</p>
-          <label>Branch name<input name="name" data-autofocus required maxLength={80} pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]*" title="Start with a letter or number. Use letters, numbers, underscores or hyphens."/></label>
-        </>}
-        {action === 'Switch' && <p>Use <strong>{selected}</strong> for future Codex sessions in this folder. Project files stay unchanged. Open a fresh thread after switching.</p>}
-        {action === 'Worktree' && <>
-          <label>Expertise branch<select value={selected} onChange={e => setSelected(e.target.value)}>
-            {worktrees.map(name => <option key={name}>{name}</option>)}</select></label>
-          <label className="checkbox-field"><input type="checkbox" checked={existing} onChange={e => setExisting(e.target.checked)}/>Register an existing worktree</label>
-          <label>Absolute path<input name="root" required maxLength={4096}/></label>
-          <p>{existing ? 'The existing checkout keeps its own Git revision. Check compatibility with this expertise branch.' :
-            'This creates a detached checkout at the saved Git revision. Uncommitted files cannot be restored.'} The new binding has its own token.</p>
-        </>}
-        {error && <p role="alert">{error}</p>}
-        <button className="button primary" disabled={busy}>{action === 'Worktree' ? existing ? 'Register worktree' : 'Create worktree' :
-          action + ' branch'}</button>
-      </form>
-    </Modal>}
-  </>;
 }

@@ -15,9 +15,8 @@ public sealed partial class ProjectContinuityTests : IDisposable
     private async Task<ProjectSetup> Bind(HttpClient owner, string name)
     {
         var root = Path.Combine(directory, name);
-        Directory.CreateDirectory(Path.Combine(root, ".git", "objects"));
-        Directory.CreateDirectory(Path.Combine(root, ".git", "refs"));
-        File.WriteAllText(Path.Combine(root, ".git", "HEAD"), "ref: refs/heads/main\n");
+        Directory.CreateDirectory(root);
+        ExpertiseGit(root, "init", "--template=", "-b", "main");
         using var response = await owner.PostAsJsonAsync("/api/projects", new { name, root });
         Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
         Assert.True(response.Headers.CacheControl?.NoStore);
@@ -30,6 +29,25 @@ public sealed partial class ProjectContinuityTests : IDisposable
             { BaseAddress = new Uri(setup.AgentUrl) };
         client.DefaultRequestHeaders.Authorization = new("Bearer", setup.Token);
         return client;
+    }
+
+    [Fact]
+    public async Task Obsolete_import_and_pinned_grants_cannot_authorize_writes_to_a_working_folder()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var root = Directory.CreateDirectory(Path.Join(directory, "preview")).FullName;
+        var legacy = new { name = "preview", root, writable = true, clonePath = root };
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync("/api/projects", legacy)).StatusCode);
+        var setup = (await KnowledgeCall(owner, "/api/projects", new { name = "preview", root }))
+            .Deserialize<ProjectSetup>(JsonSerializerOptions.Web)!;
+        var path = "/api/projects/" + setup.Project.Id;
+        var options = new { writable = true, branch = "fork", pin = "empty" };
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(path + "/options", options)).StatusCode);
+        using var agent = Adapter(setup);
+        var context = await KnowledgeCall(agent, Route + "context", new { });
+        Assert.False(context.GetProperty("writable").GetBoolean());
+        Assert.Empty(Directory.GetFileSystemEntries(root));
     }
 
     [Fact]
@@ -46,7 +64,7 @@ public sealed partial class ProjectContinuityTests : IDisposable
             .Deserialize<ProjectSetup>(JsonSerializerOptions.Web)!;
         var path = "/api/projects/" + setup.Project.Id;
         using var agent = Adapter(setup);
-        var save = await KnowledgeCall(agent, Route + "contribute", new CheckpointRequest("empty", "save",
+        var save = await KnowledgeCall(agent, Route + "contribute", new SaveRequest("empty", "save",
             Changes: [new("Portal", "decision", "Use the reference file.", Sources: ["proof.txt"])]));
         var pin = save.GetProperty("head").GetString()!;
         var open = await KnowledgeCall(owner, path + "/open", new { });
@@ -54,14 +72,14 @@ public sealed partial class ProjectContinuityTests : IDisposable
         var repo = open.GetProperty("repositoryPath").GetString()!;
         Assert.Equal(root, repo);
         Assert.Equal("false", ExpertiseGit(repo, "rev-parse", "--is-bare-repository"));
-        Assert.Equal(pin, ExpertiseGit(repo, "for-each-ref", "--format=%(objectname)", "refs/atlas"));
+        Assert.Empty(ExpertiseGit(repo, "for-each-ref", "refs/atlas/"));
+        Assert.Equal(pin, open.GetProperty("head").GetString());
+        Assert.Equal("1", ExpertiseGit(repo, "rev-list", "--count", "HEAD"));
+        Assert.DoesNotContain("records/", ExpertiseGit(repo, "ls-files"));
         var page = await KnowledgeCall(agent, Route + "inspect", new { specialist = "Portal" });
         Assert.Empty(page.GetProperty("records")[0].GetProperty("missingSources").EnumerateArray());
-        await KnowledgeCall(owner, path + "/fork", new { name = "alternate", pin });
-        var target = Path.Join(directory, "detached");
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(path + "/worktree",
-            new { root = target, branch = "alternate", pin })).StatusCode);
-        Assert.False(Path.Exists(target));
+        foreach (var retired in new[] { "/fork", "/worktree", "/attachments", "/checkpoint" })
+            Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(path + retired, new { })).StatusCode);
         Assert.Equal(new[] { ".atlas", ".git", "proof.txt" }, Directory.GetFileSystemEntries(root).Select(Path.GetFileName).Order());
         (await owner.PostAsJsonAsync(path + "/delete", new { })).EnsureSuccessStatusCode();
         Assert.Equal("proposed", Assert.Single(new Atlas.Portable.Store(root).ReadAll()).Status);
@@ -97,7 +115,7 @@ public sealed partial class ProjectContinuityTests : IDisposable
         // Checking evidence must not reveal whether a file in the child exists.
         File.WriteAllText(Path.Join(cwd, "file.cs"), "child only");
         const string reference = "child/src/file.cs";
-        await KnowledgeCall(outer, Route + "contribute", new CheckpointRequest("empty", "ref",
+        await KnowledgeCall(outer, Route + "contribute", new SaveRequest("empty", "ref",
             Changes: [new("Parent", "decision", "Review evidence.", Sources: [reference])]));
         var inspected = await KnowledgeCall(outer, Route + "inspect", new { specialist = "Parent" });
         Assert.Equal(reference, inspected.GetProperty("records")[0].GetProperty("missingSources")[0].GetString());
@@ -126,7 +144,7 @@ public sealed partial class ProjectContinuityTests : IDisposable
         var setup = await Bind(owner, "example");
         Assert.False(setup.Project.Writable);
         Assert.False(setup.Project.AutoContinue);
-        var bindings = File.ReadAllText(Path.Combine(Data, "expertise", "connections", "bindings.json"));
+        var bindings = File.ReadAllText(Path.Combine(Data, "expertise", "folder-connections", "bindings.json"));
         Assert.Contains(setup.Project.Id, bindings);
         Assert.DoesNotContain(setup.Token, bindings);
         Assert.Equal("Deliberately invalid abandoned profile", File.ReadAllText(sentinel));
@@ -146,15 +164,15 @@ public sealed partial class ProjectContinuityTests : IDisposable
         await ConfigureHost(owner, a, new { writable = true });
         var session = await Report(first, new HostEvent("fixture", "start", a.Project.Root, "s", null, "e"));
         Assert.NotNull(session.Handle);
-        var request = new CheckpointRequest("empty", "test-a", Handle: session.Handle,
+        var request = new SaveRequest("empty", "test-a", Handle: session.Handle,
             Changes: [new("Inventory", "failure", "Uncapped transfers inflated stock.", Basis: "3 units became 5.")]);
         using var result = await first.PostAsJsonAsync(Route + "contribute", request);
         result.EnsureSuccessStatusCode();
-        var pin = (await result.Content.ReadFromJsonAsync<CheckpointResult>())!.Head;
+        var pin = (await result.Content.ReadFromJsonAsync<SaveResult>())!.Head;
         using var lookup = await other.PostAsJsonAsync(Route + "search", new { query = "uncapped" });
         lookup.EnsureSuccessStatusCode();
         Assert.Empty((await lookup.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("records").EnumerateArray());
-        Assert.Equal(HttpStatusCode.NotFound, (await other.PostAsJsonAsync(Route + "inspect", new { pin })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await other.PostAsJsonAsync(Route + "inspect", new { pin })).StatusCode);
 
         using var rotate = await owner.PostAsJsonAsync(path + "/rotate", new { });
         rotate.EnsureSuccessStatusCode();
@@ -170,7 +188,7 @@ public sealed partial class ProjectContinuityTests : IDisposable
         (await next.PostAsJsonAsync(Route + "context", new { })).EnsureSuccessStatusCode();
         (await owner.PostAsJsonAsync(path + "/delete", new { })).EnsureSuccessStatusCode();
         Assert.Equal(HttpStatusCode.Unauthorized, (await next.PostAsJsonAsync(Route + "context", new { })).StatusCode);
-        Assert.False(Directory.Exists(Path.Combine(Data, "expertise", "connections", a.Project.Id)));
+        Assert.False(Directory.Exists(Path.Combine(Data, "expertise", "folder-connections", a.Project.Id)));
         Assert.True(Directory.Exists(a.Project.Root));
         (await other.PostAsJsonAsync(Route + "context", new { })).EnsureSuccessStatusCode();
     }
