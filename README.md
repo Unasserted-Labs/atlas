@@ -2,6 +2,12 @@
 
 ATLAS lets Codex save a finding from one coding session and retrieve it in the next. Each lesson can include evidence, the conditions where it applies and a way to check it against the current code.
 
+## Keep knowledge in your source repository
+
+[Portable ATLAS](docs/portable.md) adds an optional `atlas-repo` .NET tool. Initialize a checked-in `.atlas/` folder with `atlas-repo init --guide AGENTS.md`. A fresh assistant can read and edit the records using ordinary files. The CLI offers scoped retrieval, proposals, test and review reminders, source checks and Git history without Desktop. It uses a separate format alongside the existing registered stores.
+
+[Chronological FRAME replay](scripts/project005/README.md) · [Tooling and adapter contract](docs/portable.md)
+
 ## Try a reusable specialist on this branch
 
 Build from source to use **Project settings → Attach expertise**. Pin [FRAME](specialists/frame/README.md) or another trusted ATLAS snapshot to the current project. Keep your own notes writable, consult multiple specialists together and change or remove a pin independently. The published beta packages below predate these changes.
