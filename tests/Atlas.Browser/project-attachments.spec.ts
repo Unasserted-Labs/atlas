@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test, openTools } from './folder';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -30,12 +31,11 @@ test('a project can attach, replace and detach exact expertise pins without losi
     }
     const first = await publish('empty', 'Original');
     const latest = await publish(first, 'More evidence');
-    await page.goto('/?legacy=1');
-    await button('Publisher').click();
+    await openTools(page, join(root, 'Publisher'));
     await button('Project settings').click();
     await expect(field('Local branch head')).toHaveValue(latest);
     const clonePath = await field('Repository path').inputValue();
-    await button('Consumer').click();
+    await openTools(page, join(root, 'Consumer'));
     await button('Project settings').click();
     const attachments = page.getByRole('region', {name: 'Read-only attachments'});
     await expect(attachments).toContainText('No attachments yet.');
@@ -78,20 +78,19 @@ test('a project can attach, replace and detach exact expertise pins without losi
     await button('Explorer').click();
     await page.getByText('Consult project and attached specialists').click();
     await field('Task').fill('Original');
-    await button('Consult').click();
+    await button('Consult checkpoints').click();
     const response = page.getByRole('region', {name: 'Consultation results'});
     await expect(response).toContainText('Original');
     await expect(response).toContainText('frame@' + first + '#');
     const other = await page.context().newPage();
     const otherButton = (name: string) => other.getByRole('button', {name, exact: true});
-    await other.goto('/?legacy=1');
-    await otherButton('Consumer').click();
+    await openTools(other, join(root, 'Consumer'));
     await otherButton('Project settings').click();
     await otherButton('Detach frame').click();
     await otherButton('Detach expertise').click();
     await expect(other.getByRole('region', {name: 'Read-only attachments'})).toContainText('No attachments yet.');
     await other.close();
-    await button('Consult').click();
+    await button('Consult checkpoints').click();
     await expect(response).toContainText('No matching guidance');
   } finally {
     for (const path of projects) await request.post(path + '/delete', {data: {}});

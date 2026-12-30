@@ -1,4 +1,4 @@
-"""Build after publish-standalone and prepare-frame on the same machine."""
+"""Build after publish-standalone on the same machine."""
 from pathlib import Path
 import os
 import shutil

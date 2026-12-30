@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-version=0.5.0-beta.1
+version=0.6.0-preview.1
 python3 scripts/project006/score.py
 # Restore the core-only graph first. The normal restore below reinstates the adapters.
 dotnet restore src/Atlas.Cli --locked-mode -p:AtlasIncludeAdapters=false

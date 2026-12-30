@@ -1,35 +1,63 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { test } from './folder';
 
-test('the owner can opt into portable Markdown without publishing private checkpoints', async ({page, request}) => {
+test('opening a connected folder never imports private data or accepts an ordinary proposal', async ({page, request}) => {
   const root = mkdtempSync(join(tmpdir(), 'atlas-portable-'));
   const setup = await request.post('/api/projects', {data: {name: 'Museum', root}});
   expect(setup.ok()).toBeTruthy();
   const path = '/api/projects/' + (await setup.json()).project.id;
   try {
-    await page.goto('/?legacy=1');
     const button = (name: string) => page.getByRole('button', {name, exact: true});
-    await button('Museum').click();
-    await button('Project settings').click();
-    await button('Open portable expertise').click();
+    await page.goto('/');
+    await page.getByLabel('Folder path').fill(root);
+    await button('Open folder').click();
     await expect(button('Initialize .atlas')).toBeVisible();
     expect(existsSync(join(root, '.atlas'))).toBe(false);
     await button('Initialize .atlas').click();
-    const panel = page.getByRole('region', {name: 'Portable expertise'});
-    await panel.getByText('Propose a decision', {exact: true}).click();
-    for (const [label, value] of Object.entries({'Record ID': 'loan', Scope: 'Storage', 'Decision title': 'Loan conditions',
+    await expect(page.getByRole('heading',{name:'No records yet'})).toBeVisible();
+    await button('New proposal').click();
+    const panel = page.getByRole('dialog');
+    for (const [label, value] of Object.entries({'Record ID': 'loan', Scope: 'Storage', Title: 'Loan conditions',
       'Reason and limits': 'Check humidity first.', Evidence: 'Loan handbook'}))
       await panel.getByLabel(label, {exact: true}).fill(value);
     await button('Save proposal').click();
-    await expect(panel).toContainText('Loan conditions · proposed');
-    const lesson = readFileSync(join(root, '.atlas', 'records', 'loan.md'), 'utf-8');
+    await expect(page.getByRole('article')).toContainText('Loan conditions');
+    const read = () => readFileSync(join(root, '.atlas', 'records', 'loan.md'), 'utf-8');
+    const lesson = read();
     expect(lesson).toContain('"status": "proposed"');
     expect(lesson).toContain('Check humidity first.');
-    await expect(page.getByLabel('Local branch head')).toHaveValue('empty');
+    await button('Agent tools').click();
+    await button('Project settings').click();
+    await expect(page.getByLabel('Repository path')).toHaveValue(root);
+    await expect(page.getByLabel('Local branch head')).toHaveValue(/^[0-9a-f]{40}$/);
+    await button('Explorer').click();
+    await expect(page.getByRole('article')).toHaveCount(0);
+    await page.getByRole('checkbox',{name:/Include/}).check();
+    await expect(page.getByRole('article')).toContainText('Check humidity first.');
+    await expect(page.getByRole('article')).toContainText('proposed');
+    await button('Records').click();
+    await expect(page.getByRole('article')).toContainText('proposed');
+    expect(read()).toBe(lesson);
   } finally {
     await request.post(path + '/delete', {data: {}});
     rmSync(root, {recursive: true, force: true});
   }
+});
+
+test('previous private connections offer a preview without migrating or opening automatically', async ({page}) => {
+  await page.route('**/api/migrations', route => route.fulfill({json:{
+    projects:[{name:'Old project', root:'/fixtures/demo', source:'/fixtures/old/expertise.git'}],
+  }}));
+  await page.goto('/');
+  await page.getByRole('button', {name:'Review migration'}).click();
+  const dialog = page.getByRole('dialog');
+  await expect(dialog).toContainText('Old project');
+  await expect(dialog).toContainText('/fixtures/old/expertise.git');
+  await expect(dialog).toContainText('Atlas migrate --from');
+  await expect(dialog).toContainText('--apply');
+  await page.keyboard.press('Escape');
+  await expect(page.getByRole('heading',{name:'Open an ATLAS folder'})).toBeVisible();
 });

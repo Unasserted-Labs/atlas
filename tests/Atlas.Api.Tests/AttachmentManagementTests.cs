@@ -58,7 +58,7 @@ public sealed partial class ProjectWorktreeTests
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(api,
             swap with { ClonePath = Source, Pin = invalid })).StatusCode);
         Assert.Equal(first, Assert.Single(projects.Attachments(grant)).Pin);
-        Assert.Empty(Directory.EnumerateDirectories(Path.Join(host.Root, "expertise", "projects"), "pending-*"));
+        Assert.Empty(Directory.EnumerateDirectories(Path.Join(host.Root, "expertise", "connections"), "pending-*"));
         var results = await Task.WhenAll(owner.PostAsJsonAsync(api, swap), owner.PostAsJsonAsync(api, swap));
         Assert.Single(results, r => r.StatusCode == HttpStatusCode.Conflict);
         Assert.Single(results, r => r.IsSuccessStatusCode);
@@ -67,8 +67,8 @@ public sealed partial class ProjectWorktreeTests
         Assert.Equal(second, replaced.Pin);
         Assert.Equal("1", Git(replaced.Repository.RepositoryPath, "rev-list", "--count", "main"));
         Assert.Single(replaced.Repository.Branches());
-        Assert.Equal(local, Git(path, "rev-parse", "main"));
-        Assert.Equal("1", Git(path, "rev-list", "--count", "main"));
+        Assert.Equal(local, Git(path, "for-each-ref", "--format=%(objectname)", "refs/atlas"));
+        Assert.Equal("1", Git(path, "rev-list", "--count", local));
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(api + "/remove",
             new DetachRequest("frame", first))).StatusCode);
         Assert.Equal(second, Assert.Single((await owner.GetFromJsonAsync<AttachmentInfo[]>(api))!).Pin);

@@ -16,6 +16,8 @@ internal sealed partial class KnowledgeRepository
         };
     }
 
+    private static string DecisionGroup(KnowledgeRecord r) => r.Scope + "\n" + r.Decision;
+
     private sealed record Candidate(SourceView Source, KnowledgeRecord Record, int Rank, string Reason);
     private sealed record DecisionState(string Status, string[]? Missing, Candidate[] Related);
 
@@ -89,16 +91,17 @@ internal sealed partial class KnowledgeRepository
         foreach (var hit in hits.OrderBy(h => h.Rank).ThenBy(h => h.Record.Status == "needsFacts"))
         {
             var r = hit.Record;
-            if (r.Decision == null || !r.Active || r.Status == "excluded")
+            if (r.ReviewStatus == "proposed" || r.Decision == null || !r.Active || r.Status == "excluded")
             {
                 if (inspect || query.IncludeHistory || seen.Add(AssertionKey(r))) yield return hit;
                 continue;
             }
-            if (!decisions.TryGetValue(r.Decision, out var state))
-                decisions.Add(r.Decision, state = Adjudicate(r.Decision, sources, facts));
+            var group = DecisionGroup(r);
+            if (!decisions.TryGetValue(group, out var state))
+                decisions.Add(group, state = Adjudicate(group, sources, facts));
             var surfaceAlternatives = !inspect && !query.IncludeHistory && query.Specialist == null &&
                 query.Kind == null && query.Source == null && state.Status != "applicable";
-            if (surfaceAlternatives && !expanded.Add(r.Decision)) continue;
+            if (surfaceAlternatives && !expanded.Add(group)) continue;
             foreach (var c in surfaceAlternatives ? state.Related.Prepend(hit) : [hit])
             {
                 var record = c.Record;
@@ -128,17 +131,20 @@ internal sealed partial class KnowledgeRepository
             ((q.Offset > 0 || q.Part > 0) && q.Composition == null))
             throw AtlasProblem.Conflict("Changed or missing composition. Restart at page one with current access and the same facts.");
         page["composition"] = composition;
-        SourceView[] sources = [new("local", local), ..sorted.Select(s => new SourceView(s.Alias, s.Repository.Index(s.Pin)))];
+        SourceView[] sources = [new("local", local), ..local.Pins, ..sorted.Select(s => new SourceView(s.Alias, s.Repository.Index(s.Pin)))];
+        if (sources.Select(s => s.Alias).Distinct(Names).Count() != sources.Length)
+            throw AtlasProblem.Conflict("Duplicate specialist alias. Rename a dependency or remove the private attachment.");
         object Present(Candidate hit)
         {
             var r = hit.Source.Qualify(hit.Record);
             if (operation == "inspect")
                 return hit.Source.Local ? Details(r, project.Root, git?.Revision, roots) : r;
+            if (operation == "context" && r.ReviewStatus == "proposed") return Pending(r);
             var text = r.Status == "needsFacts" ? "Establish missing facts before choosing." :
                 LibraryText.Clip(r.Text, operation == "context" ? 320 : 240);
             return new
             {
-                r.Id, Store = hit.Source.Alias, r.Specialist, r.Kind, r.Active, r.Status,
+                r.Id, Store = hit.Source.Alias, r.Specialist, r.Kind, r.Active, r.Status, r.ReviewStatus,
                 r.Decision, r.Outcome, r.When, r.MissingFacts, Text = text, hit.Reason,
                 r.AppliesWhen, r.Limitations, r.Check, r.Origin,
                 SourceChanged = !hit.Source.Local || git?.Revision == null || r.Revision == null

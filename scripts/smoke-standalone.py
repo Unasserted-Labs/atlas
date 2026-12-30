@@ -91,6 +91,38 @@ def check_folder_restart(base, folder):
     assert path.read_bytes() == saved and (root / ".git/HEAD").is_file() and (root / "AGENTS.md").is_file()
 
 
+def review_folder_lesson(base, root, lesson_id):
+    """Review the connected project's actual Markdown through the normal folder UI."""
+    bookmark = folders(base, data={"root": str(root)})
+    assert not bookmark["needsInit"]
+    route = "/" + bookmark["folder"]["id"]
+    draft, = folders(base, route + "/open", {"id": lesson_id})["records"]
+    assert draft["lesson"]["status"] == "proposed"
+    path = root / ".atlas" / "records" / f"{lesson_id}.md"
+    assert draft["lesson"]["body"] in path.read_text(encoding="utf-8")
+    folders(base, route + "/review", {"id": lesson_id, "version": draft["version"], "status": "accepted"})
+    accepted, = folders(base, route + "/open", {"id": lesson_id})["records"]
+    assert accepted["version"] != draft["version"] and accepted["lesson"]["status"] == "accepted"
+    assert '"status": "accepted"' in path.read_text(encoding="utf-8")
+    folders(base, route + "/remove", {})
+    assert path.exists(), "Removing the bookmark deleted the project's lesson"
+
+
+def check_draft(tool, item, text):
+    assert item["reviewStatus"] == "proposed"
+    context = tool("atlas_context", task="uncapped")
+    draft, = context["records"]
+    assert draft["id"] == item["id"] and draft["reviewStatus"] == "proposed"
+    assert not draft["active"] and text not in json.dumps(context)
+
+
+def checkpoint_ref(git, root):
+    ref, = git(root, "for-each-ref", "--format=%(refname)", "refs/atlas/").splitlines()
+    assert re.fullmatch(r"refs/atlas/[^/]+/main", ref)
+    assert git(root, "ls-tree", "--name-only", ref) == ".atlas"
+    return ref
+
+
 def wait_ready(process, base):
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
@@ -280,7 +312,16 @@ def main():
         git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "start", "--allow-empty")
         revision = git(root, "rev-parse", "HEAD")
         (root / "untracked.txt").write_text("Leave this alone.")
-        before = git(root, "status", "--porcelain")
+        staged = root / "staged.txt"
+        staged.write_text("Keep the staged version.")
+        git(root, "add", "staged.txt")
+        staged.write_text("Keep the unstaged version too.")
+
+        def source_state():
+            return (git(root, "rev-parse", "HEAD"), git(root, "ls-files", "--stage"),
+                    git(root, "status", "--porcelain", "--", ".", ":(exclude).atlas"))
+
+        before = source_state()
 
         def start(output):
             return subprocess.Popen(
@@ -311,26 +352,36 @@ def main():
                     with mcp(executable, environment, setup, output) as tool:
                         assert not tool("atlas_context")["writable"]
                         tool("atlas_contribute", denied=True, **failure)
+                        assert not (root / ".atlas").exists() and not git(root, "for-each-ref", "refs/atlas/")
                         request(base, owner + "/options", data={"writable": True})
                         first = tool("atlas_contribute", **failure)["head"]
                         item, = tool("atlas_search", query="uncapped")["records"]
-                        assert tool("atlas_inspect", id=item["id"])["records"][0]["check"] == failure["changes"][0]["check"]
+                        check_draft(tool, item, failure["changes"][0]["text"])
+                        detail, = tool("atlas_inspect", id=item["id"])["records"]
+                        assert detail["reviewStatus"] == "proposed" and detail["check"] == failure["changes"][0]["check"]
+                        assert detail["text"] == failure["changes"][0]["text"]
+                        assert (root / ".atlas" / "records" / (item["id"] + ".md")).is_file()
                         correction = dict(expectedHead=first, retryKey="revision", changes=[{
                             "specialist": "Inventory", "kind": "correction", "text": "Cap the shared transfer.",
                             "supersedes": item["id"], "basis": "This case now totals 3."}])
                         second = tool("atlas_contribute", **correction)["head"]
                         assert second != first
-                        assert tool("atlas_search", query="uncapped")["records"][0]["kind"] == "correction"
+                        replacement, = tool("atlas_search", query="uncapped")["records"]
+                        assert replacement["kind"] == "correction" and replacement["id"] != item["id"]
+                        check_draft(tool, replacement, correction["changes"][0]["text"])
                         assert not tool("atlas_search", query="typography")["records"]
                         assert tool("atlas_inspect", specialist="Inventory", pin=first)["records"][0]["kind"] == "failure"
                     expertise = Path(json.loads(request(base, owner + "/open", data={})[0])["repositoryPath"])
-                    assert expertise.is_relative_to(data_dir / "expertise")
-                    assert git(expertise, "rev-parse", "main") == second
-                    assert git(expertise, "rev-parse", "main^") == first
+                    assert expertise == root and not list(data_dir.rglob("expertise.git"))
+                    ref = checkpoint_ref(git, root)
+                    assert git(root, "rev-parse", ref) == second
+                    assert git(root, "rev-parse", ref + "^") == first
+                    assert git(root, "rev-parse", "main") == revision
+                    assert '"status": "proposed"' in git(root, "show", f"{ref}:.atlas/records/{replacement['id']}.md")
                     status = json.loads(request(base, owner + "/codex/install", data={})[0])
                     assert status["managed"] and status["configured"]
                     assert git(root, "check-ignore", ".codex/config.toml") == ".codex/config.toml"
-                    assert git(root, "status", "--porcelain") == before
+                    assert source_state() == before
                 finally:
                     stop(process)
 
@@ -346,9 +397,19 @@ def main():
                         assert tool("atlas_contribute", **correction)["head"] == second
                         assert tool("atlas_context")["head"] == second
                         assert first in json.dumps(tool("atlas_history"))
+                        review_folder_lesson(base, root, replacement["id"])
+                        refreshed = tool("atlas_context", task="uncapped")
+                        reviewed = refreshed["head"]
+                        assert reviewed != second and git(root, "rev-parse", ref + "^") == second
+                        assert git(root, "rev-parse", ref) == reviewed
+                        assert refreshed["records"][0]["text"] == correction["changes"][0]["text"]
+                        old, = tool("atlas_inspect", id=replacement["id"], pin=second)["records"]
+                        assert old["reviewStatus"] == "proposed"
+                        assert tool("atlas_contribute", **correction)["head"] == second
+                        assert tool("atlas_context")["head"] == reviewed
                         request(base, owner + "/rotate", data={})
                         tool("atlas_context", denied=True)
-                    check_codex(base, owner, executable, environment, setup, output, second)
+                    check_codex(base, owner, executable, environment, setup, output, reviewed)
                     codex_file = root / ".codex" / "config.toml"
                     codex_file.parent.mkdir(exist_ok=True)
                     shared = b"# Shared team settings"
@@ -363,8 +424,10 @@ def main():
                     assert original.read_bytes() == b"untouched"
                     assert old_registry.read_text() == "invalid legacy data must stay untouched"
                     assert git(root, "rev-parse", "HEAD") == revision
-                    assert git(root, "status", "--porcelain") == before
+                    assert source_state() == before
                     assert (root / "untracked.txt").read_text() == "Leave this alone."
+                    assert git(root, "show", ":staged.txt") == "Keep the staged version."
+                    assert staged.read_text() == "Keep the unstaged version too."
                     for retired in ("/api/library", "/api/connections", owner + "/timeline"):
                         try:
                             request(base, retired)
@@ -378,20 +441,28 @@ def main():
             direct = json.loads(subprocess.check_output(
                 [str(executable), "init", "--write", "--data-dir", str(directory / "plain-data")],
                 cwd=plain, env=environment, timeout=30))
+            assert not list(plain.iterdir()), "Registration initialized the selected folder before any write"
             with log.open("ab") as output, mcp(executable, environment, direct, output, local=True) as tool:
                 initial = tool("atlas_contribute", **failure)["head"]
                 assert tool("atlas_context")["head"] == initial
-            assert not list(plain.iterdir()), "ATLAS wrote to the selected folder"
+                proposed, = tool("atlas_search", query="uncapped")["records"]
+                check_draft(tool, proposed, failure["changes"][0]["text"])
+            assert (plain / ".atlas" / "records" / (proposed["id"] + ".md")).is_file()
+            assert git(plain, "rev-parse", checkpoint_ref(git, plain)) == initial
+            assert git(plain, "rev-list", "--count", "HEAD") == "1"
+            assert set(git(plain, "ls-tree", "-r", "--name-only", "HEAD").splitlines()) == {
+                ".atlas/.gitignore", ".atlas/README.md", ".atlas/atlas.json"}
             # Exercise the generated direct configuration with both listeners stopped.
             local = json.loads(subprocess.check_output(
-                [str(executable), "init", "--from", str(expertise), "--data-dir", str(directory / "direct")],
+                [str(executable), "init", "--data-dir", str(directory / "direct")],
                 cwd=root, env=environment, timeout=30))
             with log.open("ab") as output, mcp(executable, environment, local, output, local=True) as tool:
                 brief = tool("atlas_context", task="How do we avoid uncapped demand?", budget=256)
-                assert brief["head"] == second and not brief["writable"]
+                assert brief["head"] == reviewed and not brief["writable"]
                 assert brief["records"][0]["kind"] == "correction"
+                assert brief["records"][0]["text"] == correction["changes"][0]["text"]
                 tool("atlas_contribute", denied=True, **correction)
-            assert git(root, "status", "--porcelain") == before
+            assert source_state() == before
         except BaseException:
             if log.exists():
                 print(log.read_text(encoding="utf-8", errors="replace")[-12000:])

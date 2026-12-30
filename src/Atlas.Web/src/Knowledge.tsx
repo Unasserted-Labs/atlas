@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { FolderTree, GitBranch, GitFork, Folder } from 'lucide-react';
 import { Modal } from './Dialogs';
 import { errorMessage, post } from './api';
-import { kinds, short, time, useQuery, type Entry, type History, type Overview, type ProjectSetup, type Records, type Specialist } from './projectApi';
+import { byline, kinds, requiredFacts, short, useQuery, type Entry, type History, type Overview, type ProjectSetup, type Records, type Specialist } from './projectApi';
 
 interface Workspace { base: string; data: Overview; locked: boolean; refresh: () => void }
 
@@ -48,9 +48,9 @@ export function Evidence({base, pin, id, specialist, close, correct}: {
     <div className="form-fields">
       {record ? <>
         <div><strong>{record.specialist} · {record.kind}</strong>
-          <p>{time(record.created)}{!record.active && ' · Superseded'}</p>
+          <p>{byline(record)}</p>
           <small>Lesson <code>{record.id}</code></small>
-          <p>{record.author}{record.revision && ' · Source ' + short(record.revision)}
+          <p>{record.revision && 'Source ' + short(record.revision)}
             {record.revision && (record.dirty === true ? ' · Uncommitted changes' : record.dirty == null ? ' · Working tree state unknown' : ' · Clean')}</p></div>
         <p className="sp-original">{record.text}</p>
         {record.sourceChanged && <p role="alert">The project revision changed since this lesson. Recheck the result before relying on it.</p>}
@@ -88,16 +88,9 @@ export function RecordEditor({base, head, topics, selected, initial, close, refr
     <form className="form-fields" onSubmit={async event => {
       event.preventDefault(); setBusy(true); setError('');
       const f = new FormData(event.currentTarget);
-      let when: Record<string, string[]> | undefined;
-      const jsonScope = String(f.get('when')).trim();
-      if (jsonScope) {
-        try {
-          when = JSON.parse(jsonScope);
-          if (!when || Array.isArray(when) || typeof when !== 'object' ||
-            !Object.values(when).every(values => Array.isArray(values) && values.every(v => typeof v === 'string')))
-            throw new Error();
-        } catch {setError('Enter a JSON object mapping fact names to arrays of allowed strings.'); setBusy(false); return;}
-      }
+      let when;
+      try { when = requiredFacts(String(f.get('when'))); }
+      catch (e) {setError(errorMessage(e)); setBusy(false); return;}
       const change = {
         when, decision: f.get('decision') || undefined, outcome: f.get('outcome') || undefined, origin: f.get('origin') || undefined,
         specialist: f.get('specialist'), kind, text, supersedes: initial?.id, sources: lines(sources),
@@ -151,7 +144,8 @@ export function RecordEditor({base, head, topics, selected, initial, close, refr
       </details>
       <label>Checkpoint summary<input name="summary" maxLength={1000}/></label>
       {error && <p role="alert">{error}</p>}
-      <button className="button primary" disabled={busy}>Save checkpoint</button>
+      <small>This saves an accepted lesson. Use New proposal under Records if it still needs review.</small>
+      <button className="button primary" disabled={busy}>Accept and save checkpoint</button>
     </form>
   </Modal>;
 }
@@ -228,7 +222,9 @@ export function Branches({base, data, locked, connect, switchTo, refresh}: Works
           if (action === 'Fork') {
             await post(base + '/fork', {pin: data.head, name: f.get('name')});
           } else if (action === 'Worktree') {
-            connect(await post<ProjectSetup>(base + '/worktree', {pin: data.head, branch: selected, root: f.get('root'), existing}));
+            const setup = await post<ProjectSetup>(base + '/worktree', {pin: data.head, branch: selected, root: f.get('root'), existing});
+            show(undefined);
+            connect(setup);
             return;
           } else {await switchTo(selected); return;}
           refresh();

@@ -138,7 +138,9 @@ public sealed class ProjectMcpTests
             (await owner.PostAsJsonAsync(url + "/pause", new { paused = true }, ct)).EnsureSuccessStatusCode();
             await Call(c, "atlas_context", new { }, expectError: true);
         }
-        Assert.Empty(Directory.EnumerateFileSystemEntries(folder.Root));
+        var saved = new Atlas.Portable.Store(folder.Root).ReadAll();
+        Assert.Equal(2, saved.Count);
+        Assert.All(saved, x => Assert.Equal("proposed", x.Status));
     }
 
     private sealed class TemporaryFolder : IDisposable

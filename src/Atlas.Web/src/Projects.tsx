@@ -10,6 +10,7 @@ import { Branches } from './Knowledge';
 import { Studio } from './Studio';
 import { PortableLessons } from './PortableLessons';
 import { Compact } from './Footprints';
+import type { Folder } from './Folders';
 
 const tabs = [['Explorer', FolderOpen], ['Graph', Waypoints], ['Timeline', History], ['Compare', GitCompare], ['Codex Desktop', Monitor], ['Project settings', Settings2]] as const;
 type Tab = typeof tabs[number][0];
@@ -29,7 +30,7 @@ function Permissions({project}: {project?: Project}) {
   const [write, setWrite] = useState(project?.writable ?? false);
   return <>
     <label className="checkbox-field"><input type="checkbox" name="writable" checked={write} onChange={e => setWrite(e.target.checked)}/>
-      Let Codex save expertise checkpoints</label>
+      Let Codex save proposals</label>
     <label className="checkbox-field"><input name="autoContinue" type="checkbox" disabled={!write} defaultChecked={project?.autoContinue}/>
       Ask Codex once about edits missing a checkpoint. This can use extra tokens.</label>
     <small>ATLAS keeps hook metadata locally. Codex may share retrieved lessons with your model provider. Keep secrets out of checkpoints.</small>
@@ -201,7 +202,7 @@ export default function Projects({desktop, loaded, back}: {desktop?: Desktop; lo
               {projects.length > 0 && <button type="button" className="button secondary" disabled={busy}
                 onClick={() => select(projects[0].id)}>Cancel</button>}</div>
           </form> :
-          <Workspace key={project.id} initialError={error} {...{desktop, project, tab, setTab, connect, remove, update, agentUrl}}/>}
+          <Workspace legacy key={project.id} initialError={error} {...{desktop, project, tab, setTab, connect, remove, update, agentUrl}}/>}
       </div>
     </main>
     {token && <Modal title="Save your project token now" onClose={() => {if (window.confirm('Close the token without confirming you saved it?')) setToken('');}}>
@@ -215,11 +216,126 @@ export default function Projects({desktop, loaded, back}: {desktop?: Desktop; lo
   </div>;
 }
 
-function Workspace({desktop, project, update, remove, connect, tab, setTab, agentUrl, initialError}: {
+type ConnectionList = {projects: Project[]; agentUrl: string; error?: string};
+
+export function AgentTools({folder, desktop, worktree}: {
+  folder: Folder; desktop?: Desktop; worktree: (setup: ProjectSetup) => void;
+}) {
+  const [revision, reload] = useState(0);
+  const {data, error} = useQuery<ConnectionList>('/projects', undefined, revision);
+  const [updated, update] = useState<Project>();
+  const [agentUrl, setAgentUrl] = useState<string>();
+  const [token, setToken] = useState('');
+  const [tab, setTab] = useState<Tab>('Explorer');
+  const [initialError, setError] = useState('');
+  const matches = (root: string) => root === folder.root ||
+    (/^[a-z]:/i.test(root) && root.toLowerCase() === folder.root.toLowerCase());
+  const project = updated ?? data?.projects.find(p => matches(p.root));
+  const problem = data?.error || error;
+  function connect(setup: ProjectSetup, automatic = false, failure = '') {
+    if (!matches(setup.project.root)) {
+      worktree(setup);
+      return;
+    }
+    update(setup.project);
+    setAgentUrl(setup.agentUrl);
+    setToken(automatic ? '' : setup.token);
+    setError(failure);
+    setTab('Codex Desktop');
+  }
+  if (problem) return <main className="empty-knowledge">
+    <p role="alert">{problem}</p><button className="button secondary" onClick={() => reload(n => n+1)}>Retry</button>
+  </main>;
+  if (!data) return <p role="status" className="sp-page">Checking agent access…</p>;
+  if (!project) return <main className="timeline-scroll">
+    <div className="folder-history paper">
+      <h1>Agent tools</h1>
+      <p>Connect this folder to use MCP, Codex, the specialist graph and checkpoint comparisons.
+        Your records stay in <code>.atlas</code>. Access settings stay on this device.</p>
+      <Connect root={folder.root} {...{desktop, connect}}/>
+    </div>
+  </main>;
+
+  return <div className="library-shell projects">
+    <header className="mast">
+      <div id="lookup"/>
+      <div id="access"/>
+    </header>
+    <aside className="sp-rail">
+      <div id="views"/>
+      <div id="directory"/>
+      <div className="sp-links" id="settings"/>
+    </aside>
+    <main className="sp-main">
+      <Workspace key={project.id} {...{desktop, project, tab, setTab, connect, update, initialError}} agentUrl={agentUrl ?? data.agentUrl}
+        remove={() => {update(undefined); reload(n => n + 1); setError('');}}/>
+    </main>
+    {token && <Token name={project.name} token={token} close={() => setToken('')}/>}
+  </div>;
+}
+
+export function Connect({desktop, root, clone = false, connect}: {
+  desktop?: Desktop; root: string; clone?: boolean;
+  connect: (setup: ProjectSetup, automatic: boolean, failure: string) => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const pick = folderPicker(desktop, busy, setBusy, setError);
+  return <form className="form-fields connect-form" onSubmit={async event => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true); setError('');
+    const data = new FormData(event.currentTarget);
+    try {
+      const setup = await post<ProjectSetup>('/projects', {name: data.get('name'), root, ...permissions(data),
+        clonePath: clone ? data.get('clonePath') : undefined});
+      const automatic = data.has('setupCodex');
+      let failure = '';
+      if (automatic) {
+        try {await installCodex('/projects/' + setup.project.id);}
+        catch (e) {failure = 'Project added. Codex setup failed. ' + errorMessage(e);}
+      }
+      connect(setup, automatic, failure);
+    } catch (e) {setError(errorMessage(e));} finally {setBusy(false);}
+  }}>
+    <code className="sp-original">{root}</code>
+    <label>Project name<input name="name" maxLength={100} required autoComplete="off"
+      defaultValue={root.split(/[\\/]/).filter(Boolean).at(-1)?.trim().slice(0, 100)}/></label>
+    {clone && <>
+      <RepositoryFolder required {...{busy, pick}}/>
+      <small>Choose an empty destination and verify the source before importing its lessons.</small>
+    </>}
+    <h2>Codex access</h2>
+    <div>
+      <label className="checkbox-field"><input name="setupCodex" type="checkbox" defaultChecked disabled={busy}
+        aria-describedby="setup-scope"/>Set up Codex Desktop</label>
+      <small id="setup-scope"><SetupScope/></small>
+    </div>
+    <Permissions/>
+    {error && <p role="alert">{error}</p>}
+    <div><button className="button primary" disabled={busy}>Connect project</button></div>
+  </form>;
+}
+
+export function Token({name, token, close}: {name: string; token: string; close: () => void}) {
+  return <Modal title="Save your project token now" onClose={() => {if (window.confirm('Close the token without confirming you saved it?')) close();}}>
+    <div className="form-fields">
+      <p>This token grants access to {name}. Store it in a secret manager. You can replace it later, but you cannot reveal it again.</p>
+      <label>ATLAS_PROJECT_TOKEN<input data-autofocus type="password" readOnly autoComplete="off" value={token} onFocus={e => e.target.select()}/></label>
+      <div className="sp-actions"><CopyButton text={token} label="Copy token"/>
+        <button className="button primary" onClick={close}>I’ve saved the token</button></div>
+    </div>
+  </Modal>;
+}
+
+function Workspace({desktop, project, update, remove, connect, tab, setTab, agentUrl, initialError, legacy = false}: {
+  legacy?: boolean;
   desktop?: Desktop;
   project: Project; update: (p: Project) => void; remove: () => void; connect: (s: ProjectSetup) => void;
   tab: Tab; setTab: (name: Tab) => void; agentUrl: string; initialError: string;
 }) {
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
   const base = '/projects/' + project.id;
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -241,9 +357,10 @@ function Workspace({desktop, project, update, remove, connect, tab, setTab, agen
     update(await post<Project>(base + '/options', {branch, pin, writable, autoContinue, ...patch}));
     setPreview(''); refresh(); setNotice('Project settings saved.');
   }
+  if (!mounted) return null;
   const confirmLabels = {
     rotate: ['Replace project token?', 'This immediately revokes the old manual token. Update any clients using that token after saving its replacement.', 'Replace token'],
-    delete: ['Delete project?', 'This revokes access and removes unmodified ATLAS entries from untracked Codex settings. Deleting the last connection can permanently delete its expertise repository. Clone it first if you need a backup. Your project folder stays in place.', 'Delete project data']
+    delete: ['Delete project?', 'This revokes access and removes unmodified ATLAS entries from untracked Codex settings. The folder and its .atlas records stay in place.', 'Delete project data']
   };
   return <div className="sp-page project-workspace">
     {createPortal(<div className="project-title">
@@ -262,8 +379,11 @@ function Workspace({desktop, project, update, remove, connect, tab, setTab, agen
     {['views','settings'].map((target,i) => createPortal(
       <nav aria-label={i ? 'Configuration' : 'Project views'}>{tabs.slice(i ? 4 : 0, i ? undefined : 4).map(([name, Icon]) =>
         <button key={name} disabled={busy} aria-current={tab === name ? 'page' : undefined} onClick={() => navigate(name)}>
-          <Icon size={17}/>{name}</button>)}</nav>, document.getElementById(target)!, target))}
+          <Icon size={17}/>{!legacy && name === 'Timeline' ? 'Checkpoints' : name}</button>)}</nav>, document.getElementById(target)!, target))}
     {data && !preview && !project.pin && <Compact base={base} name={project.name} head={data.head} refresh={() => {refresh(); setTab('Timeline');}}/>}
+    {!legacy && <p className="agent-context">{project.name} · {project.branch} · {project.pin || preview ?
+      'Historical checkpoint' : project.repositoryId ? 'Worktree linked to ' + (data?.repositoryPath || 'another folder') :
+        project.branch === 'main' ? 'Agent checkpoints for this folder' : 'Separate checkpoint branch'}</p>}
     {project.paused && <p className="sp-note">Agent access is paused. You can still inspect the repository here.</p>}
     {notice && <p role="status">{notice}</p>}
     {(error || loadError) && <p role="alert">{error || loadError}</p>}
@@ -285,11 +405,12 @@ function Workspace({desktop, project, update, remove, connect, tab, setTab, agen
         <div><button className="button primary" disabled={busy}>Save permissions</button></div>
       </form>
       <Attachments {...{desktop, base, revision, busy, refresh}}/>
-      <PortableLessons key={project.id} base={base} root={project.root}/>
+      {legacy && <PortableLessons key={project.id} base={base} root={project.root}/>}
       <section>
         <h2>Expertise repository</h2><p><code>{project.root}</code></p>
         {data?.repositoryPath && <>
-          <p>Clone this local Git repository to carry your expertise to another project folder. Review the history before sharing it.</p>
+          <p>Review the files and Git history before sharing. Agent checkpoints use their own Git references.
+            Commit changes under <code>.atlas</code> to record them on the folder timeline.</p>
           <label>Repository path<input readOnly value={data.repositoryPath} onFocus={e => e.currentTarget.select()}/></label>
           <label>Local branch head<input readOnly value={data.branches[data.branch]} onFocus={e => e.currentTarget.select()}/></label>
           {project.pin && <p>Codex is pinned to <code>{project.pin}</code>.</p>}
@@ -344,7 +465,7 @@ function Attachments({desktop, base, revision, busy, refresh}: {
       <button className="button secondary" disabled={busy || !data} onClick={() => setAction({mode: 'attach'})}>
         <Plus size={15}/>Attach expertise</button>
     </div>
-    <p>Agents can consult these exact checkpoints alongside local expertise. Changes apply only to this project folder.</p>
+    <p>Agents can consult these exact checkpoints alongside local expertise. Attachments stay on this device. Use Specialists to share a pinned dependency with the folder.</p>
     {error && <span role="alert">{error} Use Reload to check again.</span>}
     {!data && !error && <span role="status">Loading attachments…</span>}
     {data?.length === 0 && <small>No attachments yet.</small>}
@@ -452,7 +573,7 @@ function Connection({base, revision, busy, url, overview, rotate, configure}: {
     </section>}
     <section>
       <h2>Connection activity</h2>
-      <small>Activity reflects the last observed events. Review Timeline to see what Codex saved.</small>
+      <small>Activity reflects the last observed events. Review the checkpoint history to see what Codex saved.</small>
       {h && <dl className="health">
         {Object.entries({'Hook received': time(h.lastEvent), 'Hint issued': time(h.lastHint), 'Brief requested': time(h.lastOpen),
           'Checkpoint': time(h.lastCheckpoint), 'Pending': h.pending, 'Replayed': h.replayed}).map(([item, value]) =>

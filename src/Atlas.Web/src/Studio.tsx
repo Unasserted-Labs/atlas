@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ArrowUpRight, FileText, GitCompare, Link2, Plus, Search } from 'lucide-react';
 import { Directory, Evidence, LinkLesson, RecordEditor } from './Knowledge';
-import { kinds, short, time, useQuery, type Entry, type Overview, type Records } from './projectApi';
+import { byline, kinds, short, time, useQuery, type Entry, type Overview, type Records } from './projectApi';
 import { clip, unique, useHistory, useSnapshot } from './snapshot';
 import { Graph } from './Graph';
 import { Timeline, Compare, type Pair } from './Revisions';
@@ -71,10 +71,11 @@ export function Studio({base, data, root, locked, refresh, tab, setTab, setup, i
       <Directory topics={specialists} selected={specialist} select={scope}/>
       {tab === 'Explorer' && head !== 'empty' && <div className="lessons">
         <select aria-label="Filter by kind" value={kind} onChange={e => {filter({...filters,kind:e.target.value}); move(0); choose('');}}>
-          <option value="">All kinds</option>{kinds.map(k => <option key={k}>{k}</option>)}
+          <option value="">All kinds</option>
+          {Array.from(new Set([...kinds, ...records.map(r => r.kind)])).map(k => <option key={k}>{k}</option>)}
         </select>
         <label className="checkbox-field"><input type="checkbox" checked={includeHistory}
-          onChange={e => {filter({...filters,includeHistory:e.target.checked}); move(0); choose('');}}/>Include superseded lessons</label>
+          onChange={e => {filter({...filters,includeHistory:e.target.checked}); move(0); choose('');}}/>Include drafts and history</label>
         {results.map(r => <button key={r.id} title={r.text} aria-current={current?.id === r.id || undefined}
           onClick={() => choose(r.id)}><FileText size={14}/>{clip(r.text,28)}</button>)}
         <div className="sp-actions">
@@ -95,9 +96,10 @@ export function Studio({base, data, root, locked, refresh, tab, setTab, setup, i
       <div className="paper">
         <div className="sp-actions crumb"><small>Explorer　/　{specialist || current?.specialist || 'All lessons'}</small>{add}</div>
         {matches.error ? <p role="alert">{matches.error}</p> : !matches.data ? <p role="status">Reading checkpoint…</p> :
-          !current ? <p>No matching lessons at this checkpoint.</p> : selected && <article className="reader">
-            <h1>{selected.text}</h1>
-            <div className="byline"><b>{selected.kind}</b> · {selected.author} · {time(selected.created)}{!selected.active && ' · Superseded'}</div>
+          !current ? <p>No matching lessons at this checkpoint. To see proposals, select Include drafts and history.</p> : selected && <article className="reader">
+            <h1>{selected.title || selected.text}</h1>
+            <div className="byline"><b>{selected.kind}</b> · {byline(selected)}</div>
+            {selected.title && selected.title !== selected.text && <p>{selected.text}</p>}
             {query && <small>Matched {current.reason}</small>}
             {!checking && <>
               {selected.decision && <><h3>Decision</h3><p>{selected.decision} → {selected.outcome}</p></>}

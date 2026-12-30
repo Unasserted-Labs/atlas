@@ -40,16 +40,17 @@ int Run(string[] argv)
     var changes = new Contributions(root, sources: adapters.Sources);
     var query = new Query(root, sources: adapters.Sources);
     var events = new Events(root);
+    var store = new Store(root);
     T Input<T>() where T : class
     {
-        var data = new char[65537];
+        var data = new char[1024 * 1024 + 1];
         var length = Console.In.ReadBlock(data, 0, data.Length);
-        if (length == data.Length) throw new InvalidDataException("Input exceeds 64 Ki characters.");
+        if (length == data.Length) throw new InvalidDataException("Input exceeds 1 Mi characters.");
         return JsonSerializer.Deserialize<T>(data.AsSpan(0, length), json)
             ?? throw new InvalidDataException("Provide a JSON object on stdin.");
     }
     void Print(object data) => Console.WriteLine(JsonSerializer.Serialize(data, json));
-    void Receipt(Lesson l) => Print(new { lesson = l, version = Store.Version(l) });
+    void Receipt(Lesson l) => Print(new { lesson = l, version = l.Id.Contains('#') ? null : Store.Version(l) });
     if (argv is [] or ["--help"] or ["help"])
     {
         Console.WriteLine("""
@@ -58,9 +59,16 @@ int Run(string[] argv)
                 Create .atlas and create or reuse local Git history. By default, add instructions
                 to AGENTS.md and an existing CLAUDE.md. Select one guide or skip both.
             agent                                    one normalized host event on stdin
-            context [--task TEXT] [--budget BYTES]
+            context [--task TEXT] [--budget BYTES] [--specialist ID] [--fact KEY=VALUE]...
+            specialist list | specialist save [VERSION]    read specialist JSON on stdin to save
+            dependency list | dependency remove ALIAS [--expect DIGEST]
+            dependency add ALIAS DIRECTORY REV [SPECIALIST_ID]
+            dependency update ALIAS DIRECTORY REV [SPECIALIST_ID] [--expect DIGEST]
+                Copy reviewed records from a local Git snapshot. Without an ID, add copies all
+                specialists and update keeps the current selection.
+                Review the vendored Markdown and commit it with the rest of .atlas.
             search TERM | inspect ID | history [ID]
-            Add --at REV last to context, search, inspect, audit or verify for a committed snapshot.
+            Add --at REV last to context, search, inspect, audit, verify or list for a committed snapshot.
             contribute [--accept]                    read a JSON proposal from stdin
             amend VERSION [--accept]                 replace by ID from stdin
             review ID STATUS VERSION                 explicitly set a new state
@@ -79,6 +87,25 @@ int Run(string[] argv)
             string[] guides = guide != null ? [guide] : argv.Length == 1 ? Guidance.DefaultGuides(root) : [];
             var state = Guidance.Initialize(root, guides, guide == null);
             Print(new { schema = 1, state.History, state.InitialCommit, state.Warning, guide, guides });
+            return 0;
+        case ["specialist", "save"] or ["specialist", "save", _]:
+            var specialist = Input<Specialist>();
+            store.SaveSpecialist(specialist, argv.Length == 3 ? argv[2] : null);
+            Print(new { specialist, version = Store.Version(specialist) });
+            return 0;
+        case ["dependency", "add" or "update" or "remove", var alias, .. var options]:
+            string? expected = null;
+            if (options is [.. var prefix, "--expect", var digest])
+            {
+                options = prefix;
+                expected = digest;
+            }
+            if (argv[1] == "remove" && options.Length == 0)
+                store.RemoveDependency(alias, expected);
+            else if (argv[1] != "remove" && options.Length is 2 or 3)
+                Print(store.AddDependency(alias, options[0], options[1],
+                    options.Length == 3 ? options[2] : null, argv[1] == "update", expected));
+            else return Usage();
             return 0;
         case ["agent"]:
             Print(Input<AgentEvent>().Handle(query, changes, events));
@@ -124,18 +151,34 @@ int Run(string[] argv)
     }
     switch (argv)
     {
+        case ["specialist", "list"]:
+            Print(query.Specialists(at).Select(s => new
+            {
+                specialist = s, version = s.Id.Contains('#') ? null : Store.Version(s)
+            }));
+            return 0;
+        case ["dependency", "list"]:
+            Print(query.Dependencies(at));
+            return 0;
         case ["context", .. var flags]:
+            var facts = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            string? selected = null;
             string? task = null;
             int? budget = null;
             while (flags is [var flag, var value, .. var tail])
             {
                 if (flag == "--task" && task == null) task = value;
+                else if (flag == "--specialist" && selected == null) selected = value;
+                else if (flag == "--fact" && value.Split('=', 2) is [var fact, var answer])
+                {
+                    if (!facts.TryAdd(fact, answer)) throw new InvalidDataException("Specify each fact once.");
+                }
                 else if (flag == "--budget" && budget == null && int.TryParse(value, out var size) && size >= 0) budget = size;
                 else return Usage();
                 flags = tail;
             }
             if (flags.Length != 0) return Usage();
-            Console.Write(query.Context(task ?? "", budget ?? 4096, at));
+            Console.Write(query.Context(task ?? "", budget ?? 4096, at, facts, selected));
             return 0;
         case ["inspect", var name]:
             Receipt(query.All(at).SingleOrDefault(l => l.Id == name) ?? throw new InvalidDataException("Unknown record."));

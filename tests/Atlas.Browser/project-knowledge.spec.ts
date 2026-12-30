@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test, openTools } from './folder';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,13 +19,12 @@ test('project history, corrections, read-only pins and branches are usable with 
     const created = await request.post('/api/projects', {data: {name: 'Importer', root: cwd}});
     expect(created.ok()).toBeTruthy();
     url = '/api/projects/' + (await created.json()).project.id;
-    await page.goto('/?legacy=1');
-    await button('Importer').click();
+    await openTools(page, cwd);
     await button('Add lesson').click();
     await field('Specialist').fill('Inventory');
     await page.getByRole('textbox', {name: 'Lesson', exact: true}).fill(original);
     await field('Checkpoint summary').fill('Initial experiment');
-    await button('Save checkpoint').click();
+    await button('Accept and save checkpoint').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(original, {exact: true})).toBeVisible();
     await button('View evidence').click();
@@ -34,7 +34,7 @@ test('project history, corrections, read-only pins and branches are usable with 
     await field('Applies when').fill('Paged import');
     await field('How to verify').fill('Run importer test 2');
     await field('Checkpoint summary').fill('Correct the importer decision');
-    await button('Save checkpoint').click();
+    await button('Accept and save checkpoint').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByText(revised, {exact: true})).toBeVisible();
     await expect(page.getByText(original)).toHaveCount(0);
@@ -45,14 +45,14 @@ test('project history, corrections, read-only pins and branches are usable with 
     await button('Previous lesson').click();
     await expect(page.getByRole('dialog')).toContainText(original);
     await button('Close dialog').click();
-    await button('Timeline').click();
+    await button('Checkpoints').click();
     await page.getByRole('article').filter({hasText: 'Initial experiment'}).getByText('Inspect checkpoint').click();
     await expect(page.getByText(original)).toBeVisible();
     await expect(page.getByText(revised)).toHaveCount(0);
     await button('Pin for Codex').click();
     await expect(button('Unpin and return to branch')).toBeVisible();
     await page.reload();
-    await button('Importer').click();
+    await button('Agent tools').click();
     await expect(page.getByText(original)).toBeVisible();
     await expect(button('Add lesson')).toHaveCount(0);
     await button('Unpin and return to branch').click();
@@ -67,7 +67,7 @@ test('project history, corrections, read-only pins and branches are usable with 
     await button('Add lesson').click();
     await field('Specialist').fill('Verification');
     await field('Lesson').fill('Alternative pagination check.');
-    await button('Save checkpoint').click();
+    await button('Accept and save checkpoint').click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await expect(page.getByRole('article').getByText('Alternative pagination check.')).toBeVisible();
     await field('Expertise branch').selectOption('main');
@@ -75,7 +75,7 @@ test('project history, corrections, read-only pins and branches are usable with 
     await expect(field('Expertise branch')).toHaveValue('main');
     await expect(page.getByText(revised)).toBeVisible();
     await expect(page.getByText('Alternative pagination check.')).toHaveCount(0);
-    await button('Timeline').click();
+    await button('Checkpoints').click();
     await page.getByRole('article').first().getByText('View changes').click();
     await expect(page.getByRole('dialog')).toContainText('Inventory');
     await button('Close dialog').click();
@@ -89,25 +89,37 @@ test('project history, corrections, read-only pins and branches are usable with 
     await button('Project settings').click();
     const repositoryPath = await field('Repository path').inputValue();
     expect(repositoryPath).toBeTruthy();
-    await button('Add project').click();
+    await button('Open folder').click();
+    let copied: string | undefined;
     const other = mkdtempSync(join(tmpdir(), 'atlas-clone-'));
     try {
-      await field('Project name').fill('Portable copy');
-      await field('Project folder').fill(other);
+      await field('Folder path').fill(other);
+      await page.getByRole('dialog').getByRole('button',{name:'Open folder',exact:true}).click();
       await page.getByText('Start from an existing expertise repository').click();
+      await field('Project name').fill('Portable copy');
       await field('Local path to trusted expertise repository').fill(repositoryPath);
+      const registration = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
       await button('Connect project').click();
+      copied = '/api/projects/' + (await (await registration).json()).project.id;
+      await expect(button('Switch folder')).toHaveAttribute('title',other);
+      await button('Codex Desktop').click();
       await expect(page.getByRole('heading', {name:'MCP and hooks installed'})).toBeVisible();
       await button('Explorer').click();
       await expect(page.getByRole('heading', {name:'Portable copy'})).toBeVisible();
-      await expect(button('Worktree')).toHaveCount(0);
+      await expect(page.getByText('Source revision changed. Recheck this lesson.')).toBeVisible();
       await page.getByRole('button', {name: /^Shipping/}).click();
       await expect(page.getByRole('article')).toContainText(revised);
       await button('Project settings').click();
       await button('Delete project').click();
       await button('Delete project data').click();
+      await expect(button('Connect project')).toBeVisible();
+      copied = undefined;
+      await button('Switch folder').click();
+      await page.getByRole('navigation',{name:'Folders'}).getByRole('button').filter({hasText:cwd}).click();
+      await button('Agent tools').click();
       await expect(page.getByRole('heading', {name:'Importer'})).toBeVisible();
     } finally {
+      if (copied) await request.post(copied + '/delete', {data:{}});
       rmSync(other, {recursive: true, force: true});
     }
   } finally {
@@ -130,8 +142,7 @@ test('a child stays underneath its parent across directory pages', async ({page,
     }));
     const saved = await request.post(base + '/checkpoint', {data: {expectedHead: 'empty', retryKey: 'tree', changes}});
     expect(saved.ok()).toBeTruthy();
-    await page.goto('/?legacy=1');
-    await page.getByRole('button', {name: 'Hierarchy', exact: true}).click();
+    await openTools(page, root);
     const parent = page.getByRole('button', {name: /^Subject 00/}).locator('..');
     await parent.getByRole('button', {name: /^Subject 13/}).click();
     await expect(page.getByRole('article')).toHaveCount(1);

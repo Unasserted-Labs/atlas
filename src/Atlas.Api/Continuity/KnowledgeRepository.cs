@@ -1,6 +1,7 @@
 using System.Text.Json;
+using Atlas.Portable;
 using System.Text.Json.Serialization;
-using static Atlas.Api.Continuity.GitExpertiseStore;
+using static Atlas.Api.Continuity.FolderJournal;
 
 namespace Atlas.Api.Continuity;
 
@@ -25,7 +26,7 @@ public sealed record KnowledgeRecord(string Id, string Specialist, string Kind, 
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] Dictionary<string, string[]>? When = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Origin = null,
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? Status = null,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? MissingFacts = null);
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? MissingFacts = null, string? ReviewStatus = null, string? Scope = null, string? Title = null);
 public sealed record KnowledgeTopic(string Name, string Description, string[] Aliases, string[] Paths,
     string? Parent, string Revision, int Count, string Id);
 public sealed record KnowledgeCommit(string Id, string[] Parents, DateTime Created, string Author, string Summary, GitState Git);
@@ -41,15 +42,17 @@ internal sealed partial class KnowledgeRepository
     private static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
     private readonly string directory;
     private readonly string project;
-    private readonly GitExpertiseStore gitStore;
+    private readonly FolderJournal gitStore;
     public string RepositoryPath { get; }
 
-    public KnowledgeRepository(string directory, string projectId)
+    public KnowledgeRepository(string directory, string projectId, string? folder = null, Action<string>? prepare = null)
     {
         this.directory = directory;
         project = projectId;
-        RepositoryPath = Path.Combine(directory, "expertise.git");
-        gitStore = new(RepositoryPath);
+        root = folder;
+        prepareGit = prepare;
+        RepositoryPath = folder ?? Path.Combine(directory, "snapshot.git");
+        gitStore = new(RepositoryPath, root != null);
     }
 
     private FileStream Lease()
@@ -60,60 +63,35 @@ internal sealed partial class KnowledgeRepository
     }
 
     public void Initialize() => gitStore.Initialize();
-    public Dictionary<string,string> Branches() => gitStore.Branches();
+    public Dictionary<string,string> Branches() => Current();
     public string Head(string branch) => Branches().GetValueOrDefault(branch) ?? throw AtlasProblem.NotFound("Branch");
 
     public void Import(string clonePath)
     {
         using var lease = Lease();
         if (Branches().Values.Any(b => b != Empty)) throw AtlasProblem.Conflict("Use a fresh project for import.");
-        gitStore.Fetch(clonePath);
-        if (Head("main") == Empty) throw AtlasProblem.Invalid("Choose an ATLAS repository with a main checkpoint.");
-        foreach (var (name, id) in Branches())
-        {
-            BranchName(name);
-            _ = At(id);
-        }
-    }
-
-    private Snapshot At(string head)
-    {
-        if (head == Empty) return new(new(1, DateTime.UnixEpoch, "", "", new(null,null,null)), [], [], []);
-        var files = gitStore.Read(head);
+        if (root == null) throw AtlasProblem.Invalid("Choose an empty working folder.");
+        if (Store.IsDirectory(Path.Join(root, ".atlas")))
+            throw AtlasProblem.Invalid("Import into a folder without existing expertise.");
+        // Validate every imported branch in isolation before touching the destination.
+        var stage = new FolderJournal(Path.Join(directory, "import.git"));
+        stage.Initialize();
         try
         {
-            var snapshot = new Snapshot(LibraryText.Decode<Checkpoint>(files["checkpoint.json"].Content), [], [], files);
-            if (snapshot.Info.Format is not (1 or 2) || snapshot.Info.Git == null || snapshot.Info.Summary == null)
-                throw AtlasProblem.Invalid("Unsupported expertise checkpoint.");
-            foreach (var (name, entry) in files)
+            stage.Fetch(clonePath);
+            var refs = stage.Branches();
+            if (refs["main"] == Empty) throw AtlasProblem.Invalid("Choose a clone with a main checkpoint.");
+            foreach (var (name, pin) in refs)
             {
-                if (name == "checkpoint.json") continue;
-                if (name.StartsWith("specialists/", StringComparison.Ordinal))
-                {
-                    var t = LibraryText.Decode<Topic>(entry.Content);
-                    if (!Guid.TryParseExact(t.Id, "N", out _) || name != $"specialists/{t.Id}.json"
-                        || t.Records == null || t.Paths == null || t.Aliases == null || t.Description == null
-                        || t.Records.Concat(t.Paths).Concat(t.Aliases).Any(string.IsNullOrWhiteSpace))
-                        throw AtlasProblem.Invalid("Invalid specialist.");
-                    Label(t.Name);
-                    snapshot.Topics.Add(t.Id, t);
-                }
-                else
-                {
-                    var lesson = LibraryText.Decode<KnowledgeRecord>(entry.Content);
-                    if (!Guid.TryParseExact(lesson.Id, "N", out _) || name != $"lessons/{lesson.Id}.json"
-                        || lesson.Text == null || lesson.Kind == null || lesson.Sources == null || lesson.Sources.Any(string.IsNullOrWhiteSpace))
-                        throw AtlasProblem.Invalid("Invalid lesson.");
-                    snapshot.Lessons.Add(lesson.Id, lesson);
-                }
+                BranchName(name);
+                _ = Decode(stage.Read(pin));
             }
-            Validate(snapshot);
-            return snapshot;
+            var current = stage.Read(refs["main"]).ToDictionary(x => x.Key, x => x.Value.Content);
+            EnsureStore();
+            gitStore.Fetch(Path.Join(directory, "import.git"));
+            PublishFiles("main", Empty, refs["main"], [], current, import: true);
         }
-        catch (Exception e) when (e is JsonException or InvalidDataException or ArgumentException)
-        {
-            throw AtlasProblem.Invalid("Invalid expertise files. Choose a repository produced by ATLAS.");
-        }
+        finally { ProjectRegistry.RemoveTree(Path.Join(directory, "import.git")); }
     }
 
     public string Resolve(string? pin, string? ceiling = null)
@@ -180,7 +158,7 @@ internal sealed partial class KnowledgeRepository
                 throw AtlasProblem.Invalid("Computed fields cannot be stored.");
             if (snapshot.Info.Format < 2 && IsStructured(lesson))
                 throw AtlasProblem.Invalid("Structured lessons require expertise format 2.");
-            Applicability.Validate(lesson);
+            if (lesson.ReviewStatus == null) Applicability.Validate(lesson);
             if (lesson.Supersedes != null && !replacements.TryAdd(lesson.Supersedes, lesson.Id))
                 throw AtlasProblem.Invalid("Conflicting corrections.");
             var path = new HashSet<string>();
@@ -272,13 +250,6 @@ internal sealed partial class KnowledgeRepository
         };
     }
 
-    private static IEnumerable<(string Path, object Value)> Files(Snapshot snapshot)
-    {
-        yield return ("checkpoint.json", snapshot.Info);
-        foreach (var topic in snapshot.Topics.Values) yield return ($"specialists/{topic.Id}.json", topic);
-        foreach (var lesson in snapshot.Lessons.Values) yield return ($"lessons/{lesson.Id}.json", lesson);
-    }
-
     public CheckpointResult Commit(string branch, string author, GitState git, CheckpointRequest request)
     {
         var changes = request.Changes ?? [];
@@ -314,10 +285,12 @@ internal sealed partial class KnowledgeRepository
         // Older ATLAS readers must reject scoped checkpoints instead of silently ignoring conditions.
         if (snapshot.Lessons.Values.Any(IsStructured)) snapshot = snapshot with { Info = info with { Format = 2 } };
         Validate(snapshot);
-        var result = new CheckpointResult(gitStore.Write(head, summary, snapshot.Files, Files(snapshot)), false);
+        var files = Files(snapshot);
+        EnsureStore();
+        var result = new CheckpointResult(gitStore.Write(head, summary, snapshot.Files, files), false);
         // Prepare locally first. After a crash only a receipt reachable from this branch is a successful write.
         AtlasData.WritePrivate(receipt, LibraryText.Encode(new Receipt(fingerprint, result)));
-        gitStore.Publish(branch, head, result.Head);
+        PublishFiles(branch, head, result.Head, snapshot.Files, files);
         return result;
     }
 }

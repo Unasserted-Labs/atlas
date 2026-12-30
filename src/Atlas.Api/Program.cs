@@ -1,6 +1,7 @@
 using Atlas.Api.Continuity;
 using Atlas.Api.Hosting;
 
+if (args is ["migrate", ..]) { Environment.ExitCode = MigrationCommand.Run(args); return; }
 if (args is ["init" or "rotate" or "store" or "attach" or "attachments" or "detach" or "--local-mcp", ..])
 {
     Environment.ExitCode = await Headless.RunAsync(args);
@@ -17,7 +18,7 @@ if (args is ["--project-mcp"] or ["--project-mcp", "--session", _])
     return;
 }
 var launch = LocalLaunchOptions.Parse(args);
-if (launch.ShowHelp) { Console.WriteLine(LocalAppHost.Help); Console.WriteLine(Headless.Help); return; }
+if (launch.ShowHelp) { Console.WriteLine(LocalAppHost.Help); Console.WriteLine(Headless.Help); Console.WriteLine(MigrationCommand.Help); return; }
 await AtlasHost.Build(launch).RunAsync();
 
 public partial class Program { }

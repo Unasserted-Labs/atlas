@@ -127,7 +127,7 @@ function Repair({task,done}: {task:Task;done:Done}) {
         } catch {fail('Enter a project-relative path.');}
       }}><FolderOpen size={16}/>Browse</button>}
     </div></div>
-    <small>Saves a correction for every linked specialist. The original checkpoint remains available.</small>
+    <small>Accepts a correction for every linked specialist. The original checkpoint remains available.</small>
     {error && <p role="alert">{error}</p>}
     <div className="sp-actions"><button type="button" disabled={busy} onClick={() => done(false)}>Later</button>
       <button className="button primary" disabled={busy}>Update link</button></div>

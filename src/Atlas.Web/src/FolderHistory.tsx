@@ -35,23 +35,31 @@ export function FolderHistory({base, refresh, inspect}: Props & {inspect: (commi
 const labels: Record<keyof Lesson, string> = {
   id: 'Record ID', title: 'Title', status: 'Status', kind: 'Kind', scope: 'Scope', body: 'Reason and limits',
   evidence: 'Evidence', key: 'Decision key', choice: 'Choice', origin: 'Origin', path: 'Source path',
-  revision: 'Source revision', eventId: 'Event ID',
+  revision: 'Source revision', eventId: 'Event ID', specialists: 'Specialists', supersedes: 'Supersedes',
+  when: 'Required facts', sources: 'Sources', limitations: 'Limitations', appliesWhen: 'Applies when',
+  check: 'How to verify', author: 'Author', created: 'Created', dirty: 'Uncommitted changes', sourceOrigin: 'Source origin',
 };
+
+function display(value: Lesson[keyof Lesson]) {
+  if (value == null) return '—';
+  if (Array.isArray(value)) return value.join('\n');
+  return typeof value === 'string' ? value : JSON.stringify(value, null, 2);
+}
 
 export function CompareRecord({base, refresh, before, at}: Props & {before: Lesson; at: string}) {
   const {data, error} = useQuery<{records: VersionedLesson[]}>(base + '/open', {id: before.id}, refresh);
   if (error) return <p role="alert">{error}</p>;
   if (!data) return <p role="status">Reading working files…</p>;
   const after = data.records.find(r => r.lesson.id === before.id)?.lesson;
-  const changed = (Object.keys(labels) as (keyof Lesson)[]).filter(k => (before[k] ?? '') !== (after?.[k] ?? ''));
+  const changed = (Object.keys(labels) as (keyof Lesson)[]).filter(k => display(before[k]) !== display(after?.[k]));
   return <div className="record-comparison">
     <h2><GitCompare size={18}/>Changes since <code>{short(at)}</code></h2>
     {!after && <p>This record is absent from the working files.</p>}
     {!changed.length && <p>No changes to this record.</p>}
     {changed.map(k => <div className="record-change" key={k}>
       <h3>{labels[k]}</h3>
-      <div><small>Commit · {short(at)}</small><del>{before[k] ?? '—'}</del></div>
-      <div><small>Working files</small><ins>{after?.[k] ?? '—'}</ins></div>
+      <div><small>Commit · {short(at)}</small><del>{display(before[k])}</del></div>
+      <div><small>Working files</small><ins>{display(after?.[k])}</ins></div>
     </div>)}
   </div>;
 }

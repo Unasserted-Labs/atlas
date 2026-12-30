@@ -12,6 +12,7 @@ internal static class FolderEndpoints
     internal static void MapFolders(this WebApplication app)
     {
         var group = app.MapGroup("/api/folders");
+        group.MapTools();
         group.MapGet("", (FolderBookmarks folders) => folders.List());
         group.MapPost("", (FolderBookmarks folders, Select input) => folders.Add(input.Root, input.Initialize));
         group.MapPost("/{id}/remove", (FolderBookmarks folders, string id) => folders.Remove(id));
@@ -39,7 +40,7 @@ internal static class FolderEndpoints
             FolderBookmarks.CheckHistoryRoot(root);
         }
         var (records, findings) = new Query(root).Inspect(input.Search ?? "", input.At);
-        var matches = records.Where(r => (input.Id == null || r.Id == input.Id) &&
+        var matches = records.Where(r => !r.Id.Contains('#') && (input.Id == null || r.Id == input.Id) &&
             (input.Status == null || r.Status == input.Status)).ToArray();
         return new
         {

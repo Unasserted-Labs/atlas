@@ -25,7 +25,7 @@ function Application() {
 
   return legacy
     ? <Projects {...{desktop, loaded}} back={switchView}/>
-    : <Folders {...{desktop, loaded}} legacy={switchView}/>;
+    : <Folders {...{desktop, loaded}}/>;
 }
 
 ReactDOM.createRoot(document.getElementById('root')!).render(

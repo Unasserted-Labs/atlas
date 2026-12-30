@@ -11,6 +11,7 @@ public static class ProjectEndpoints
     public static void MapProjects(this WebApplication app)
     {
         var group = app.MapGroup("/api/projects");
+        app.MapGet("/api/migrations", (ProjectRegistry projects) => projects.MigrationSources());
         KnowledgeEndpoints.MapOwner(group);
         PortableEndpoints.MapOwner(group);
         group.MapGet("/{id}/attachments", (string id, ProjectRegistry projects) => projects.ListAttachments(id));

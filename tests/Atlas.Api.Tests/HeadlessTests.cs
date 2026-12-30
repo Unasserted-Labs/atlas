@@ -79,6 +79,11 @@ public sealed class HeadlessTests
             Assert.All(responses, response => Assert.Contains("empty", response));
             var receipt = await Call(second, "atlas_contribute", save);
             Assert.Equal(receipt, await Call(first, "atlas_contribute", save));
+            var draft = await Call(first, "atlas_context", query);
+            Assert.Contains("proposed", draft);
+            Assert.DoesNotContain("Preserve stock.", draft);
+            var lesson = Assert.Single(new Atlas.Portable.Store(root).ReadAll());
+            new Atlas.Portable.Contributions(root).Review(lesson.Id, "accepted", Atlas.Portable.Store.Version(lesson));
             Assert.Contains("Preserve stock.", await Call(first, "atlas_context", query));
             await using (var misplaced = await Connect(config with { Cwd = other }))
                 await Call(misplaced, "atlas_context", query, rejected: true);
@@ -95,7 +100,7 @@ public sealed class HeadlessTests
             await Call(first, "atlas_context", query, rejected: true);
             await using var rotated = await Connect(replacement);
             Assert.Contains("Preserve stock.", await Call(rotated, "atlas_context", query));
-            Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+            Assert.Equal("accepted", Assert.Single(new Atlas.Portable.Store(root).ReadAll()).Status);
             Assert.Empty(Directory.EnumerateFileSystemEntries(other));
         }
         finally { AtlasFactory.RemoveFixture(fixture); }

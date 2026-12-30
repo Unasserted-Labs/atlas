@@ -1,7 +1,8 @@
 using Atlas.Adapters.Git;
+using Atlas.Portable;
 using Atlas.Search;
 using System.Text;
-using static Atlas.Api.Continuity.GitExpertiseStore;
+using static Atlas.Api.Continuity.FolderJournal;
 
 namespace Atlas.Api.Continuity;
 
@@ -15,12 +16,17 @@ internal sealed partial class KnowledgeRepository
 {
     // One disposable projection per repository. A pin change rebuilds from that exact manifest.
     private sealed record View(string Head, Checkpoint Info, KnowledgeTopic[] Directory, KnowledgeRecord[] Records,
-        KeywordIndex Keywords, ILookup<string, KnowledgeRecord> Decisions, bool Structured);
+        KeywordIndex Keywords, ILookup<string, KnowledgeRecord> Decisions, bool Structured, SourceView[] Pins);
     private View? cached;
     private View Index(string head)
     {
         if (cached?.Head == head) return cached;
         var snapshot = At(head);
+        return cached = BuildView(head, snapshot);
+    }
+
+    private static View BuildView(string head, Snapshot snapshot)
+    {
         var topics = snapshot.Topics;
         var records = new List<KnowledgeRecord>();
         var directory = new List<KnowledgeTopic>();
@@ -29,22 +35,24 @@ internal sealed partial class KnowledgeRepository
         foreach (var t in topics.Values.OrderBy(t => t.Name, Names))
         {
             var items = t.Records.Select(id => snapshot.Lessons[id] with { Id = id, Specialist = t.Name }).ToArray();
-            var replaced = items.Select(x => x.Supersedes).OfType<string>().ToHashSet();
+            var replaced = items.Where(x => x.Active).Select(x => x.Supersedes).OfType<string>().ToHashSet();
             directory.Add(new(t.Name, t.Description, t.Aliases, t.Paths, t.ParentId == null ? null : topics[t.ParentId].Name,
-                snapshot.Files[$"specialists/{t.Id}.json"].Oid, items.Length - replaced.Count, t.Id));
+                TopicRevision(t, snapshot), items.Count(r => r.Active && !replaced.Contains(r.Id)), t.Id));
             metadata[t.Name] = string.Join(' ', [t.Name, t.Description, ..t.Aliases, ..t.Paths]);
             foreach (var item in items)
             {
-                search[item.Id] = string.Join(' ', [item.Text, item.Basis, item.Limitations, item.AppliesWhen, item.Check, item.Decision, item.Outcome, ..item.Sources]);
-                records.Add(item with { Active = !replaced.Contains(item.Id) });
+                search[item.Id] = string.Join(' ', [item.Title, item.Text, item.Basis, item.Limitations, item.AppliesWhen, item.Check, item.Decision, item.Outcome, ..item.Sources]);
+                records.Add(item with { Active = item.Active && !replaced.Contains(item.Id) });
             }
         }
         var ordered = records.AsEnumerable().Reverse().OrderByDescending(r => r.Created).ToArray();
-        var decisions = ordered.Where(r => r.Active && r.Decision != null).DistinctBy(r => r.Id)
-            .ToLookup(r => r.Decision!, Names);
-        return cached = new(head, snapshot.Info, [..directory], ordered, new(search, metadata, RepositoryTerms.IgnorePart), decisions,
-            ordered.Any(IsStructured));
+        var decisions = ordered.Where(r => r.Active && r.ReviewStatus == "accepted" && r.Decision != null).DistinctBy(r => r.Id)
+            .ToLookup(DecisionGroup, Names);
+        return new(head, snapshot.Info, [..directory], ordered, new(search, metadata, RepositoryTerms.IgnorePart), decisions,
+            ordered.Any(IsStructured), Dependencies(snapshot));
     }
+    private static string TopicRevision(Topic topic, Snapshot snapshot) =>
+        LibraryText.Hash(LibraryText.Encode(new { topic, Records = topic.Records.Select(id => snapshot.Lessons[id]) }));
     public string? Revision(string head) => At(head).Info.Git.Revision;
 
     public object Open(string head, Project p, GitState git, object health)
@@ -136,7 +144,7 @@ internal sealed partial class KnowledgeRepository
     {
         var r = hit.Record;
         return new { r.Id, r.Specialist, r.Kind, Text = LibraryText.Clip(r.Text, 240),
-            r.Active, r.Supersedes, r.Created, hit.Reason };
+            r.Active, r.ReviewStatus, r.Supersedes, r.Created, hit.Reason };
     }
 
     public object Search(string head, KnowledgeQuery q, bool expand, string? root = null, string? sourceRevision = null,
@@ -168,8 +176,7 @@ internal sealed partial class KnowledgeRepository
         {
             var before = a.Topics.GetValueOrDefault(id);
             var after = b.Topics.GetValueOrDefault(id);
-            var path = $"specialists/{id}.json";
-            if (a.Files.GetValueOrDefault(path)?.Oid == b.Files.GetValueOrDefault(path)?.Oid) continue;
+            if (before != null && after != null && TopicRevision(before, a) == TopicRevision(after, b)) continue;
             var name = after?.Name ?? before!.Name;
             yield return before == null ? $"+ {name}" : after == null ? $"- {name}" : $"~ {before.Name} → {name}";
             foreach (var record in (after?.Records ?? []).Except(before?.Records ?? []))
@@ -177,6 +184,9 @@ internal sealed partial class KnowledgeRepository
                 var item = b.Lessons[record];
                 yield return $"+ {name} / {item.Kind} {record} {LibraryText.Clip(item.Text, 200)}" + (item.Supersedes == null ? "" : $" supersedes {item.Supersedes}");
             }
+            foreach (var record in (before?.Records ?? []).Intersect(after?.Records ?? []))
+                if (a.Files[LessonFile(record)].Oid != b.Files[LessonFile(record)].Oid)
+                    yield return $"~ {name} / {record} {b.Lessons[record].ReviewStatus}";
             foreach (var record in (before?.Records ?? []).Except(after?.Records ?? []))
                 yield return $"- {name} / {record}";
         }
@@ -186,7 +196,7 @@ internal sealed partial class KnowledgeRepository
         gitStore.History(head, q.Offset, q.Limit + 1).Select(line =>
         {
             var ids = line.Split(' ');
-            var info = gitStore.Metadata<Checkpoint>(ids[0]);
+            var info = At(ids[0]).Info;
             return new KnowledgeCommit(ids[0], ids[1..], info.Created, info.Author, info.Summary, info.Git);
         });
 

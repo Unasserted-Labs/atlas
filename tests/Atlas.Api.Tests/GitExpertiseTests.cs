@@ -36,15 +36,17 @@ public sealed partial class ProjectContinuityTests
         var linked = await Save(pin, "add", new("Shipping", "link", "", Parent: "Inventory", LinkId: original));
         var tip = await Save(linked, "fix", new("Inventory", "correction", "Cap both sides once", Supersedes: original));
         var repo = (await KnowledgeCall(owner, path + "/open", new { })).GetProperty("repositoryPath").GetString()!;
-        Assert.Equal(tip, ExpertiseGit(repo, "rev-parse", "refs/heads/main"));
-        Assert.Equal("3", ExpertiseGit(repo, "rev-list", "--count", "main"));
+        Assert.Equal(tip, ExpertiseGit(repo, "for-each-ref", "--format=%(objectname)", "refs/atlas"));
+        Assert.Equal("3", ExpertiseGit(repo, "rev-list", "--count", tip));
         Assert.Equal(before, File.ReadAllBytes(Path.Join(first.Project.Root, ".git", "HEAD")));
         Assert.False(File.Exists(Path.Join(first.Project.Root, ".git", "index")));
         var clone = Path.Join(directory, "copy");
-        ExpertiseGit(directory, "clone", "--no-local", repo, clone);
+        ExpertiseGit(directory, "init", "-b", "main", clone);
+        ExpertiseGit(clone, "fetch", "--no-tags", repo, tip);
+        ExpertiseGit(clone, "reset", "--hard", "FETCH_HEAD");
         var files = ExpertiseGit(clone, "ls-files").Split('\n');
-        Assert.Equal(5, files.Length);
-        Assert.Equal(2, files.Count(p => p.StartsWith("lessons/")));
+        Assert.Equal(6, files.Length);
+        Assert.Equal(2, files.Count(p => p.StartsWith(".atlas/records/")));
         foreach (var file in files)
         {
             var json = File.ReadAllText(Path.Join(clone, file.TrimEnd()));
@@ -53,7 +55,7 @@ public sealed partial class ProjectContinuityTests
             Assert.DoesNotContain(first.Project.Id, json);
         }
         await KnowledgeCall(owner, path + "/delete", new { });
-        Assert.False(Directory.Exists(repo));
+        Assert.Equal(2, new Atlas.Portable.Store(repo).ReadAll().Count);
         var root = Directory.CreateDirectory(Path.Join(directory, "next")).FullName;
         ExpertiseGit(root, "init", "-b", "main");
         var next = await KnowledgeCall(owner, "/api/projects", new { name = "Fresh", root, clonePath = clone });

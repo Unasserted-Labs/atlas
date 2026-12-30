@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using Atlas.Portable;
 using System.Text;
 using System.Text.Json;
 
@@ -23,7 +24,7 @@ public sealed partial class ProjectRegistry(AtlasData settings)
     public const string Prefix = "atlas_project_";
     private sealed record Entry(Project Project, string Digest, string? CodexBlock = null, StoredAttachment[]? Stores = null);
     private readonly object gate = new();
-    private readonly string directory = Path.Combine(settings.DataDirectory, "projects");
+    private readonly string directory = Path.Combine(settings.DataDirectory, "connections");
     private string Registry => Path.Combine(directory, "bindings.json");
 
     private Entry[] Load() => File.Exists(Registry)
@@ -35,6 +36,25 @@ public sealed partial class ProjectRegistry(AtlasData settings)
         AtlasData.WritePrivate(Registry, JsonSerializer.Serialize(entries));
     }
     private static byte[] Hash(string token) => SHA256.HashData(Encoding.UTF8.GetBytes(token));
+
+    // v0.5 registrations cannot imply permission to edit a shared folder.
+    internal object MigrationSources()
+    {
+        var old = Path.Join(settings.DataDirectory, "projects");
+        var bindings = Path.Join(old, "bindings.json");
+        var list = new List<object>();
+        if (File.Exists(bindings))
+        {
+            var entries = JsonSerializer.Deserialize<Entry[]>(File.ReadAllText(bindings)) ?? [];
+            foreach (var p in entries.Select(e => e.Project).Where(p => p.RepositoryId == null))
+            {
+                if (!Guid.TryParseExact(p.Id, "N", out _)) continue;
+                var source = Path.Join(old, p.Id, "expertise.git");
+                if (Directory.Exists(source)) list.Add(new { p.Name, p.Root, Source = source });
+            }
+        }
+        return new { Projects = list };
+    }
 
     public Project[] List()
     {
@@ -69,6 +89,8 @@ public sealed partial class ProjectRegistry(AtlasData settings)
         lock (gate)
         {
             var entries = Load();
+            PortableEndpoints.CheckBoundary(root, RegisteredRoots(entries));
+            if (Store.IsDirectory(Path.Join(root, ".atlas", "knowledge"))) throw LegacyStore();
             if (entries.Any(e => string.Equals(e.Project.Root, root, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
                 throw AtlasProblem.Conflict("This folder is already connected.");
             var project = new Project(Guid.NewGuid().ToString("N"), name, root, false, DateTime.UtcNow,
@@ -82,6 +104,11 @@ public sealed partial class ProjectRegistry(AtlasData settings)
                 else library.Initialize(); // Fail at registration if Git cannot create the repository.
                 Save([..entries, new(project, Convert.ToHexString(Hash(token)))]);
                 return new(project, token, url);
+            }
+            catch (InvalidDataException ex)
+            {
+                RemoveLocalData(project.Id);
+                throw AtlasProblem.Invalid(ex.Message);
             }
             catch
             {
@@ -125,7 +152,7 @@ public sealed partial class ProjectRegistry(AtlasData settings)
         RemoveTree(Path.Combine(directory, id));
     }
 
-    private static void RemoveTree(string path)
+    internal static void RemoveTree(string path)
     {
         if (!Directory.Exists(path)) return;
         // Bare Git object files may be marked read-only on Windows. Never follow links during cleanup.
@@ -198,7 +225,11 @@ public sealed partial class ProjectRegistry(AtlasData settings)
         if (project.RepositoryMode) throw LegacyStore();
         var id = project.RepositoryId ?? project.Id;
         if (!repositories.TryGetValue(id, out var repo))
-            repositories[id] = repo = new KnowledgeRepository(Path.Combine(directory, id), id);
+        {
+            var folder = project.RepositoryId == null ? project.Root : Load().Single(e => e.Project.Id == id).Project.Root;
+            repositories[id] = repo = new KnowledgeRepository(Path.Combine(directory, id), id, folder,
+                git => ProtectLocalConfigs(folder, git));
+        }
         return repo;
     }
 
@@ -209,7 +240,16 @@ public sealed partial class ProjectRegistry(AtlasData settings)
             var entries = Load();
             var project = entries.SingleOrDefault(e => e.Project.Id == id)?.Project ?? throw AtlasProblem.NotFound("Project");
             if (grant != null && (project != grant || project.Paused)) throw AtlasProblem.Unauthorized();
-            return action(project, Hooks(id), Knowledge(project), RegisteredRoots(entries));
+            var roots = RegisteredRoots(entries);
+            var repo = Knowledge(project);
+            try
+            {
+                GitBinding.ValidateRoot(repo.RepositoryPath);
+                PortableEndpoints.CheckBoundary(repo.RepositoryPath, roots);
+                return action(project, Hooks(id), repo, roots);
+            }
+            catch (InvalidDataException error) { throw AtlasProblem.Invalid(error.Message); }
+            catch (IOException) { throw AtlasProblem.Conflict("Cannot read or save the folder. Check for concurrent changes."); }
         }
     }
 

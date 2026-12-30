@@ -33,7 +33,7 @@ internal static class PortableEndpoints
     internal static void CheckBoundary(string root, IReadOnlySet<string> registered)
     {
         var store = Path.Join(root, ".atlas");
-        foreach (var folder in new[] { store, Path.Join(store, "records") })
+        foreach (var folder in new[] { store, Path.Join(store, "records"), Path.Join(store, "specialists"), Path.Join(store, "dependencies") })
             if (registered.Contains(folder) || Store.IsDirectory(folder) && !GitBinding.Contains(root, folder, registered))
                 throw AtlasProblem.Invalid("Portable expertise must stay within the selected folder, outside nested projects.");
     }

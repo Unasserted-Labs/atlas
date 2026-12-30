@@ -8,14 +8,14 @@ namespace Atlas.Api.Tests;
 public sealed partial class ProjectContinuityTests
 {
     [Fact]
-    public async Task Registration_creates_a_bare_repository_and_rejects_a_clone_with_a_stale_link()
+    public async Task Registration_rejects_a_portable_clone_with_a_stale_link()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
         var setup = await Bind(owner, "source");
         var path = "/api/projects/" + setup.Project.Id;
-        var repo = Path.Join(Data, "expertise", "projects", setup.Project.Id, "expertise.git");
-        Assert.Equal("true", ExpertiseGit(repo, "rev-parse", "--is-bare-repository"));
+        var repo = setup.Project.Root;
+        Assert.Equal("false", ExpertiseGit(repo, "rev-parse", "--is-bare-repository"));
 
         var head = "empty";
         async Task Save(string key, KnowledgeChange change) =>
@@ -27,19 +27,21 @@ public sealed partial class ProjectContinuityTests
         await Save("fix", new("Inventory", "correction", "Conserved", Supersedes: id));
 
         var clone = Path.Join(directory, "donor");
-        ExpertiseGit(directory, "clone", "--no-local", repo, clone);
-        var file = Directory.GetFiles(Path.Join(clone, "specialists"))
-            .Single(f => JsonNode.Parse(File.ReadAllText(f))!["name"]!.GetValue<string>() == "Shipping");
-        var topic = JsonNode.Parse(File.ReadAllText(file))!;
-        topic["records"]!.AsArray().RemoveAt(1);
-        File.WriteAllText(file, topic.ToJsonString());
+        ExpertiseGit(directory, "init", "-b", "main", clone);
+        ExpertiseGit(clone, "fetch", "--no-tags", repo, head);
+        ExpertiseGit(clone, "reset", "--hard", "FETCH_HEAD");
+        var file = Directory.GetFiles(Path.Join(clone, ".atlas", "records"), "*.md")
+            .Single(f => File.ReadAllText(f).Contains("Conserved"));
+        var record = Atlas.Portable.Store.Parse(File.ReadAllText(file), Path.GetFileNameWithoutExtension(file));
+        Assert.Equal(2, record.Specialists!.Length);
+        File.WriteAllText(file, Atlas.Portable.Store.Render(record with { Specialists = [record.Specialists[0]] }));
         ExpertiseGit(clone, "-c", "user.name=Fixture", "-c", "user.email=test@example.org", "commit", "-am", "Incomplete link");
 
         var root = Directory.CreateDirectory(Path.Join(directory, "target")).FullName;
         ExpertiseGit(root, "init", "-b", "main");
         var result = await owner.PostAsJsonAsync("/api/projects", new { name = "Copy", root, clonePath = clone });
         Assert.Equal(HttpStatusCode.BadRequest, result.StatusCode);
-        Assert.Contains("missing its correction", await result.Content.ReadAsStringAsync());
+        Assert.Contains("Include every specialist", await result.Content.ReadAsStringAsync());
         (await owner.PostAsJsonAsync("/api/projects", new { name = "Retry", root })).EnsureSuccessStatusCode();
     }
 }

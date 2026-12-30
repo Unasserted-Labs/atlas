@@ -1,4 +1,5 @@
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test, openTools } from './folder';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -12,8 +13,7 @@ test('external checkpoint, focused evidence repair, graph and reversible compari
   try {
     writeFileSync(join(root,'Current.cs'),'// local fixture');
     await page.clock.install();
-    await page.goto('/?legacy=1');
-    await button('Relay').click();
+    await openTools(page, root);
     await expect(button('Add lesson')).toBeVisible();
     const scope = {decision:'search.terms',outcome:'keep',when:{mode:['strict']},origin:'Retrieval fixture'};
     const first = await request.post(url+'/checkpoint',{data:{
@@ -62,7 +62,7 @@ test('external checkpoint, focused evidence repair, graph and reversible compari
     await button('Swap checkpoints').click();
     await expect(page.locator('del')).toContainText(['Current.cs']);
     await expect(page.locator('ins')).toContainText(['Old.cs']);
-    await button('Timeline').click();
+    await button('Checkpoints').click();
     await page.getByLabel('Filter checkpoints').fill('retrieval behavior');
     await expect(page.getByRole('article')).toHaveCount(1);
     const directory = page.getByLabel('Specialist directory');
@@ -102,7 +102,7 @@ test('focused FRAME document receives one repair and returns the saved result to
       const host = window as Window & {frameCall?: (name:string) => Promise<string>};
       Object.defineProperty(window,'frameDesktop',{value:{ready:true,call:host.frameCall}});
     });
-    await page.goto('/?legacy=1');
+    await openTools(page, root);
     await page.getByRole('button',{name:'Missing · Repair link'}).click();
     await expect.poll(() => calls.includes('focusTask')).toBeTruthy();
     const focus = await context.newPage();
@@ -117,7 +117,7 @@ test('focused FRAME document receives one repair and returns the saved result to
     await expect(page.getByRole('article')).toContainText('Updated.cs');
     await page.setViewportSize({width:800,height:560});
     await page.getByLabel('Appearance').selectOption('dark');
-    for (const name of ['Explorer','Graph','Timeline','Compare']) {
+    for (const name of ['Explorer','Graph','Checkpoints','Compare']) {
       await page.getByRole('button',{name,exact:true}).click();
       await expect(page.locator('main h1').first()).toBeVisible();
       expect(await page.evaluate(() => document.body.scrollWidth)).toBeLessThanOrEqual(800);

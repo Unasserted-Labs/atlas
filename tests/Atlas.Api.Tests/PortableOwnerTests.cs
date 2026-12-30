@@ -44,7 +44,8 @@ public sealed partial class ProjectContinuityTests
         Assert.Equal("accepted", Assert.Single(found.GetProperty("records").EnumerateArray()).GetProperty("status").GetString());
         Assert.Equal(initial, ExpertiseGit(root, "rev-parse", "HEAD"));
         Assert.Equal("", ExpertiseGit(root, "diff", "--cached", "--name-only"));
-        Assert.Equal("empty", (await KnowledgeCall(owner, path + "/open", new { })).GetProperty("head").GetString());
+        Assert.NotEqual("empty", (await KnowledgeCall(owner, path + "/open", new { })).GetProperty("head").GetString());
+        Assert.Contains("Check humidity.", (await KnowledgeCall(agent, Route + "context", new { task = "humidity" })).GetRawText());
         await KnowledgeCall(owner, path + "/delete", new { });
         Assert.Contains("Check humidity.", new Query(root).Context("humidity", 1024));
     }
@@ -120,7 +121,7 @@ public sealed partial class ProjectContinuityTests
         var store = Directory.CreateDirectory(Path.Join(setup.Project.Root, ".atlas", "knowledge")).FullName;
         var original = Path.Join(store, "original.json");
         File.WriteAllText(original, "original");
-        var bindings = Path.Join(Data, "expertise", "projects", "bindings.json");
+        var bindings = Path.Join(Data, "expertise", "connections", "bindings.json");
         var registry = System.Text.Json.Nodes.JsonNode.Parse(File.ReadAllText(bindings))!;
         registry[0]!["Project"]!["RepositoryMode"] = true;
         File.WriteAllText(bindings, registry.ToJsonString());

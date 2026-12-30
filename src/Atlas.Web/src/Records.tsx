@@ -1,17 +1,25 @@
-import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, FileText, GitCompare, History, ListChecks, LockKeyhole, Pencil, Plus, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
+import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { ArrowLeft, Bot, FolderTree, MessagesSquare, FileText, GitCompare, History, ListChecks, LockKeyhole, Pencil, Plus, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
 import { Modal } from './Dialogs';
 import { CompareRecord, FolderHistory, type Revision } from './FolderHistory';
 import { Proposal, transitions, type Action, type VersionedLesson } from './Proposal';
-import { short, useQuery } from './projectApi';
+import { short, time, useQuery, type ProjectSetup } from './projectApi';
+import { FolderConsult } from './Consult';
+import { Specialists, type Catalog } from './Specialists';
+import { AgentTools } from './Projects';
+import type { Desktop } from './Desktop';
+import type { Folder } from './Folders';
 
-type View = 'working' | 'history' | Revision;
+type View = 'working' | 'history' | 'specialists' | 'consult' | 'tools' | Revision;
 type Finding = {id: string; code: string; detail: string};
 type Page = {total: number; records: VersionedLesson[]; findings: Finding[]};
 const pageSize = 50;
 
-export function Records({base}: {base: string}) {
-  const [view, navigate] = useState<View>('working');
+export function Records({folder, desktop, worktree, showTools}: {
+  folder: Folder; desktop?: Desktop; worktree: (setup: ProjectSetup) => void; showTools: boolean;
+}) {
+  const base = '/folders/' + folder.id;
+  const [view, navigate] = useState<View>(showTools ? 'tools' : 'working');
   const [revision, refresh] = useState(0);
   const [notice, setNotice] = useState('');
   function visit(next: View) {navigate(next); setNotice('');}
@@ -22,23 +30,37 @@ export function Records({base}: {base: string}) {
         <button aria-current={view === 'working' ? 'page' : undefined} onClick={() => visit('working')}>
           <FileText size={16}/>Records
         </button>
-        <button aria-current={view !== 'working' ? 'page' : undefined} onClick={() => visit('history')}>
+        <button aria-current={view === 'history' || typeof view === 'object' ? 'page' : undefined} onClick={() => visit('history')}>
           <History size={16}/>Timeline
         </button>
+        <button aria-current={view === 'specialists' ? 'page' : undefined} onClick={() => visit('specialists')}>
+          <FolderTree size={16}/>Specialists
+        </button>
+        <button aria-current={view === 'consult' ? 'page' : undefined} onClick={() => visit('consult')}>
+          <MessagesSquare size={16}/>Consult
+        </button>
+        <button aria-current={view === 'tools' ? 'page' : undefined} onClick={() => visit('tools')}>
+          <Bot size={16}/>Agent tools
+        </button>
       </nav>
-      {typeof view === 'object' ? <>
-        <small className="folder-at"><LockKeyhole size={14}/>Read only · <code title={view.revision}>{short(view.revision)}</code>
-          <span title={view.summary}>{view.summary}</span></small>
-        <button className="button secondary" onClick={() => visit('working')}><ArrowLeft size={15}/>Back to working files</button>
-      </> : <small>Working files · Commit changes with Git</small>}
-      <button className="button secondary" onClick={() => reload()} title="Reload files and Git history">
-        <RefreshCw size={15}/>Refresh
-      </button>
+      {view !== 'tools' && <>
+        {typeof view === 'object' ? <>
+          <small className="folder-at"><LockKeyhole size={14}/>Read only · <code title={view.revision}>{short(view.revision)}</code>
+            <span title={view.summary}>{view.summary}</span></small>
+          <button className="button secondary" onClick={() => visit('working')}><ArrowLeft size={15}/>Back to working files</button>
+        </> : <small>Working files · Commit changes with Git</small>}
+        <button className="button secondary" onClick={() => reload()} title="Reload files and Git history">
+          <RefreshCw size={15}/>Refresh
+        </button>
+      </>}
     </div>
     {notice && <div className="folder-notice" role="status">{notice} Review and commit the changes with Git.
       <button aria-label="Dismiss" onClick={() => setNotice('')}><X size={15}/></button>
     </div>}
-    {view === 'history' ? <main className="timeline-scroll"><FolderHistory base={base} refresh={revision} inspect={visit}/></main> :
+    {view === 'tools' ? <AgentTools {...{folder, desktop, worktree}}/> :
+      view === 'specialists' ? <Specialists {...{base, desktop, reload}} refresh={revision}/> :
+      view === 'consult' ? <FolderConsult key={revision} base={base} refresh={revision}/> :
+      view === 'history' ? <main className="timeline-scroll"><FolderHistory base={base} refresh={revision} inspect={visit}/></main> :
       <RecordBrowser key={view === 'working' ? view : view.revision} base={base} refresh={revision} reload={reload}
         at={view === 'working' ? undefined : view.revision}/>}
   </>;
@@ -130,15 +152,17 @@ function RecordBrowser({base, at, refresh, reload}: {base: string; at?: string; 
           {filtered || offset ? <p>Choose Show all to clear the filters.</p> : !at && <p>Use New proposal to capture a lesson.
             Include the reason, the evidence and when to reconsider it.</p>}
         </div> :
-        <Reader {...{base, at, refresh, edit, current}} findings={findings.filter(f => f.id === current.lesson.id)}/>}
+        <Reader {...{base, at, refresh, edit, current, reveal}} findings={findings.filter(f => f.id === current.lesson.id)}/>}
     </div>
-    {action && <Proposal {...{base, action}} close={() => edit(undefined)}
+    {action && <FolderProposal {...{base, action}} close={() => edit(undefined)}
       warnings={findings.filter(f => f.id === current?.lesson.id).map(f => f.detail)}
       saved={(chosen, message) => {edit(undefined); reveal(chosen); reload(message);}}/>}
     {showWarnings && <Modal title="Folder warnings" onClose={() => warn(false)}>
       <p>Check these findings across all records before relying on a lesson.</p>
       <div className="warning-list">
-        {findings.map((f, i) => <button key={i} onClick={() => {warn(false); reveal(f.id);}}>
+        {findings.map((f, i) => f.id.includes('#') ? <div className="record-warning" key={i}>
+          <span><strong>{f.id} · {f.code}</strong><br/>{f.detail} Review this read-only dependency under Specialists.</span>
+        </div> : <button key={i} onClick={() => {warn(false); reveal(f.id);}}>
           <strong>{f.id} · {f.code}</strong><span>{f.detail}</span>
         </button>)}
       </div>
@@ -146,7 +170,16 @@ function RecordBrowser({base, at, refresh, reload}: {base: string; at?: string; 
   </main>;
 }
 
-function Reader({base, at, refresh, current, findings, edit}: {
+function FolderProposal(props: Omit<ComponentProps<typeof Proposal>, 'specialists'>) {
+  const {data, error} = useQuery<Catalog>(props.base + '/catalog', {});
+  if (!data) return <Modal title="Proposal" onClose={props.close}>
+    {error ? <p role="alert">{error}</p> : <p role="status">Reading specialists…</p>}
+  </Modal>;
+  return <Proposal {...props} specialists={data.specialists}/>;
+}
+
+function Reader({base, at, refresh, current, findings, edit, reveal}: {
+  reveal: (id: string) => void;
   base: string; at?: string; refresh: number; current: VersionedLesson; findings: Finding[]; edit: (next: Action) => void;
 }) {
   const [comparing, compare] = useState(false);
@@ -173,10 +206,22 @@ function Reader({base, at, refresh, current, findings, edit}: {
     {at && comparing ? <CompareRecord {...{base, at, refresh}} before={r}/> : <>
       {r.key && <div className="record-choice"><strong>{r.key}</strong><span>{r.choice}</span></div>}
       <p>{r.body}</p>
+      {r.appliesWhen && <><h3>Applies when</h3><p>{r.appliesWhen}</p></>}
+      {r.when && <><h3>Required facts</h3><pre>{JSON.stringify(r.when, null, 2)}</pre></>}
+      {r.limitations && <><h3>Limitations</h3><p>{r.limitations}</p></>}
       <h3>Evidence</h3>
       <p>{r.evidence}</p>
+      {r.check && <><h3>How to verify</h3><pre>{r.check}</pre></>}
       <dl>
+        {!!r.specialists?.length && <><dt>Specialists</dt><dd>{r.specialists.join(', ')}</dd></>}
+        {r.supersedes && <><dt>Supersedes</dt><dd><button className="sp-chip"
+          onClick={() => reveal(r.supersedes!)}>{r.supersedes}</button></dd></>}
         <dt>Origin</dt><dd>{r.origin}</dd>
+        {r.author && <><dt>Author</dt><dd>{r.author}</dd></>}
+        {r.created && <><dt>Created</dt><dd>{time(r.created)}</dd></>}
+        {r.sourceOrigin && <><dt>Source origin</dt><dd>{r.sourceOrigin}</dd></>}
+        {!!r.sources?.length && <><dt>Sources</dt><dd>{r.sources.map(s => <div key={s}><code>{s}</code></div>)}</dd></>}
+        {r.dirty != null && <><dt>Working tree at capture</dt><dd>{r.dirty ? 'Uncommitted changes' : 'Clean'}</dd></>}
         {r.path && <><dt>Source</dt><dd><code>{r.path}</code></dd></>}
         {r.revision && <><dt>Source revision</dt><dd><code>{r.revision}</code></dd></>}
         {r.eventId && <><dt>Event ID</dt><dd><code>{r.eventId}</code></dd></>}

@@ -25,7 +25,7 @@ internal sealed partial class KnowledgeRepository
 
         var index = Index(head);
         var inspect = operation == "inspect";
-        var composed = attachments is { Length: > 0 } || index.Structured || q.Facts != null || q.Composition != null;
+        var composed = index.Pins.Length != 0 || attachments is { Length: > 0 } || index.Structured || q.Facts != null || q.Composition != null;
         if (operation == "context")
         {
             page["branch"] = project.Branch;
@@ -45,6 +45,7 @@ internal sealed partial class KnowledgeRepository
             var r = hit.Record;
             if (inspect) return Details(r, project.Root, git?.Revision, roots);
             if (operation == "search") return Preview(hit);
+            if (r.ReviewStatus == "proposed") return Pending(r);
             return new
             {
                 r.Id, r.Specialist, r.Kind, Text = LibraryText.Clip(r.Text, 320), hit.Reason,
@@ -55,6 +56,12 @@ internal sealed partial class KnowledgeRepository
         }
         return Pack(page, "records", hits.Skip(q.Offset).Select(Present), q);
     }
+
+    private static object Pending(KnowledgeRecord record) => new
+    {
+        record.Id, record.Specialist, record.Kind, record.ReviewStatus, Active = false,
+        Text = "Unreviewed proposal. Verify its evidence before use."
+    };
 
     private static object Pack(Dictionary<string,object?> page, string key, IEnumerable<object> source, KnowledgeQuery q)
     {

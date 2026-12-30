@@ -86,19 +86,24 @@ def check_released(port):
     raise AssertionError("ATLAS did not release its loopback port")
 
 
-def check_portable(base, owner, root, managed_head):
+def check_portable(base, owner, root, head):
+    """A folder edit and its review must reach the connected project on the next read."""
     portable = owner + "/portable"
-    assert not api(base, portable + "/open", {})["initialized"]
-    assert set(root.iterdir()) == {root / ".codex"}, "Opening the panel must not initialize a store"
-    api(base, portable + "/init", {})
-    assert (root / "AGENTS.md").is_file() and (root / ".atlas" / "README.md").is_file()
+    assert api(base, portable + "/open", {})["initialized"]
     proposal = {"id": "mulch", "scope": "Garden", "title": "Retain soil moisture",
                 "body": "Mulch raised beds before the dry season.", "evidence": "Garden trial"}
     api(base, portable + "/propose", proposal)
     record, = api(base, portable + "/open", {"search": "mulch"})["records"]
     assert record["id"] == "mulch" and record["status"] == "proposed"
     assert proposal["body"] in (root / ".atlas/records/mulch.md").read_text(encoding="utf-8")
-    assert api(base, owner + "/open", {})["head"] == managed_head
+    unreviewed = api(base, owner + "/consult", {"task": "mulch"})
+    draft, = unreviewed["records"]
+    assert unreviewed["head"] != head and draft["reviewStatus"] == "proposed"
+    assert draft["id"] == "mulch" and proposal["body"] not in json.dumps(unreviewed)
+    standalone["review_folder_lesson"](base, root, "mulch")
+    accepted = api(base, owner + "/consult", {"task": "mulch"})
+    assert accepted["head"] != unreviewed["head"] and accepted["records"][0]["text"] == proposal["body"]
+    return accepted["head"]
 
 
 def exercise(executable, directory):
@@ -147,15 +152,25 @@ def exercise(executable, directory):
         folder = standalone["check_folder"](base, directory / "Venue bookings", data)
         setup = api(base, "/api/projects", {"name": "Garden Planner", "root": str(root)})
         owner = "/api/projects/" + setup["project"]["id"]
+        assert api(base, owner + "/open", {})["head"] == "empty"
+        assert not list(root.iterdir()), "Registration or preview initialized the store"
+        # Install first to exercise local Codex exclusions when ATLAS subsequently creates Git.
+        assert api(base, owner + "/codex/install", {})["configured"]
+        assert set(root.iterdir()) == {root / ".codex"}
         change = {"specialist": "Watering", "kind": "decision", "text": "Skip watering after rainfall.",
                   "decision": "irrigation", "outcome": "skip", "when": {"soil": ["wet"]}}
         head = api(base, owner + "/checkpoint", {
             "expectedHead": "empty", "retryKey": "desktop-test", "changes": [change]})["head"]
         assert head != "empty"
-        assert Path(api(base, owner + "/open", {})["repositoryPath"]).is_relative_to(data / "expertise")
+        assert Path(api(base, owner + "/open", {})["repositoryPath"]) == root
+        assert (root / ".git" / "HEAD").is_file() and (root / ".atlas" / "README.md").is_file()
+        assert not list(data.rglob("expertise.git"))
+        lesson, = (root / ".atlas" / "records").glob("*.md")
+        markdown = lesson.read_text(encoding="utf-8")
+        assert change["text"] in markdown and '"status": "accepted"' in markdown
         pending, = api(base, owner + "/consult", {"task": "rainfall"})["records"]
         assert pending["status"] == "needsFacts" and pending["missingFacts"] == ["soil"]
-        assert api(base, owner + "/codex/install", {})["configured"]
+        assert api(base, owner + "/codex")["configured"], "Initializing Git exposed the Codex settings"
         raw = (root / ".codex" / "config.toml").read_text(encoding="utf-8")
         assert "ATLAS_PROJECT_TOKEN" not in raw and "atlas_project_" not in raw
         config = tomllib.loads(raw)
@@ -181,8 +196,11 @@ def exercise(executable, directory):
                 assert not tool("atlas_search", query="rainfall", facts={"soil": "dry"})["records"]
         except Exception:
             raise AssertionError("Generated MCP command failed after desktop restart") from None
-        check_portable(base, owner, root, head)
-        assert api(base, owner + "/codex")["configured"], "Initializing Git broke the Codex connection"
+        latest = check_portable(base, owner, root, head)
+        with standalone["mcp"](adapter, env, setup, subprocess.DEVNULL, codex=codex) as tool:
+            current = tool("atlas_context", task="mulch")
+            assert current["head"] == latest and current["records"][0]["id"] == "mulch"
+        assert api(base, owner + "/codex")["configured"]
         assert not api(base, owner + "/codex/remove", {})["configured"]
         assert not (root / ".codex").exists(), "Unexpected Codex files left in the selected project"
 
@@ -206,4 +224,4 @@ if __name__ == "__main__":
                 if attempt == 50 or error.errno not in (errno.ENOTEMPTY, errno.EACCES, errno.EPERM):
                     raise
                 time.sleep(.2)
-    print("PASS packaged FRAME mount, CSP, activation, portable folder review and removal, private Git, restart, MCP and port release")
+    print("PASS packaged FRAME mount, CSP, activation, folder review and refresh, local Git history, restart, MCP and port release")

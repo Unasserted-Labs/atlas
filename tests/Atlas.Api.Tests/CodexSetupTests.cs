@@ -45,7 +45,7 @@ public sealed class CodexSetupTests : IDisposable
         Assert.DoesNotContain(first.Token, toml);
         Assert.DoesNotContain(setup.Token, toml);
         Assert.DoesNotContain("ATLAS_PROJECT_TOKEN", toml);
-        Assert.DoesNotContain(first.Token, File.ReadAllText(Path.Join(Data, "expertise", "projects", "bindings.json")));
+        Assert.DoesNotContain(first.Token, File.ReadAllText(Path.Join(Data, "expertise", "connections", "bindings.json")));
         Assert.True((await Install(owner, path)).Configured);
         Assert.Equal(toml, File.ReadAllText(Config));
 

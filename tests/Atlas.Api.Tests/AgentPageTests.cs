@@ -27,7 +27,7 @@ public sealed partial class ProjectContinuityTests
         using var agent = Adapter(setup);
         var changes = Enumerable.Range(0, 8).Select(i => new KnowledgeChange("Solver", "measurement",
             $"Import run {i} took 4 ms", Basis: "Read on demand", AppliesWhen: "CPU only", Limitations: "Synthetic"));
-        var pin = (await KnowledgeCall(agent, Route + "contribute", new CheckpointRequest("empty", "seed",
+        var pin = (await KnowledgeCall(owner, $"/api/projects/{setup.Project.Id}/checkpoint", new CheckpointRequest("empty", "seed",
             Changes: [.. changes, new("Editor", "decision", "Unrelated formatting")]))).GetProperty("head").GetString();
 
         var ids = new HashSet<string>();

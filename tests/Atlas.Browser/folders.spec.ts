@@ -1,4 +1,5 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './folder';
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -75,9 +76,11 @@ test('Desktop and a file-only assistant share one working folder and Git timelin
     await expect(page.locator('ins')).toHaveText(['Start the renderer on demand', 'accepted']);
     await page.screenshot({path: 'test-results/atlas/compare-folder.png'});
     await button('Back to working files').click();
-    await button('Legacy library').click();
-    await expect(button('Add project')).toBeVisible();
-    await button('Back to folders').click();
+    await expect(button('Legacy library')).toHaveCount(0);
+    await button('Agent tools').click();
+    await expect(button('Connect project')).toBeVisible();
+    await expect(page.getByLabel('Project name')).toHaveValue(basename(root));
+    await button('Records').click();
     await page.reload();
     await expect(page.getByRole('article')).toContainText('Start the renderer on demand');
     await button('Open folder').click();

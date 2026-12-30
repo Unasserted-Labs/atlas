@@ -1,5 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { test, expect } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test, initialize } from './folder';
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
@@ -13,9 +14,8 @@ test('Codex setup preserves existing settings, supports reapplying and removes o
   const button = (name: string) => page.getByRole('button', {name, exact: true});
   let url: string | undefined;
   try {
-    await page.goto('/?legacy=1');
-    await button('Add project').click();
-    await page.getByLabel('Project folder', {exact: true}).fill(cwd);
+    await initialize(page, cwd);
+    await page.getByRole('button', {name:'Agent tools'}).click();
     await expect(page.getByRole('checkbox', {name:'Set up Codex Desktop'})).toBeChecked();
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
     await button('Connect project').click();
@@ -43,7 +43,7 @@ test('Codex setup preserves existing settings, supports reapplying and removes o
     await button('Project settings').click();
     await button('Delete project').click();
     await button('Delete project data').click();
-    await expect(button(project.name)).toHaveCount(0);
+    await expect(button('Connect project')).toBeVisible();
     expect(readFileSync(config, 'utf8')).toBe(original);
     url = undefined;
   } finally {
@@ -60,21 +60,21 @@ test('failed automatic setup keeps the project and allows a retry without regist
     await page.route('**/api/projects/*/codex/install', route => route.fulfill({
       status:409, json:{detail:'Check permissions on .codex/config.toml.'}
     }), {times:1});
-    await page.goto('/?legacy=1');
-    await button('Add project').click();
-    await page.getByLabel('Project folder', {exact:true}).fill(cwd);
+    await initialize(page, cwd);
+    await page.getByRole('button', {name:'Agent tools'}).click();
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
     await button('Connect project').click();
     const {project} = await (await created).json();
     url = '/api/projects/' + project.id;
     await expect(page.getByRole('alert')).toContainText('Project added. Codex setup failed. Check permissions');
-    await expect(button(project.name)).toHaveCount(1);
+    await expect(page.getByRole('heading',{name:project.name})).toHaveCount(1);
     await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toHaveCount(0);
-    expect(readdirSync(cwd)).toEqual([]);
+    expect(readdirSync(cwd)).toEqual(expect.arrayContaining(['.atlas', '.git', 'AGENTS.md']));
+    expect(readdirSync(cwd)).not.toContain('.codex');
     await button('Set up Codex Desktop').click();
     await expect(page.getByRole('heading', {name:'MCP and hooks installed'})).toBeVisible();
     await expect(page.getByRole('alert')).toHaveCount(0);
-    await expect(button(project.name)).toHaveCount(1);
+    await expect(page.getByRole('heading',{name:project.name})).toHaveCount(1);
   } finally {
     if (url) await request.post(url + '/delete', {data:{}});
     rmSync(cwd, {recursive:true, force:true});
@@ -86,10 +86,8 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
   const button = (name: string) => page.getByRole('button', {name, exact: true});
   let url: string | undefined;
   try {
-    await page.goto('/?legacy=1');
-    await button('Add project').click();
-    await expect(page.getByRole('button', {name: 'Browse for project folder'})).toHaveCount(0);
-    await page.getByLabel('Project folder', {exact:true}).fill(cwd);
+    await initialize(page, cwd);
+    await page.getByRole('button', {name:'Agent tools'}).click();
     await expect(page.getByLabel('Project name')).toHaveValue(basename(cwd));
     await page.getByLabel('Project name').fill('Inventory demo');
     await page.getByRole('checkbox', {name:'Set up Codex Desktop'}).uncheck();
@@ -132,11 +130,16 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await expect(button('Resume access')).toBeVisible();
     expect((await call('context', {})).status()).toBe(401);
     await page.reload();
-    await page.getByRole('button', {name: /^Inventory demo/}).click();
+    await expect(page.getByRole('article')).toContainText('Compare the frame times.');
+    await expect(page.getByRole('article')).toContainText('proposed');
+    await button('Agent tools').click();
+    await expect(page.getByRole('heading', {name:'Inventory demo'})).toBeVisible();
     await expect(button('Resume access')).toBeVisible();
     await expect(page.getByLabel('ATLAS_PROJECT_TOKEN')).toHaveCount(0);
-    await expect(page.getByRole('article').getByText('Compare the frame times.')).toBeVisible();
-    await expect(button('Worktree')).toHaveCount(0);
+    await page.getByRole('checkbox', {name:/Include/}).check();
+    await expect(page.getByRole('article')).toContainText('Compare the frame times.');
+    await expect(page.getByRole('article')).toContainText('proposed');
+    await expect(button('Worktree')).toBeVisible();
     await expect(button('Fork')).toBeVisible();
     await button('Resume access').click();
     await expect(button('Pause access')).toBeVisible();
@@ -153,8 +156,9 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
     await button('Cancel').click();
     await button('Delete project').click();
     await button('Delete project data').click();
-    await expect(button('Inventory demo')).toHaveCount(0);
-    expect(readdirSync(cwd)).toEqual([]);
+    await expect(button('Connect project')).toBeVisible();
+    expect(readdirSync(cwd)).toEqual(expect.arrayContaining(['.atlas', '.git', 'AGENTS.md']));
+    expect(readdirSync(cwd)).not.toContain('.codex');
     url = undefined;
   } finally {
     if (url) await request.post(url + '/delete', {data: {}});
@@ -171,9 +175,8 @@ test('tracked Codex settings stay untouched and connecting the project still suc
     mkdirSync(join(cwd, '.codex'));
     writeFileSync(config, '# shared');
     execFileSync('git', ['add', '.codex/config.toml'], {cwd});
-    await page.goto('/?legacy=1');
-    await page.getByRole('button', {name:'Add project'}).click();
-    await page.getByLabel('Project folder', {exact:true}).fill(cwd);
+    await initialize(page, cwd);
+    await page.getByRole('button', {name:'Agent tools'}).click();
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
     await page.getByRole('button', {name:'Connect project'}).click();
     const {project} = await (await created).json();

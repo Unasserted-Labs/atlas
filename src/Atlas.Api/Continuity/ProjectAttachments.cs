@@ -69,7 +69,7 @@ public sealed partial class ProjectRegistry
     internal AttachmentInfo[] Attach(string id, AttachRequest request)
     {
         ValidateAlias(request.Alias);
-        if (!GitExpertiseStore.IsOid(request.Pin) || request.ExpectedPin != null && !GitExpertiseStore.IsOid(request.ExpectedPin))
+        if (!FolderJournal.IsOid(request.Pin) || request.ExpectedPin != null && !FolderJournal.IsOid(request.ExpectedPin))
             throw AtlasProblem.Invalid("Use a complete lowercase ATLAS checkpoint ID.");
         var source = GitBinding.ValidateClonePath(request.ClonePath);
         Project project;
@@ -88,7 +88,7 @@ public sealed partial class ProjectRegistry
         try
         {
             var staged = new KnowledgeRepository(path, store.StoreId);
-            new GitExpertiseStore(staged.RepositoryPath).FetchPinned(source, store.Pin);
+            new FolderJournal(staged.RepositoryPath).FetchPinned(source, store.Pin);
             if (staged.Head("main") != store.Pin) throw AtlasProblem.Invalid("Checkpoint did not match the requested pin.");
             _ = staged.Revision(store.Pin); // decode and validate every record at the selected pin
             return Replace(project, store.Alias, request.ExpectedPin, store, path);
@@ -99,7 +99,7 @@ public sealed partial class ProjectRegistry
     internal AttachmentInfo[] Detach(string id, DetachRequest request)
     {
         ValidateAlias(request.Alias);
-        if (!GitExpertiseStore.IsOid(request.ExpectedPin))
+        if (!FolderJournal.IsOid(request.ExpectedPin))
             throw AtlasProblem.Invalid("Provide the current attachment pin to remove it.");
         lock (gate)
         {
