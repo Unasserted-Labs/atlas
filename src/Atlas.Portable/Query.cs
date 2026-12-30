@@ -45,11 +45,23 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
             .OrderByDescending(x => x.Score).Select(x => x.Record).ToArray();
     }
 
+    // Rank drafts separately. Never mix unreviewed text into authoritative context.
+    public (bool Bootstrap, string Context, string[] Drafts) Start(string task)
+    {
+        var rows = Read(null);
+        var drafts = Rank(rows, task).Where(x => x.Status == "proposed").Take(5).Select(x => x.Id).ToArray();
+        return (rows.Count == 0, Context(rows, task, 4096, null), drafts);
+    }
+
     public string Context(string task, int budget, string? at = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(budget);
         var revision = at == null ? null : HistoryProvider.Resolve(at);
-        var rows = Read(revision);
+        return Context(Read(revision), task, budget, revision);
+    }
+
+    private string Context(IReadOnlyList<Lesson> rows, string task, int budget, string? revision)
+    {
         var accepted = rows.Where(x => x.Status == "accepted").ToArray();
         var ranked = Rank(accepted, task);
         if (ranked.Count == 0) return "";
@@ -84,12 +96,24 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
         return result.ToString();
     }
 
-    public IReadOnlyList<Finding> Audit(string? at = null)
+    public IReadOnlyList<Finding> Audit(string? at = null) => Check(at, verifyDrafts: false);
+
+    // Validate hand-written draft links before review. A draft finding must never
+    // change the accepted-only reconciliation set or silently promote a proposal.
+    public IReadOnlyList<Finding> Verify(string? at = null) => Check(at, verifyDrafts: true);
+
+    private IReadOnlyList<Finding> Check(string? at, bool verifyDrafts)
     {
         var revision = at == null ? null : HistoryProvider.Resolve(at);
         var rows = Read(revision);
         var accepted = rows.Where(x => x.Status == "accepted").ToArray();
-        return Inspect(rows, accepted, revision).OrderBy(x => x.Id, StringComparer.Ordinal)
+        var findings = Inspect(rows, accepted, revision);
+        if (verifyDrafts && sources != null)
+        {
+            var drafts = rows.Where(x => x.Status == "proposed" && (x.Path != null || x.Revision != null)).ToArray();
+            if (drafts.Length > 0) findings = findings.Concat(sources.CheckSources(drafts, revision));
+        }
+        return findings.OrderBy(x => x.Id, StringComparer.Ordinal)
             .ThenBy(x => x.Code, StringComparer.Ordinal).ToArray();
     }
 

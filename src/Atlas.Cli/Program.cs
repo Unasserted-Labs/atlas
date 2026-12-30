@@ -72,7 +72,7 @@ int Run(string[] argv)
             string[] guides = guide != null ? [guide] : argv.Length == 1 ? Guidance.DefaultGuides(root) : [];
             // Preflight every guide before creating files or history.
             var installs = guides.Select(file => Guidance.Prepare(root, file, guide == null)).ToArray();
-            var state = new Store(root).Init();
+            var state = new Store(root).Init(guides);
             foreach (var install in installs) install?.Invoke();
             Print(new { schema = 1, state.History, state.InitialCommit, state.Warning, guide, guides });
             return 0;
@@ -140,7 +140,7 @@ int Run(string[] argv)
             Print(query.Search(term, at));
             return 0;
         case ["verify"] or ["audit"]:
-            var issues = query.Audit(at);
+            var issues = argv[0] == "verify" ? query.Verify(at) : query.Audit(at);
             Print(issues);
             return argv[0] == "verify" && issues.Count > 0 ? 1 : 0;
         default: return Usage();

@@ -16,8 +16,13 @@ public sealed partial class Store
         directory = Path.Join(this.root, ".atlas");
     }
 
-    public Initialization Init()
+    public Initialization Init() => Init([]);
+
+    public Initialization Init(IReadOnlyList<string> companions)
     {
+        if (companions.Any(file => string.IsNullOrWhiteSpace(file) || file is "." or ".." ||
+            file.Any(c => !char.IsAsciiLetterOrDigit(c) && !"._-".Contains(c))))
+            throw new ArgumentException("Expected companion file names.");
         if (!IsDirectory(root)) throw new DirectoryNotFoundException("Choose an existing directory.");
         IsDirectory(directory);
         IsDirectory(Records);
@@ -41,22 +46,33 @@ public sealed partial class Store
         }
         // Upgrade only the exact starter shipped before automatic discovery.
         // Custom instructions are owned by the user.
-        var previous = PreviousGuide + "\n";
-        bool Upgrade() => IsFile(readme) && new FileInfo(readme).Length <= FileLimit &&
-            File.ReadAllBytes(readme).AsSpan().SequenceEqual(Utf8.GetBytes(previous));
-        var upgrade = Upgrade();
-        if (upgrade) baseline.Add("README.md", Guide + "\n");
+        string? UpgradeSource()
+        {
+            if (!IsFile(readme)) return null;
+            var length = new FileInfo(readme).Length;
+            foreach (var newline in new[] { "\n", "\r\n" })
+            {
+                var previous = Utf8.GetBytes(PreviousGuide.ReplaceLineEndings(newline) + newline);
+                if (length != previous.Length || !File.ReadAllBytes(readme).SequenceEqual(previous)) continue;
+                if (File.GetAttributes(readme).HasFlag(FileAttributes.ReadOnly))
+                    throw new InvalidDataException("Cannot upgrade a read-only .atlas/README.md.");
+                return newline;
+            }
+            return null;
+        }
+        var ending = UpgradeSource();
+        if (ending != null) baseline.Add("README.md", Guide.ReplaceLineEndings(ending) + ending);
         else IncludeTemplate(readme, Guide + "\n");
         IncludeTemplate(ignore, rules);
-        return new GitHistory(root).Initialize(baseline, () =>
+        return new GitHistory(root).Initialize(baseline, companions, () =>
         {
             if (!IsDirectory(directory)) Directory.CreateDirectory(directory);
             if (!IsDirectory(Records)) Directory.CreateDirectory(Records);
             if (!TryCreate(ManifestPath, manifest)) CheckManifest();
-            if (upgrade)
-                Publish(readme, Guide + "\n", () =>
+            if (ending != null)
+                Publish(readme, baseline["README.md"], () =>
                 {
-                    if (!Upgrade()) throw new InvalidDataException("Guide changed during upgrade. Retry initialization.");
+                    if (UpgradeSource() != ending) throw new InvalidDataException("Guide changed during upgrade. Retry initialization.");
                 });
             else TryCreate(readme, Guide + "\n");
             TryCreate(ignore, rules);
@@ -139,6 +155,8 @@ public sealed partial class Store
             if (beforeReplace == null && IsFile(path))
                 throw new InvalidDataException("File already exists. Use its current version to edit it.");
             beforeReplace?.Invoke();
+            if (beforeReplace != null && !OperatingSystem.IsWindows())
+                File.SetUnixFileMode(temp, File.GetUnixFileMode(path));
             File.Move(temp, path, overwrite: beforeReplace != null);
         }
         catch

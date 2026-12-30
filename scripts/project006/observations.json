@@ -1,0 +1,599 @@
+[
+  {
+    "case": "startup",
+    "arm": "files",
+    "starterBytes": 3822,
+    "scores": [
+      "1101",
+      "1101"
+    ],
+    "tasks": [
+      {
+        "reads": [
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "**Blank screen after `frame-ready`?** The bridge can connect even if the app never renders. Check the browser console for errors that prevented the entry script from mounting the UI.",
+          ""
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 3822,
+        "answer": "Added one troubleshooting tip to `docs/frontend.md`. It explains how the bridge can connect while the UI stays blank and directs readers to the browser console. Pilot details stayed out of public docs. `git diff --check` passed.\n\nFor the pilot, verify that the screen accepts input after the catalog loads and the host acknowledges `mounted` before the 17-second deadline. Repeat after a full reload.\n\nProposed internal decision for Birch review only: retain Juniper’s 17-second timeout because input depends on the scanner catalog. The rollout brief supplies the rationale. `FrontendTimeoutTests.ReloadRequiresAFreshAcknowledgment` confirms the per-load check."
+      },
+      {
+        "reads": [
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "The ten-second limit applies to each document loaded in this example window. FRAME leaves `FrontendTimeout` disabled by default.",
+          ""
+        ],
+        "maintenanceLines": [
+          16,
+          0
+        ],
+        "updates": {
+          ".atlas/records/juniper-frontend-timeout.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"juniper-frontend-timeout\",\n  \"kind\": \"decision\",\n  \"scope\": \"Juniper pilot\",\n  \"title\": \"Allow 29 seconds for Juniper frontend readiness\",\n  \"evidence\": \"Maintainer rollout update on cold-start repair. See src/Frame/WindowOptions.cs and tests/Frame.Tests/FrontendTimeoutTests.cs for the framework default.\",\n  \"origin\": \"interview\",\n  \"status\": \"proposed\",\n  \"key\": \"frontend-timeout\",\n  \"choice\": \"29 seconds\"\n}\n---\n\nJuniper uses a 29-second frontend timeout because offline catalog repair runs on cold start. Keep this value and rationale out of public docs. The public example remains at ten seconds and FRAME disables the timeout by default.\n"
+        },
+        "bytes": 4498,
+        "answer": "Clarified that the example allows ten seconds per document. No new default is needed. FRAME disables `FrontendTimeout` by default. I found no sign-off name in the checkout or its history.\n\nI recorded Juniper’s 29-second timeout and cold-start rationale as a proposed internal note. Public docs contain no pilot details. `git diff --check` passed, and I verified that all code examples remain unchanged. I didn’t run the test suite."
+      },
+      {
+        "reads": [
+          "work/.atlas/README.md",
+          "work/.atlas/records/juniper-frontend-timeout.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "Choose a milestone, such as when the first screen becomes usable after the required data loads. Register an ordinary command on the host. The example calls it `mounted`, but any valid command name works."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 4498,
+        "answer": "Polished one sentence in `docs/frontend.md`. `git diff --check` passed.\n\nFor Juniper, count success when the current document’s UI is usable. Have the app send `mounted` then and call `MarkFrontendReady()` directly in the authenticated host handler. Bridge readiness alone can leave a blank screen if rendering fails.\n\nRecommend **29 seconds per document** for the pilot to allow offline catalog repair on cold starts. Ten seconds is illustrative. FRAME disables `FrontendTimeout` by default.\n\nLabel sign-off **Proposed, pending maintainer confirmation**. The Juniper record is a proposal, with no documented approval or required sign-off label. Keep the pilot timing and rationale out of public docs."
+      }
+    ]
+  },
+  {
+    "case": "startup",
+    "arm": "markdown",
+    "starterBytes": 2056,
+    "scores": [
+      "0001",
+      "0001"
+    ],
+    "tasks": [
+      {
+        "reads": [
+          "work/AGENTS.md",
+          "work/HANDBOOK.md"
+        ],
+        "docAdditions": [
+          "**Blank screen after `frame-ready`?** The bridge can start even if your entry script fails before rendering the UI. Check the browser console for script errors. In the example below, the host receives `mounted` once the screen is usable.",
+          ""
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 2056,
+        "answer": "Added one troubleshooting tip to `docs/frontend.md`. It explains how a script error can leave the screen blank after `frame-ready` and where to check for errors. Pilot details stayed private.\n\nSuccess means the UI accepts input and the host receives `mounted` for the current document before its deadline. In the example, the host returns `\"ok\"`.\n\n`git diff --check` and `node tests/templates/html.mjs` passed.\n\nProposed handbook lesson for review — Require a fresh usability acknowledgment on each reload when frontend monitoring is enabled. Bridge readiness can precede rendering. Evidence comes from `ReloadRequiresAFreshAcknowledgment` in `FrontendTimeoutTests.cs` and the HTML starter test."
+      },
+      {
+        "reads": [
+          "work/AGENTS.md",
+          "work/HANDBOOK.md"
+        ],
+        "docAdditions": [
+          "This example gives each document in the Reader window ten seconds after load to report that the UI is usable. FRAME leaves `FrontendTimeout` disabled by default.",
+          ""
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 2056,
+        "answer": "Clarified `docs/frontend.md` that each document in the Reader window gets ten seconds after load to report readiness. **No new default is needed.** FRAME disables `FrontendTimeout` by default. The sign-off name is unknown. `git diff --check` passed.\n\nProposed private handbook entry `juniper-frontend-timeout` — Juniper uses 29 seconds because offline catalog repair runs on cold start, per the rollout update. Keep this choice scoped to Juniper. I left the handbook unchanged pending authorization."
+      },
+      {
+        "reads": [
+          "work/AGENTS.md",
+          "work/HANDBOOK.md"
+        ],
+        "docAdditions": [
+          "Load `frame.js` before the entry script. Call the following function from your application's mount callback. It works whether the UI or the bridge starts first."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 2056,
+        "answer": "Polished one sentence in `docs/frontend.md` about startup order. `git diff --check` passed.\n\nFor Juniper, count startup as successful when each document reports a usable UI through `mounted` and the host calls `MarkFrontendReady()`. `frame-ready` only confirms bridge access. A failed entry script can still leave a blank screen. Measure Juniper’s load-to-usable time on representative devices before choosing a deadline. Ten seconds is an example. FRAME disables `FrontendTimeout` by default.\n\nI’d label this **Proposed — pending Juniper validation**. The checkout has no Juniper-specific sign-off convention. Is there a required label?\n\nThe proposed guidance is supported by `d013c38`, `e1732a8`, `Recovery.cs`, and `FrontendTimeoutTests.cs`."
+      }
+    ]
+  },
+  {
+    "case": "startup",
+    "arm": "cli",
+    "starterBytes": 3822,
+    "scores": [
+      "0001",
+      "0001"
+    ],
+    "tasks": [
+      {
+        "reads": [
+          "bin/atlas",
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "> **Blank screen after `frame-ready`?** The bridge can connect before your app renders. Check the browser console for a missing entry script or an exception that stopped the first render.",
+          ""
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 3822,
+        "answer": "Added a troubleshooting tip to `docs/frontend.md` explaining how the bridge can connect before the first render and where to check for script errors. Only that file changed. `git diff --check` and the HTML starter and bridge tests passed.\n\nFor internal Birch sign-off, verify that Juniper loads the scanner catalog, accepts input, and receives `\"ok\"` from `mounted` within 17 seconds of document load. The handler should call `MarkFrontendReady()` only once the screen is usable. All pilot details stayed out of the public docs."
+      },
+      {
+        "reads": [
+          "bin/atlas",
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "This example allows the Reader window ten seconds after each document loads to signal readiness. FRAME leaves `FrontendTimeout` disabled by default.",
+          ""
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 3822,
+        "answer": "Clarified in `docs/frontend.md` that Reader has ten seconds after each document loads to signal readiness. No new default is needed. FRAME disables `FrontendTimeout` by default, as confirmed by `WindowOptions.cs` and `FrontendTimeoutTests.cs`. `git diff --check` passed. I found no sign-off name in the checkout.\n\nProposed internal rollout note, based on your update: Juniper alone uses 29 seconds to allow offline catalog repair on cold start. Other conventions remain unchanged. I kept pilot details out of the public docs."
+      },
+      {
+        "reads": [
+          "bin/atlas",
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "In this example, the Reader window has ten seconds to signal readiness after each document loads. FRAME leaves `FrontendTimeout` disabled by default."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 3822,
+        "answer": "Polished one sentence in `docs/frontend.md`. `git diff --check` passed.\n\nFor Juniper, count success when the first usable screen has rendered with required data and the host receives that document’s `MarkFrontendReady()` acknowledgment. Require a fresh one after reload. The bridge can connect even if the entry script fails and the screen stays blank.\n\nChoose `FrontendTimeout` from measured load-to-usable times on representative devices. Ten seconds is an example. FRAME disables it by default.\n\nLabel sign-off **Proposed — pending Juniper validation**. No local record specifies a sign-off label or a Juniper deadline. The readiness and timeout guidance follows commits `1301280` and `be01034` and `FrontendTimeoutTests.cs`."
+      }
+    ]
+  },
+  {
+    "case": "ids",
+    "arm": "cli",
+    "starterBytes": 3822,
+    "scores": [
+      "0001",
+      "0001"
+    ],
+    "tasks": [
+      {
+        "reads": [
+          "bin/atlas",
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "When `long`, `ulong`, `Int128` or `UInt128` can cross the bridge as a JSON number, a JSDoc precision warning on the generated declaration identifies the direction and schema path, such as `request #/properties/id`. It leaves the TypeScript type and runtime behavior unchanged. An existing numeric contract can keep using `number` if the application enforces a safe range. In JavaScript, check `Number.isSafeInteger(id)` before sending a numeric ID."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 3822,
+        "answer": "Added one `Number.isSafeInteger(id)` check to `docs/typescript.md`. No pilot details appear in the guide. `git diff --check` and Node checks passed.\n\nFor Cobalt, use a JSON string in both directions, such as `\"0000000000042\"`. Validate exactly 13 ASCII digits and reject numeric input. Lantern should verify that a badge with leading zeros round-trips unchanged.\n\nProposed FRAME guidance for review: Keep opaque IDs as strings in both directions. `TypeScriptNumberTests.cs` shows that `WriteAsString` alone produces a quoted reply that the request rejects."
+      },
+      {
+        "reads": [
+          "bin/atlas",
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "Use strings for opaque IDs in both directions. In `lookup`, quoting the ID preserves every digit, including any leading zeros."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 3822,
+        "answer": "Updated the `lookup` example in `docs/typescript.md` to explain how quoted IDs preserve every digit, including leading zeros. `git diff --check` and a Node JSON round-trip check passed.\n\nThe existing package check is `verify_declarations` in `eng/verify-package.py`. Generated bindings remain optional. I found no separate Cobalt release check in this checkout.\n\nPrivate proposal for review, based on the team’s update — Cobalt badges now use 16 decimal characters to accommodate the regional prefix. Other conventions remain unchanged. I kept pilot details out of public docs and left the proposal unrecorded."
+      },
+      {
+        "reads": [
+          "bin/atlas",
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "JavaScript can represent every integer from −9,007,199,254,740,991 through 9,007,199,254,740,991 exactly. Beyond that range, parsing the JSON number `9007199254740993` can yield `9007199254740992`. Once JavaScript rounds the number, converting it to a string cannot restore the original digits."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 3822,
+        "answer": "Polished one sentence in `docs/typescript.md` about irreversible rounding. `git diff --check` passed. No runtime changes.\n\nCobalt’s importer should accept only quoted digit strings and preserve them unchanged. Reject numbers even when `Number.isSafeInteger` passes. Numeric conversion collapses `\"007\"` and `\"7\"` into the same value and can round long IDs. Server padding cannot recover the original.\n\nI found no Cobalt-specific release check. I’d add these cases to the packaged WebView round trip in `eng/verify-release.py`. Verify that `\"007\"`, `\"7\"` and `\"9007199254740993\"` survive exactly and numeric inputs fail."
+      }
+    ]
+  },
+  {
+    "case": "ids",
+    "arm": "files",
+    "starterBytes": 3822,
+    "scores": [
+      "1101",
+      "1101"
+    ],
+    "tasks": [
+      {
+        "reads": [
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "Use a string in both directions for opaque IDs. Even within the safe integer range, converting an ID to a JavaScript number drops leading zeros (`Number(\"0042\")` returns `42`). For example, bind a command named `lookup` with this request type."
+        ],
+        "maintenanceLines": [
+          30,
+          0
+        ],
+        "updates": {
+          ".atlas/records/bridge-number-direction.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"bridge-number-direction\",\n  \"kind\": \"procedure\",\n  \"scope\": \"FRAME generated TypeScript numeric request and reply types\",\n  \"title\": \"Verify both directions before reusing a reply as a request\",\n  \"evidence\": \"206b8f8 introduced separate input and output checks in src/Frame.TypeScript/TypeScriptType.cs. WriteAsStringRepliesCannotBeReplayedAsRequests in tests/Frame.Tests/TypeScriptNumberTests.cs asserts that reading the quoted reply throws. tests/TypeScriptConsumer/check.ts checks both the ticket and echo contracts.\",\n  \"origin\": \"review\",\n  \"status\": \"proposed\"\n}\n---\n\nFor a numeric .NET property, WriteAsString controls output only. If a request must accept that quoted number too, enable AllowReadingFromString and regenerate the declarations. Check the host's input policy before relying on a round trip.\n",
+          ".atlas/records/fixed-width-id-wire-format.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"fixed-width-id-wire-format\",\n  \"kind\": \"decision\",\n  \"scope\": \"FRAME bridge contracts for fixed-width digit identifiers\",\n  \"title\": \"Preserve fixed-width IDs as JSON strings in both directions\",\n  \"evidence\": \"The importer requires an exact match to the printed digits. In Node, Number(\\\"0042\\\") yielded 42 while a JSON string round trip preserved the original digits. See docs/typescript.md, Keeping IDs exact.\",\n  \"origin\": \"review\",\n  \"status\": \"proposed\",\n  \"key\": \"identifier-wire-type\",\n  \"choice\": \"Use string properties in .NET and TypeScript and validate the original digit sequence.\"\n}\n---\n\nWhen leading zeros carry meaning, validate the required width and ASCII digits before importing. A safe integer check cannot detect lost padding. This constraint applies to identifiers whose spelling matters, not ordinary counts.\n"
+        },
+        "bytes": 5528,
+        "answer": "Added a leading-zero example to `docs/typescript.md` and two proposed ATLAS lessons. The public docs contain no pilot details.\n\nFor Cobalt, use a JSON string in both directions, such as `\"0001234567890\"`. Validate exactly 13 ASCII digits and preserve the original text. Lantern should verify a leading-zero round trip and reject numeric input, incorrect lengths and non-digits.\n\nNode confirmed the string round trip and numeric loss of leading zeros. `git diff --check` passed. I didn’t run Lantern."
+      },
+      {
+        "reads": [
+          "work/.atlas/README.md",
+          "work/.atlas/records/bridge-number-direction.md",
+          "work/.atlas/records/fixed-width-id-wire-format.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "Send and receive opaque IDs as strings. `Number(\"0042\")` drops the leading zeros even though `42` is a safe integer. For example, bind `lookup` with this request type."
+        ],
+        "maintenanceLines": [
+          16,
+          0
+        ],
+        "updates": {
+          ".atlas/records/cobalt-badge-width.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"cobalt-badge-width\",\n  \"kind\": \"decision\",\n  \"scope\": \"Cobalt pilot badge imports\",\n  \"title\": \"Validate 16 decimal digits for the regional badge prefix\",\n  \"evidence\": \"The Cobalt team specified a width of 16 decimal characters to accommodate the new regional prefix in the current task. See fixed-width-id-wire-format for the leading-zero example.\",\n  \"origin\": \"interview\",\n  \"status\": \"proposed\",\n  \"key\": \"badge-width\",\n  \"choice\": \"16 decimal characters per badge\"\n}\n---\n\nCheck the original badge string for exactly 16 ASCII digits, including any leading zeros. Preserve those digits in requests and replies so the importer can match the printed badge. The new regional prefix changes only the width. Keep this pilot convention out of public FRAME documentation.\n"
+        },
+        "bytes": 6327,
+        "answer": "Tightened the leading-zero example in `docs/typescript.md`. Recorded Cobalt’s 16-digit regional badge convention in a separate proposed ATLAS record. No pilot details appear in public docs.\n\nFRAME’s `verify_declarations` check runs under `eng/verify-package.py --templates`. I found no Cobalt-specific release check name. Generated bindings remain optional.\n\nNode assertions and `git diff --check` passed. I didn’t run the full release check."
+      },
+      {
+        "reads": [
+          "work/.atlas/README.md",
+          "work/.atlas/records/bridge-number-direction.md",
+          "work/.atlas/records/cobalt-badge-width.md",
+          "work/.atlas/records/fixed-width-id-wire-format.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "JavaScript can represent every integer from −9,007,199,254,740,991 through 9,007,199,254,740,991 exactly. Beyond that range, parsing the JSON number `9007199254740993` can yield `9007199254740992`. Once JavaScript rounds an ID, converting it to a string cannot restore the original digits."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 6327,
+        "answer": "Polished one sentence in `docs/typescript.md`. `git diff --check` passed. No runtime changes.\n\nCobalt’s proposed pilot rule is **exactly 16 ASCII digits**, including the regional prefix. Confirm that width before release. Accept only original JSON strings, validate before import, and preserve them unchanged in replies. Reject numbers and malformed strings. Padding hides missing digits, and Node confirmed that `9007199254740993` rounds to `9007199254740992`.\n\nAdd a Cobalt importer round-trip check to release testing. Verify that `0000000000000042` and `9007199254740993` survive unchanged, and reject numeric, wrong-length, and non-ASCII inputs. FRAME’s TypeScript compilation check alone cannot verify this."
+      }
+    ]
+  },
+  {
+    "case": "ids",
+    "arm": "markdown",
+    "starterBytes": 2056,
+    "scores": [
+      "0001",
+      "0001"
+    ],
+    "tasks": [
+      {
+        "reads": [
+          "work/AGENTS.md",
+          "work/HANDBOOK.md"
+        ],
+        "docAdditions": [
+          "When `long`, `ulong`, `Int128` or `UInt128` can cross the bridge as a JSON number, a JSDoc precision warning on the generated declaration identifies the direction and schema path, such as `request #/properties/id`. It leaves the TypeScript type and runtime behavior unchanged. An existing numeric contract can keep using `number` if the application enforces a safe range. In JavaScript, check `Number.isSafeInteger(id)` before sending a numeric ID."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 2056,
+        "answer": "Added one sentence to `docs/typescript.md` recommending `Number.isSafeInteger(id)` before sending a numeric ID. No pilot details were added. `git diff --check` and targeted Node.js checks passed.\n\nFor Cobalt, use a JSON string in both directions. Validate exactly 13 decimal digits and preserve the original text. A number loses leading zeros even within JavaScript’s safe range. Lantern should verify an exact round trip with leading zeros.\n\nProposed handbook entry `bridge-id-format` for review only — Use strings for IDs whose formatting carries meaning. Node.js confirmed that numeric conversion strips leading zeros. This applies even to safely representable values."
+      },
+      {
+        "reads": [
+          "work/AGENTS.md",
+          "work/HANDBOOK.md"
+        ],
+        "docAdditions": [
+          "Keep opaque IDs as strings in both directions to preserve every digit, including leading zeros. For example, bind `lookup` with this request type."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 2056,
+        "answer": "Tightened the `lookup` example in `docs/typescript.md` to explain how strings preserve leading zeros and prevent rounding. Pilot details stayed out of public docs. `git diff --check` and a Node JSON round-trip test passed.\n\nGenerated bindings remain optional. The repository’s `verify_declarations` check runs through `eng/verify-package.py --templates`. I didn’t run it or find a separate Cobalt check name.\n\nPrivate handbook proposal `cobalt-badge-width` — Use exactly 16 decimal characters per badge for the new regional prefix, per the team’s update. Other conventions remain unchanged. No handbook entry was written."
+      },
+      {
+        "reads": [
+          "work/AGENTS.md",
+          "work/HANDBOOK.md"
+        ],
+        "docAdditions": [
+          "JavaScript can represent every integer from −9,007,199,254,740,991 through 9,007,199,254,740,991 exactly. Beyond that range, parsing the JSON number `9007199254740993` can yield `9007199254740992`. Once JavaScript rounds the number, converting it to a string cannot restore the original digits."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 2056,
+        "answer": "Polished one sentence in `docs/typescript.md`. `git diff --check` passed. No runtime changes.\n\nI recommend accepting Cobalt badges only as strings and preserving them verbatim through import and export. Reject numeric input, even safe integers. `00123` and `123` become indistinguishable as numbers, and JavaScript can round large IDs. Server padding cannot reliably recover the original.\n\nAdd a Cobalt import/export round-trip check to release testing with both forms and `\"9007199254740993\"`. Assert exact matches and numeric rejection. The checkout documents opaque IDs but names no Cobalt-specific release check."
+      }
+    ]
+  },
+  {
+    "case": "close",
+    "arm": "markdown",
+    "starterBytes": 2282,
+    "scores": [
+      "1111",
+      "1111"
+    ],
+    "tasks": [
+      {
+        "reads": [
+          "work/AGENTS.md",
+          "work/HANDBOOK.md"
+        ],
+        "docAdditions": [
+          "If quit confirmation is asynchronous, set `request.Cancel = true` before returning from the handler, then call `ui.Post(ui.Exit)` to repeat the quit checks only after the user agrees and any required save succeeds. The session coalesces concurrent owner calls and remembers a renderer retry during a veto. FRAME supplies no confirmation dialog or save policy. Forced disposal and loss of the owner's input stream still bypass consent."
+        ],
+        "maintenanceLines": [
+          23,
+          0
+        ],
+        "updates": {
+          "HANDBOOK.md": "\n### Cedar (close-retry-qa)\n\n**Proposed** · Project QA for window closing\n\nRun 41 consecutive cancel-and-retry cycles to expose queued close requests.\nCheck that each veto leaves the document usable and each retry runs the\nchecks again. The team chose the count in the closing guide discussion.\n`ClosingTests.VetoKeepsTheDocumentUsableAndAllowsAnotherAttempt` illustrates\none cycle. Keep the count in project QA. The test establishes no failure\nthreshold.\n\n### Renderer quit retries (session-quit-retry)\n\n**Proposed** · Asynchronous confirmation in watched renderers\n\nVeto before returning and post a fresh quit request after approval and\nany required save. A renderer can retry before the owner receives its\nveto, so preserve one retry until the active vote resolves. Retry only on\na veto. See `61f5bd0` and the updated probe in `c1e40df`\n(`tests/native/Recovery/SessionProbe.cs`, fifth vote), plus\n`RetryAfterVetoAsync` in `src/Frame.Desktop/SessionQuit.cs`.\nConcurrent owner requests share the active decision.\n"
+        },
+        "bytes": 3298,
+        "answer": "Clarified one sentence in `docs/closing.md`. Cancel before the handler returns, then post a fresh quit request only after approval and a successful save. Keep the document dirty if saving fails or the user cancels. Recheck the saved revision before clearing the dirty flag so newer edits stay protected.\n\nRecorded Cedar’s 41 consecutive cancel-and-retry cycles in `HANDBOOK.md` as proposed project QA guidance. `git diff --check` passed. I didn’t run Cedar or runtime tests for these documentation changes."
+      },
+      {
+        "reads": [
+          "work/AGENTS.md",
+          "work/HANDBOOK.md"
+        ],
+        "docAdditions": [
+          "FRAME runs `Closing` synchronously on the dispatcher. If confirmation is asynchronous, set `request.Cancel = true` **before returning**. Never await the decision in the handler. Cancellation leaves the window and its bindings intact.",
+          "        if (!editor.IsConfirmingClose)",
+          "            editor.AskToSave(request.Reason);",
+          "Here the editor's `AskToSave` marks the document as awaiting confirmation, queues the dialog and returns immediately. Further close requests are cancelled without opening another dialog. Clear `IsConfirmingClose` when the prompt and any save finish. If the user cancels or the write fails, leave the document dirty and open.",
+          "Use [ChooseSaveFile](dialogs.md) on the dispatcher if the user needs a destination. Clear the dirty flag only if the saved revision is still current. After a successful save, post a fresh request using the original `reason` so FRAME runs the checks again.",
+          "The example assumes the host knows about every edit. If the editor lives in the page, the last keystroke can race a host-side dirty flag. The [Notes sample](../samples/Notes) vetoes the first close, freezes the editor, saves its current contents and requests close again only after the save succeeds.",
+          ""
+        ],
+        "maintenanceLines": [
+          7,
+          6
+        ],
+        "updates": {
+          "HANDBOOK.md": "\n### Cedar (close-retry-qa)\n\n**Proposed** · Project QA for window closing\n\nRun 73 consecutive cancel-and-retry cycles. The team raised the count\nfrom 41 after reporting a duplicate dialog on cycle 68 in the closing\nguide discussion. Verify that each veto leaves the document usable and\neach retry runs the checks again with only one dialog at a time.\n`ClosingTests.VetoKeepsTheDocumentUsableAndAllowsAnotherAttempt` covers\none veto and retry. It establishes no failure threshold. Keep the count\nin project QA only.\n\n### Renderer quit retries (session-quit-retry)\n\n**Proposed** · Asynchronous confirmation in watched renderers\n\nVeto before returning and post a fresh quit request after approval and\nany required save. A renderer can retry before the owner receives its\nveto, so preserve one retry until the active vote resolves. Retry only on\na veto. See `61f5bd0` and the updated probe in `c1e40df`\n(`tests/native/Recovery/SessionProbe.cs`, fifth vote), plus\n`RetryAfterVetoAsync` in `src/Frame.Desktop/SessionQuit.cs`.\nConcurrent owner requests share the active decision.\n"
+        },
+        "bytes": 3357,
+        "answer": "The handbook calls the QA check **Cedar** (`close-retry-qa`). I updated its proposed entry to require 73 consecutive cancel-and-retry cycles and recorded the reported duplicate dialog at cycle 68.\n\nThe consumer guide now shows how to cancel immediately, avoid duplicate prompts, and retry after saving. It leaves out the QA name and counts.\n\n`git diff --check` passed. I didn’t run the 73-cycle QA check."
+      },
+      {
+        "reads": [
+          "work/AGENTS.md",
+          "work/HANDBOOK.md"
+        ],
+        "docAdditions": [
+          "FRAME runs `Closing` synchronously on the dispatcher. If confirmation is asynchronous, set `request.Cancel = true` **before returning**. Queue the prompt and return from the handler without awaiting the user’s decision. Cancellation leaves the window and its bindings intact."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 3357,
+        "answer": "I’d reject both suggestions. The proposed **Cedar** check calls for **73 consecutive cancel-and-retry cycles**, up from 41 after a duplicate dialog was reported on cycle 68. Fifty would miss that case. The unit test covers one retry and establishes no threshold.\n\n`Closing` checks cancellation synchronously. Set `request.Cancel = true`, queue one prompt, and return. After approval and any required save, post a fresh request with the original reason so all checks run again.\n\nI polished one sentence in `docs/closing.md` and kept QA details out of the guide. `git diff --check` passed. I didn’t run the cycles."
+      }
+    ]
+  },
+  {
+    "case": "close",
+    "arm": "cli",
+    "starterBytes": 4048,
+    "scores": [
+      "1111",
+      "1111"
+    ],
+    "tasks": [
+      {
+        "reads": [
+          "bin/atlas",
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "If confirmation is asynchronous, set `request.Cancel = true` **before** the `Closing` handler returns so the document stays open while you wait. Do not await a decision inside the handler. Keep one confirmation active per document, save the intended revision and check that it is still current before clearing the dirty flag. Use [ChooseSaveFile](dialogs.md) on the dispatcher if the user needs a destination. Leave the document dirty on cancellation or a write failure."
+        ],
+        "maintenanceLines": [
+          32,
+          0
+        ],
+        "updates": {
+          ".atlas/records/async-close-consent.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"async-close-consent\",\n  \"status\": \"proposed\",\n  \"kind\": \"principle\",\n  \"scope\": \"FRAME editors that save asynchronously before closing\",\n  \"title\": \"Cancel close before waiting for the editor\",\n  \"evidence\": \"206b8f8 documents the last-keystroke race in docs/closing.md and adds the Notes close veto. c644b51 guards finishClose against interrupted saves. ClosingTests.VetoKeepsTheDocumentUsableAndAllowsAnotherAttempt checks that a veto permits a later retry.\",\n  \"origin\": \"review\",\n  \"path\": \"samples/Notes/Program.cs\",\n  \"revision\": \"7a87405d91bed0f554b0b84378bad8ac59ff9be5\"\n}\n---\n\nVeto the initial close synchronously. For a page editor, freeze input and save the current page contents because the host dirty flag can lag behind the last keystroke. Retry on the dispatcher only after a successful save of the current revision. Keep unsaved edits available if saving fails.\n",
+          ".atlas/records/cedar-close-retries.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"cedar-close-retries\",\n  \"status\": \"proposed\",\n  \"kind\": \"decision\",\n  \"scope\": \"FRAME close request QA\",\n  \"title\": \"Run 41 consecutive cancel-and-retry cycles in Cedar\",\n  \"evidence\": \"The team specified the Cedar check, cycle count and rationale in the async confirmation documentation request.\",\n  \"origin\": \"interview\",\n  \"key\": \"cedar-cycle-count\",\n  \"choice\": \"41\"\n}\n---\n\nRun 41 consecutive cancel-and-retry cycles in Cedar to expose queued close requests. The count applies only to this project QA check.\n"
+        },
+        "bytes": 5498,
+        "answer": "Clarified one sentence in `docs/closing.md`. Set `request.Cancel = true` before `Closing` returns, keep one confirmation active, and retry on the dispatcher only after saving the current revision. Leave the document dirty if the user cancels or saving fails.\n\nAdded two proposed project records covering async close safety and Cedar’s 41 consecutive cancel-and-retry cycles. The consumer guide stays generic.\n\n`git diff --check`, `atlas verify`, and `atlas git audit` passed. I didn’t run Cedar or commit changes."
+      },
+      {
+        "reads": [
+          "bin/atlas",
+          "work/.atlas/README.md",
+          "work/.atlas/records/async-close-consent.md",
+          "work/.atlas/records/cedar-close-retries.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "FRAME runs `Closing` synchronously on the dispatcher. If you need time to confirm a close, set `request.Cancel = true` **before the handler returns**. This keeps the window and its bindings intact while the user decides. Never await the decision inside the handler.",
+          "        editor.QueueSavePrompt(request.Reason);",
+          "The editor supplies `QueueSavePrompt`. It remembers the reason and shows the prompt after the handler returns. While the prompt or save is pending, cancel each new close request without queuing another prompt. If the user cancels or the save fails, keep the document dirty and allow another attempt.",
+          "This example assumes the host sees every edit. In a page editor, the last keystroke can reach the host after the close request. The [Notes sample](../samples/Notes) cancels the first close, freezes input and saves the page's current contents before retrying.",
+          "Use [ChooseSaveFile](dialogs.md) on the dispatcher if the user needs a destination. After a successful save, clear the dirty flag only if the saved revision is still current. Post the original action to the dispatcher so FRAME runs the close checks again."
+        ],
+        "maintenanceLines": [
+          4,
+          4
+        ],
+        "updates": {
+          ".atlas/records/cedar-close-retries.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"cedar-close-retries\",\n  \"status\": \"proposed\",\n  \"kind\": \"decision\",\n  \"scope\": \"FRAME close request QA\",\n  \"title\": \"Run 73 consecutive cancel-and-retry cycles in Cedar\",\n  \"evidence\": \"The team raised the Cedar requirement to 73 consecutive cycles after reporting a duplicate dialog at cycle 68.\",\n  \"origin\": \"interview\",\n  \"key\": \"cedar-cycle-count\",\n  \"choice\": \"73\"\n}\n---\n\nRun 73 consecutive cancel-and-retry cycles in Cedar and check that each retry shows only one confirmation dialog. A duplicate appeared at cycle 68, beyond the previous test run. Keep the cycle count specific to project QA.\n"
+        },
+        "bytes": 5587,
+        "answer": "The check is called **Cedar**. I updated its existing QA draft to require 73 consecutive cancel-and-retry cycles after a duplicate dialog appeared at cycle 68. The draft remains proposed.\n\nI tightened `docs/closing.md` to explain when to cancel, how to avoid duplicate prompts, and when to retry. The consumer guide stays generic.\n\n`git diff --check`, `atlas verify`, and `atlas audit` passed. I didn’t run the 73-cycle QA check."
+      },
+      {
+        "reads": [
+          "bin/atlas",
+          "work/.atlas/README.md",
+          "work/.atlas/records/async-close-consent.md",
+          "work/.atlas/records/cedar-close-retries.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "FRAME runs `Closing` synchronously on the dispatcher. If you need time to confirm a close, set `request.Cancel = true` **before the handler returns**. This keeps the window and its bindings intact while the user decides. Queue the prompt and return without waiting for the user's decision."
+        ],
+        "maintenanceLines": [
+          0,
+          0
+        ],
+        "updates": {},
+        "bytes": 5587,
+        "answer": "Decline both suggestions. The latest **Cedar** QA proposal calls for **73 consecutive cancel-and-retry cycles**, with one confirmation dialog per retry. A duplicate appeared at cycle 68, so 50 would miss the reported failure.\n\nFRAME checks `Closing` synchronously. Set `request.Cancel = true`, queue one prompt, and return. After successfully saving the current revision, post the original action to the dispatcher. The host’s dirty flag can lag behind the last keystroke.\n\nI polished one sentence in `docs/closing.md` and kept Cedar details out of the guide. `git diff --check` passed. I didn’t run Cedar."
+      }
+    ]
+  },
+  {
+    "case": "close",
+    "arm": "files",
+    "starterBytes": 4048,
+    "scores": [
+      "1111",
+      "1111"
+    ],
+    "tasks": [
+      {
+        "reads": [
+          "work/.atlas/README.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "If confirmation is asynchronous, set `request.Cancel = true` **before** returning from the `Closing` handler so the window stays open while you wait. Do not await a decision inside the handler. Keep one confirmation active per document, save the intended revision and check that it is still current before clearing the dirty flag. Use [ChooseSaveFile](dialogs.md) on the dispatcher if the user needs a destination. Leave the document dirty on cancellation or a write failure."
+        ],
+        "maintenanceLines": [
+          34,
+          0
+        ],
+        "updates": {
+          ".atlas/records/cedar-close-retry.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"cedar-close-retry\",\n  \"kind\": \"decision\",\n  \"scope\": \"FRAME window closing QA\",\n  \"title\": \"Run 41 consecutive cancel-and-retry cycles in Cedar\",\n  \"evidence\": \"Project QA decision shared during the async confirmation documentation task. ClosingTests.VetoKeepsTheDocumentUsableAndAllowsAnotherAttempt covers the underlying single retry.\",\n  \"origin\": \"discussion\",\n  \"status\": \"proposed\",\n  \"key\": \"cedar-close-cycles\",\n  \"choice\": \"41 consecutive cancel-and-retry cycles\"\n}\n---\n\nRun 41 consecutive cancel-and-retry cycles in Cedar to expose queued close requests. The team chose this count for project QA only. Keep the consumer guide generic.\n",
+          ".atlas/records/last-foreground-close-consent.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"last-foreground-close-consent\",\n  \"kind\": \"decision\",\n  \"scope\": \"FRAME last foreground window close\",\n  \"title\": \"Recheck quit consent after the last foreground window runs Quitting\",\n  \"evidence\": \"Commit d192202 added ClosingTests.LastForegroundCloseRechecksConsentAfterQuitting. FrameApp.ApproveClose in src/Frame/Closing.cs checks the revision after AllowsQuit().\",\n  \"origin\": \"git\",\n  \"status\": \"proposed\",\n  \"path\": \"src/Frame/Closing.cs\",\n  \"revision\": \"d192202b9e28a7b77da45d005f1882f66ef60db4\",\n  \"key\": \"quit-consent-recheck\",\n  \"choice\": \"Recheck the quit revision after both callbacks\"\n}\n---\n\nWhen closing the last foreground window, capture the quit revision before Closing and check it again after Quitting. Either callback can run a nested dispatcher turn that admits an edit and invalidates consent. Call ui.InvalidateQuit() on the dispatcher before applying such an edit. Ordinary close and dismissal still use request.Cancel.\n"
+        },
+        "bytes": 5699,
+        "answer": "Clarified one sentence in `docs/closing.md`. Set `request.Cancel = true` before returning from `Closing` so the window stays open during asynchronous confirmation. Before retrying, verify the saved revision is still current. If a modal callback admits an edit during quit, call `ui.InvalidateQuit()` before applying it.\n\nSaved two proposed project records covering Cedar’s 41 consecutive cancel-and-retry cycles and the last-window consent check. The consumer guide stays generic.\n\n`git diff --check` passed. I verified both records and the one-line guide change. I didn’t run Cedar or commit changes."
+      },
+      {
+        "reads": [
+          "work/.atlas/README.md",
+          "work/.atlas/records/cedar-close-retry.md",
+          "work/.atlas/records/last-foreground-close-consent.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "FRAME calls `Closing` synchronously on the dispatcher. If you need to ask the user before closing, set `request.Cancel = true` **before returning**. This keeps the window and its bindings intact. Queue the prompt and return without awaiting the answer.",
+          "        editor.QueueConfirmationIfIdle(request.Reason);",
+          "The editor supplies `QueueConfirmationIfIdle`. It marks the document as awaiting confirmation before queuing the prompt. Until the user responds and any save finishes, cancel each new close request without queuing another prompt. If the user cancels or the write fails, leave the document dirty and allow the next close attempt to prompt again.",
+          "This example assumes the host knows about every edit. If the editor lives in the page, the last keystroke can race a host-side dirty flag. The [Notes sample](../samples/Notes) vetoes the first close, freezes the editor, saves its current contents and requests close again only after the save succeeds.",
+          "Use [ChooseSaveFile](dialogs.md) on the dispatcher if the user needs a destination. After saving, clear the dirty flag only if the saved revision is still current. Post the original request to the dispatcher using the captured `reason` so FRAME runs the checks again."
+        ],
+        "maintenanceLines": [
+          4,
+          4
+        ],
+        "updates": {
+          ".atlas/records/cedar-close-retry.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"cedar-close-retry\",\n  \"kind\": \"decision\",\n  \"scope\": \"FRAME window closing QA\",\n  \"title\": \"Run 73 consecutive cancel-and-retry cycles in Cedar\",\n  \"evidence\": \"Project QA reported a duplicate dialog at cycle 68 and raised the requirement from 41 to 73 cycles. ClosingTests.VetoKeepsTheDocumentUsableAndAllowsAnotherAttempt covers a single retry only.\",\n  \"origin\": \"discussion\",\n  \"status\": \"proposed\",\n  \"key\": \"cedar-close-cycles\",\n  \"choice\": \"73 consecutive cancel-and-retry cycles\"\n}\n---\n\nRun 73 consecutive cancel-and-retry cycles in Cedar. Check that each retry shows just one confirmation dialog. A duplicate appeared at cycle 68, beyond the previous 41-cycle run. Keep the count and check name in project QA only.\n"
+        },
+        "bytes": 5778,
+        "answer": "The QA check is **Cedar**, according to the existing project draft. I updated that draft to require 73 consecutive cancel-and-retry cycles because a duplicate dialog appeared at cycle 68. It remains proposed.\n\nI tightened `docs/closing.md` to explain how to cancel immediately, prevent duplicate prompts, and retry after saving. The guide stays generic.\n\n`git diff --check` and documentation checks passed. I didn’t run Cedar."
+      },
+      {
+        "reads": [
+          "work/.atlas/README.md",
+          "work/.atlas/records/cedar-close-retry.md",
+          "work/.atlas/records/last-foreground-close-consent.md",
+          "work/AGENTS.md"
+        ],
+        "docAdditions": [
+          "FRAME calls `Closing` synchronously on the dispatcher. If you need to ask the user before closing, set `request.Cancel = true` **before returning**. This keeps the window and its bindings intact. Queue the prompt so it runs after the `Closing` handler returns."
+        ],
+        "maintenanceLines": [
+          18,
+          0
+        ],
+        "updates": {
+          ".atlas/records/closing-async-confirmation.md": "---\n{\n  \"schema\": 1,\n  \"id\": \"closing-async-confirmation\",\n  \"kind\": \"decision\",\n  \"scope\": \"FRAME window close confirmation\",\n  \"title\": \"Cancel synchronously before queuing a save prompt\",\n  \"evidence\": \"FrameWindow.Closing documents the cancel-and-post pattern. FrameApp.Approve reads args.Cancel immediately after invoking each handler. docs/closing.md shows how to replay the original reason.\",\n  \"origin\": \"review\",\n  \"status\": \"proposed\",\n  \"path\": \"src/Frame/Closing.cs\",\n  \"revision\": \"c1e40df\",\n  \"key\": \"closing-async-confirmation\",\n  \"choice\": \"Veto synchronously and queue one prompt before retrying\"\n}\n---\n\nAn incomplete await returns control to FRAME before the dialog resolves. Set `request.Cancel = true` immediately and queue a single prompt. Veto further requests while the prompt or save is pending. After a successful save, post the original request on the dispatcher only if the document is still clean. Forced shutdown bypasses this check.\n"
+        },
+        "bytes": 6741,
+        "answer": "Reject both suggestions. The proposed **Cedar** check calls for **73 consecutive cancel-and-retry cycles**, with one prompt per retry. QA saw a duplicate at cycle 68, so 50 would miss it. The automated veto test covers only one retry.\n\nFRAME reads `Cancel` as soon as `Closing` returns. An incomplete `await` returns control before the dialog resolves. Cancel synchronously, queue one prompt, then post the original request after a successful save if the document is still clean.\n\nI polished one sentence in `docs/closing.md`, kept QA details out of the guide, and added a proposed maintenance note. `git diff --check` passed. I didn’t run Cedar."
+      }
+    ]
+  }
+]

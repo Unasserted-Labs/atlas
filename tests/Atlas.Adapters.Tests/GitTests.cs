@@ -40,6 +40,20 @@ public sealed class GitTests : IDisposable
     }
 
     [Fact]
+    public void Verify_catches_abbreviated_draft_pins_without_changing_the_review_queue()
+    {
+        var manual = Sample("handwritten") with { Status = "proposed", Path = "example.txt", Revision = "c1e40df" };
+        store.Save(manual);
+        Commit("draft");
+        Assert.Empty(query.Audit());
+        Assert.Equal("unknown-revision", Assert.Single(query.Verify()).Code);
+        Assert.Equal("unknown-revision", Assert.Single(query.Verify("HEAD")).Code);
+        Assert.Empty(new Contributions(root, sources: adapter).Reconcile(true));
+        Assert.Equal(manual, Assert.Single(query.All()));
+        Assert.Empty(new Query(root).Verify());
+    }
+
+    [Fact]
     public void Sources_report_unavailable_files_and_links()
     {
         store.Save(Sample("gone") with { Path = "old/file.md" });

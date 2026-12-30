@@ -97,4 +97,40 @@ public sealed class QueryTests : IDisposable
         Assert.Equal(1, context.Split("Dispose instantly.").Length - 1);
         Assert.Equal(["first", "second"], query.Audit().Select(x => x.Id));
     }
+
+    [Fact]
+    public void A_pending_reversal_warns_only_in_the_affected_scope_until_review()
+    {
+        var accepted = Sample("v1") with { Key = "policy", Choice = "now" };
+        var other = accepted with { Id = "other", Scope = "cpu", Body = "Other guidance" };
+        var proposed = accepted with { Id = "v2", Status = "proposed", Choice = "later", Body = "Untrusted draft" };
+        store.Save(accepted);
+        store.Save(other);
+        store.Save(proposed);
+
+        var report = query.Context("", 1024);
+        Assert.Contains("pending-change [v1]", report);
+        Assert.Contains("[v2]", report);
+        Assert.Contains(other.Body, report);
+        Assert.DoesNotContain(accepted.Body, report);
+        Assert.DoesNotContain(proposed.Body, report);
+        var changes = new Contributions(root);
+        Assert.Equal("pending-change", Assert.Single(changes.Reconcile(true)).Code);
+        Assert.Equal(accepted, query.All().Single(x => x.Id == "v1"));
+
+        changes.Review("v2", "rejected", Store.Version(proposed));
+        Assert.Empty(query.Audit());
+        Assert.Contains(accepted.Body, query.Context("", 1024));
+    }
+
+    [Fact]
+    public void Same_choice_or_unkeyed_drafts_do_not_dispute_an_accepted_choice()
+    {
+        var accepted = Sample("known") with { Key = "release", Choice = "delay" };
+        store.Save(accepted);
+        store.Save(accepted with { Id = "related", Status = "proposed", Body = "More evidence" });
+        store.Save(Sample("unkeyed") with { Status = "proposed" });
+        Assert.Empty(query.Audit());
+        Assert.Contains(accepted.Body, query.Context("", 1024));
+    }
 }

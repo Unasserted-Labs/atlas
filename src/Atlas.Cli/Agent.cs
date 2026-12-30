@@ -11,13 +11,11 @@ internal sealed record AgentEvent(string Kind, string? Id = null, string? Task =
         switch (this)
         {
             case { Kind: "start", Id: null, Proposal: null }:
-                var task = Task ?? "";
-                var bootstrap = query.All().Count == 0;
-                var drafts = query.Search(task).Where(x => x.Status == "proposed").Take(5).Select(x => x.Id);
+                var (bootstrap, context, drafts) = query.Start(Task ?? "");
                 return new
                 {
                     bootstrap, instruction = bootstrap ? Store.Bootstrap : Store.Maintain,
-                    context = query.Context(task, 4096), drafts, pending = signals.Pending()
+                    context, drafts, pending = signals.Pending()
                 };
             case { Kind: "stop", Id: null, Task: null, Proposal: null }:
                 var pending = signals.Pending();

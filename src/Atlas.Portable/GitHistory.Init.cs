@@ -40,20 +40,21 @@ public sealed partial class GitHistory
         throw new InvalidDataException("Cannot use this Git history. Choose a working folder and check Git access.");
     }
 
-    private string? VisibilityWarning()
+    private string? VisibilityWarning(IReadOnlyList<string> companions)
     {
         // Probe the manifest and a prospective record without staging anything
         // or changing user-owned ignore rules.
-        var (exit, _) = TryRun(root, null, "check-ignore", "--", ".atlas/atlas.json", ".atlas/records/example.md");
+        var (exit, _) = TryRun(root, null,
+            ["check-ignore", "--", ".atlas/atlas.json", ".atlas/README.md", ".atlas/records/example.md", .. companions]);
         return exit switch
         {
             1 => null,
-            0 => "Git ignore rules may exclude ATLAS files. Check your rules before committing expertise.",
+            0 => "Git ignore rules may exclude ATLAS files or project instructions. Check your rules before committing expertise.",
             _ => "Could not check Git ignore rules. Verify that your ATLAS files can be tracked."
         };
     }
 
-    internal Initialization Initialize(IReadOnlyDictionary<string, string> baseline, Action writeStore)
+    internal Initialization Initialize(IReadOnlyDictionary<string, string> baseline, IReadOnlyList<string> companions, Action writeStore)
     {
         if (HasWorkTree())
         {
@@ -61,7 +62,7 @@ public sealed partial class GitHistory
                 !IsUnborn())
                 throw new InvalidDataException("Cannot read Git HEAD. Check the current branch and its commit.");
             writeStore();
-            return new("reused", null, VisibilityWarning());
+            return new("reused", null, VisibilityWarning(companions));
         }
 
         // Build the initial commit in isolation. No existing files, index, local
@@ -83,7 +84,7 @@ public sealed partial class GitHistory
             RequireCommitId(commit);
             writeStore();
             Directory.Move(Path.Join(temp, ".git"), Path.Join(root, ".git"));
-            return new("created", commit, VisibilityWarning());
+            return new("created", commit, VisibilityWarning(companions));
         }
         finally { Directory.Delete(temp, recursive: true); }
     }

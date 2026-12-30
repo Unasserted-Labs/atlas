@@ -6,11 +6,13 @@ ATLAS keeps decisions, procedures and the evidence behind them available to the 
 
 Run `atlas init` in a trusted folder. ATLAS uses one Git-backed `.atlas/` store for every subject. It reuses the containing Git working tree. If there is none, it creates a local repository and makes an initial commit of store metadata. Existing branches, staged changes and unrelated files stay untouched.
 
+By default, initialization adds a short pointer to `AGENTS.md` and an existing root `CLAUDE.md`. Use `--no-guide` to leave host files alone. Review and commit the guides with the store. A compatible assistant can then discover it on an ordinary task, investigate relevant history when empty and leave short proposals as decisions change. The working AI does this work. Initialization runs no model, captures no chats and grants no new permissions.
+
 Use `atlas history` for the store timeline, `atlas history ID` for a single lesson or `atlas context --at REV` for a committed snapshot. People and AIs can read and edit the Markdown files directly without Desktop or the CLI. Review and commit lesson changes with Git.
 
 For software work, `atlas git context` optionally checks linked source files. Hooks and TRX test imports are also opt-in. None of them is needed for the store's own history.
 
-[Build the CLI and use adapters](docs/portable.md) · [Chronological FRAME replay](scripts/project005/README.md)
+[Build the CLI and use adapters](docs/portable.md) · [Blind FRAME handoffs](scripts/project006/README.md) · [Chronological FRAME replay](scripts/project005/README.md)
 
 The Desktop and standalone packages below use the existing registered stores. They do not synchronize with portable stores. Keep the standalone launcher in its own folder and use its full path for [direct MCP setup](docs/headless.md).
 
