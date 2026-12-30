@@ -47,15 +47,20 @@ internal static class CodexConnection
 
     internal static string Render(string sessionPath)
     {
-        var executable = Environment.ProcessPath ?? throw AtlasProblem.Invalid("Cannot find the ATLAS executable.");
-        var prefix = Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-            ? new[] { Path.GetFullPath(Environment.GetCommandLineArgs()[0]) } : Array.Empty<string>();
+        var (executable, prefix) = Hosting.AtlasBuild.AdapterCommand();
         return Render(executable, prefix, sessionPath, OperatingSystem.IsWindows());
     }
 
-    internal static string Render(string executable, string[] prefix, string sessionPath, bool windows)
+    internal static string Manual(string root)
     {
-        string[] hook = [executable, ..prefix, "--codex-hook", "--session", sessionPath];
+        var (executable, prefix) = Hosting.AtlasBuild.AdapterCommand();
+        return Render(executable, prefix, null, OperatingSystem.IsWindows(), root);
+    }
+
+    internal static string Render(string executable, string[] prefix, string? sessionPath, bool windows, string? manualRoot = null)
+    {
+        string[] session = sessionPath == null ? [] : ["--session", sessionPath];
+        string[] hook = [executable, ..prefix, "--codex-hook", ..session];
         if (hook.Any(s => s.Any(char.IsControl) || windows && s.IndexOfAny(['"', '$', '`', '%', '!', '‘', '’', '‚', '‛', '“', '”', '„', '‟']) >= 0))
             throw AtlasProblem.Invalid("Choose a simpler ATLAS installation and data path for Codex commands.");
         // Quote each argument independently. Never interpolate project names, project paths or credentials into shell commands.
@@ -63,10 +68,13 @@ internal static class CodexConnection
             ? "powershell.exe -NoLogo -NoProfile -NonInteractive -Command \"& " +
                 string.Join(" ", hook.Select(s => "'" + s.Replace("'", "''") + "'")) + "\""
             : string.Join(" ", hook.Select(s => "'" + s.Replace("'", "'\\''") + "'"));
-        string[] args = [..prefix, "--project-mcp", "--session", sessionPath];
+        string[] args = [..prefix, "--project-mcp", ..session];
         var body = new StringBuilder("[mcp_servers.atlas_project]\ncommand = ").Append(Toml(executable))
             .Append("\nargs = [").AppendJoin(", ", args.Select(Toml)).Append(']');
-        // No forced cwd. Let Codex launch in the active folder so nested projects retain separate grants.
+        // Manual connections use a project token. Automatic setup inherits the active folder.
+        if (manualRoot != null)
+            body.Append("\ncwd = ").Append(Toml(manualRoot))
+                .Append("\nenv_vars = [\"ATLAS_PROJECT_TOKEN\", \"ATLAS_AGENT_URL\"]");
         foreach (var name in new[] { "SessionStart", "UserPromptSubmit", "PostToolUse", "Stop", "Interrupt" })
         {
             body.Append("\n\n[[hooks.").Append(name).Append("]]");

@@ -73,6 +73,10 @@ public sealed partial class ProjectContinuityTests
         Assert.DoesNotContain("Cap both", earlier.GetRawText());
         var found = await KnowledgeCall(agent, "/agent/v1/project/search", new { query = "overdraft" });
         Assert.Equal("Cap both sides once", Assert.Single(found.GetProperty("records").EnumerateArray()).GetProperty("text").GetString());
+        var linkedSearch = await KnowledgeCall(agent, Route + "search", new { query = "overshipping", specialist = "Shipping" });
+        var match = Assert.Single(linkedSearch.GetProperty("records").EnumerateArray());
+        Assert.Equal("Shipping", match.GetProperty("specialist").GetString());
+        Assert.Equal(current.GetProperty("id").GetString(), match.GetProperty("id").GetString());
         Assert.Empty((await KnowledgeCall(agent, "/agent/v1/project/search", new { query = "lagoon" }))
             .GetProperty("records").EnumerateArray());
     }

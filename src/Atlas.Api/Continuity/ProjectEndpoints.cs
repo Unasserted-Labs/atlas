@@ -4,13 +4,15 @@ namespace Atlas.Api.Continuity;
 
 public static class ProjectEndpoints
 {
-    public sealed record Create(string Name, string Root, bool Writable = false, bool AutoContinue = false, string? ClonePath = null);
+    public sealed record Create(string Name, string Root, bool Writable = false, bool AutoContinue = false, string? ClonePath = null,
+        bool RepositoryMode = false);
     public sealed record Pause(bool Paused);
 
     public static void MapProjects(this WebApplication app)
     {
         var group = app.MapGroup("/api/projects");
         KnowledgeEndpoints.MapOwner(group);
+        PortableEndpoints.MapOwner(group);
         group.MapGet("/{id}/attachments", (string id, ProjectRegistry projects) => projects.ListAttachments(id));
         group.MapPost("/{id}/attachments", (string id, AttachRequest input, ProjectRegistry projects) =>
             projects.Attach(id, input));
@@ -20,6 +22,7 @@ public static class ProjectEndpoints
             new { Projects = projects.List(), AgentUrl = host.Url, host.Enabled, host.Error });
         group.MapPost("", async (Create input, ProjectRegistry projects, AgentApiHost host, CancellationToken ct) =>
         {
+            if (input.RepositoryMode) throw ProjectRegistry.LegacyStore();
             await host.EnsureStartedAsync(ct);
             return projects.Create(input.Name, input.Root, host.Url, new(input.Writable, input.AutoContinue), input.ClonePath);
         });

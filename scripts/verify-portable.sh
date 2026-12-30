@@ -22,6 +22,8 @@ for suite in tests/Atlas.Portable.Tests tests/Atlas.Adapters.Tests; do
 done
 dotnet pack src/Atlas.Cli --no-restore -c Release -o "$scratch/packages"
 dotnet tool install --tool-path "$scratch/bin" --source "$scratch/packages" UnassertedLabs.Atlas.Cli --version "$version"
+# Verify the same portable files a fresh contributor sees in this checkout.
+"$scratch/bin/atlas" verify
 ATLAS_CLI="$scratch/bin/atlas" python3 scripts/project005/smoke.py
 # Assembly loading must stay lazy even in the bundled build.
 find "$scratch/bin" -name 'Atlas.Adapters.*.dll' -delete

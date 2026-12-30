@@ -19,6 +19,7 @@
 
 .verification/
 /artifacts/
+/.frame/
 **/__pycache__/
 *.tsbuildinfo
 

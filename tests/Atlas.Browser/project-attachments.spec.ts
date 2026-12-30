@@ -75,7 +75,7 @@ test('a project can attach, replace and detach exact expertise pins without losi
     // consultation must check the current grant even when the project head did not move.
     const attach = await request.post(consumer + '/attachments', {data: {alias: 'frame', clonePath, pin: first}});
     expect(attach.ok()).toBeTruthy();
-    await button('Expertise').click();
+    await button('Explorer').click();
     await page.getByText('Consult project and attached specialists').click();
     await field('Task').fill('Original');
     await button('Consult').click();

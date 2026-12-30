@@ -14,6 +14,16 @@ internal static class Guidance
     internal static string[] DefaultGuides(string root) =>
         Store.IsFile(Path.Join(root, "CLAUDE.md")) ? ["AGENTS.md", "CLAUDE.md"] : ["AGENTS.md"];
 
+    internal static Initialization Initialize(string root, string[] guides, bool automatic,
+        Action<string>? prepareNewGit = null)
+    {
+        // Preflight every guide before creating files or history.
+        var installs = guides.Select(file => Prepare(root, file, automatic)).ToArray();
+        var state = new Store(root).Init(guides, prepareNewGit);
+        foreach (var install in installs) install?.Invoke();
+        return state;
+    }
+
     internal static Action? Prepare(string root, string file, bool automatic)
     {
         var path = Path.Join(root, file);

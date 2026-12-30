@@ -6,7 +6,8 @@ namespace Atlas.Portable;
 internal static class GitRuntime
 {
 #if ATLAS_PACKAGED
-    private static readonly string Root = Path.Join(AppContext.BaseDirectory, "atlas-git");
+    // The packaged API compiles this shared file into the host. Desktop puts Git beside its stdio adapter.
+    private static readonly string Root = Path.Join(Atlas.Api.Hosting.AtlasBuild.Resources, "atlas-git");
     private static readonly bool Windows = OperatingSystem.IsWindows();
     private static readonly string Prefix = Windows ? Path.Join(Root, "ucrt64") : Root;
     internal static string Executable => Windows ? Path.Join(Root, "cmd", "git.exe") : Path.Join(Root, "bin", "git");

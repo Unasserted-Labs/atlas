@@ -70,10 +70,7 @@ int Run(string[] argv)
         case ["init"] or ["init", "--no-guide"] or ["init", "--guide", "AGENTS.md" or "CLAUDE.md"]:
             var guide = argv.Length == 3 ? argv[2] : null;
             string[] guides = guide != null ? [guide] : argv.Length == 1 ? Guidance.DefaultGuides(root) : [];
-            // Preflight every guide before creating files or history.
-            var installs = guides.Select(file => Guidance.Prepare(root, file, guide == null)).ToArray();
-            var state = new Store(root).Init(guides);
-            foreach (var install in installs) install?.Invoke();
+            var state = Guidance.Initialize(root, guides, guide == null);
             Print(new { schema = 1, state.History, state.InitialCommit, state.Warning, guide, guides });
             return 0;
         case ["agent"]:

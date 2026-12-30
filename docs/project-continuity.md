@@ -9,7 +9,7 @@ ATLAS creates private expertise history automatically. Only a Git checkout at th
 1. Choose **Add project → Browse** in ATLAS or paste the full path in the browser. Select a trusted local folder outside the ATLAS data directory without symbolic links or junctions. For an existing connection, select the project and choose **Codex Desktop → Set up Codex Desktop**.
 2. For a new project leave **Set up Codex Desktop** checked. Enable **Let Codex save expertise checkpoints** to allow writes. The extra reminder is optional and can use another turn after a supported edit without a checkpoint. Choose **Connect project**.
 3. Keep ATLAS running. Open the same folder in local Codex Desktop. Trust only the intended project. [Review and enable the ATLAS hooks](https://developers.openai.com/codex/hooks/). Codex controls trust and skips unapproved hooks. Start a fresh local thread.
-4. On the ATLAS **Codex Desktop** tab choose **Copy test prompt**, send it in the new thread and click **Reload** in ATLAS. A new **Hook received** timestamp confirms hook delivery. **Hint issued** means ATLAS returned guidance. **Brief requested** confirms a tool requested context with the hook handle. Inspect **History** for an actual save. A no-change acknowledgement creates no commit.
+4. On the ATLAS **Codex Desktop** tab choose **Copy test prompt**, send it in the new thread and click **Reload** in ATLAS. A new **Hook received** timestamp confirms hook delivery. **Hint issued** means ATLAS returned guidance. **Brief requested** confirms a tool requested context with the hook handle. Inspect **Timeline** (**History** in the beta) for an actual save. A no-change acknowledgement creates no commit.
 
 ## What setup changes
 
@@ -20,7 +20,7 @@ ATLAS adds one marked section to this folder's `.codex/config.toml`. It register
 - For an untracked config, setup checks the nearest containing checkout, including a parent checkout for a nested project. If needed it adds a path-specific rule in Git’s local `info/exclude` and verifies that Git actually ignores the file. This covers the whole file, including any existing local settings. Other files under `.codex` remain visible. Linked worktrees share that exclusion file.
 - If Git tracks the config or a change to it is staged, setup skips the file and leaves the project connected to ATLAS. Ignore rules cannot hide tracked edits. Review any ATLAS entries installed by an earlier build before committing. Disconnecting revokes the managed connection and leaves tracked contents alone.
 - **Reapply setup** protects an existing untracked installation, including a folder that gained Git later. Removal cleans up only ATLAS’s own rule. An explicit include in a project ignore file can override local exclusions. If protection fails, ATLAS skips setup. Force-adding an ignored file can still commit it.
-- Standalone folders need no Git metadata. ATLAS never initializes a source repository.
+- Connecting a project needs no Git metadata. Choosing **Initialize .atlas** in Project settings can create Git history. Desktop installs local exclusions for managed Codex configurations before publishing a new repository. If you initialize Git separately, reapply Codex setup before staging project files.
 
 Credentials stay in private ATLAS data. Each running host issues a separate credential per configured folder and replaces it on restart. The generated commands reference a session file outside the project. Each MCP call reads the current local connection. The server still enforces project scope, pausing, pins and write permissions. A local process that can read the user's files is outside this protection.
 
@@ -32,7 +32,7 @@ Credentials stay in private ATLAS data. Each running host issues a separate cred
 
 Use a disposable folder for this test. With writes enabled, ask Codex to compare two implementations, verify one concrete failure and record the decision with its evidence. Confirm the failure is visible. Close that conversation. In a fresh thread, describe the problem in different words without mentioning ATLAS. Check whether the agent found the earlier failure before choosing an approach. Verify a later correction in a third thread. Pin the earlier checkpoint and start another fresh thread to check that future evidence is absent. Remove the disposable binding when finished. Deleting a project removes its ATLAS data and keeps the project folder intact.
 
-Use **History** to inspect without changing the client. A binding pin constrains agent reads to that checkpoint and its ancestors and blocks writes. A model may remember evidence already in its conversation. After changing a branch, pin or permissions, start a fresh session. The owner can inspect other branches and clone the repository. A knowledge branch does not change your Git checkout.
+Use **Timeline** (**History** in the beta) to inspect without changing the client. A binding pin constrains agent reads to that checkpoint and its ancestors and blocks writes. A model may remember evidence already in its conversation. After changing a branch, pin or permissions, start a fresh session. The owner can inspect other branches and clone the repository. A knowledge branch does not change your Git checkout.
 
 ## Troubleshooting
 

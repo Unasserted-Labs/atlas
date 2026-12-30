@@ -16,7 +16,7 @@ export PATH="$PWD/artifacts/bin:$PATH"
 
 The default package includes optional source analysis and TRX import. Both require an explicit command prefix. For a build that omits both assemblies, add `-p:AtlasIncludeAdapters=false` to the pack command and install `UnassertedLabs.Atlas.Cli.Core` instead. Both builds include initialization, Git history and the same `atlas` command. Choose one per installation directory.
 
-Use the standalone launcher's **full path** for registered [direct MCP](headless.md) stores, especially on case-insensitive systems where `Atlas.exe` and `atlas.exe` can collide. The Desktop and standalone host manage their own stores and grants. Portable stores stay independent.
+Use the standalone launcher's **full path** for registered [direct MCP](headless.md) stores, especially on case-insensitive systems where `Atlas.exe` and `atlas.exe` can collide. The Desktop and standalone host manage their own stores and grants. Portable stores stay independent. Source builds also offer **Project settings → Open portable expertise** in the [Desktop and web UI](desktop.md#working-with-project-knowledge). It uses this same format and lets the owner initialize, browse and propose lessons. If this folder already has a managed Codex connection and no Git history, use the Desktop initializer to preserve local exclusions or reapply Codex setup after creating Git separately.
 
 ## Start with any trusted folder
 
@@ -148,6 +148,8 @@ This adapter reads a local test result file and saves only the run ID and pass, 
 Reference `Atlas.Portable` directly for a custom host. The default history provider is `GitHistory`. A host can inject an `IHistoryAdapter` for specialized reads or an `ISourceAdapter` for evidence checks. A source adapter can also implement `ISearchAdapter` to filter noisy terms. For example, the handbook tests resolve an edition name once and use that same edition for both records and evidence checks.
 
 ## Upgrading previous previews
+
+**Check the manifest first.** The experimental store in [PR #34](https://github.com/Unasserted-Labs/atlas/pull/34) used `{"format":1}` and JSON batches under `.atlas/knowledge/`. The initializer refuses that format without rewriting it. Keep the original checkout and its Git history. Initialize a separate folder and bring selected lessons across as reviewed Markdown proposals, retaining evidence and links to the original commits. Renaming the manifest alone would hide the old lessons.
 
 Install the new package and replace calls to `atlas-repo` with `atlas`. Use `atlas init` for all stores. Use `atlas history` for the timeline. Reserve the `atlas git` prefix for repository analysis and hooks. Replace `observe test ID --trx FILE` with `atlas trx observe ID FILE`. The replay harness uses `ATLAS_CLI` for an explicit executable path.
 

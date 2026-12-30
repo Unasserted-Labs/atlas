@@ -6,7 +6,13 @@ namespace Atlas.Api.Continuity;
 
 public sealed record Project(string Id, string Name, string Root, bool Paused, DateTime Created, int GrantVersion = 1,
     bool Writable = false, bool AutoContinue = false, string Branch = "main",
-    string? Pin = null, string? RepositoryId = null);
+    string? Pin = null, string? RepositoryId = null)
+{
+    // Read the old #34 binding flag so an incompatible project cannot silently
+    // turn into an empty managed store after an upgrade or registry rewrite.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RepositoryMode { get; init; }
+}
 public sealed record ProjectOptions(bool Writable = false, bool AutoContinue = false,
     string Branch = "main", string? Pin = null);
 public sealed record ProjectSetup(Project Project, string Token, string AgentUrl);
@@ -183,8 +189,13 @@ public sealed partial class ProjectRegistry(AtlasData settings)
     }
 
     private readonly Dictionary<string,KnowledgeRepository> repositories = [];
+    internal static AtlasProblem LegacyStore() => AtlasProblem.Conflict(
+        "This project uses the experimental JSON store. Keep the original .atlas/knowledge files and Git history. " +
+        "Initialize a separate folder and review selected lessons as Markdown proposals. There is no automatic conversion.");
+
     private KnowledgeRepository Knowledge(Project project)
     {
+        if (project.RepositoryMode) throw LegacyStore();
         var id = project.RepositoryId ?? project.Id;
         if (!repositories.TryGetValue(id, out var repo))
             repositories[id] = repo = new KnowledgeRepository(Path.Combine(directory, id), id);

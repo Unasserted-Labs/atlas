@@ -3,7 +3,8 @@ using System.Text.Json;
 
 namespace Atlas.Api.Continuity;
 
-internal sealed record CodexStatus(bool Configured, bool Managed, string? Message = null, bool Tracked = false);
+internal sealed record CodexStatus(bool Configured, bool Managed, string? Message = null, bool Tracked = false,
+    string? ManualConfig = null);
 
 public sealed partial class ProjectRegistry
 {
@@ -61,6 +62,25 @@ public sealed partial class ProjectRegistry
         return index < 0 ? throw AtlasProblem.NotFound("Project") : index;
     }
 
+    // Called inside WithKnowledge, before the temporary .git becomes visible.
+    // A parent initialized after its children must also protect their local settings.
+    internal void ProtectLocalConfigs(string root, string newGit)
+    {
+        foreach (var entry in Load().Where(e => e.CodexBlock != null))
+        {
+            var project = entry.Project;
+            var relative = Path.GetRelativePath(root, project.Root);
+            if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar)) continue;
+            if (!Directory.Exists(project.Root)) continue;
+            GitBinding.ValidateRoot(project.Root);
+            var scratch = Path.Join(directory, project.Id);
+            if (CodexExclusion.Find(project.Root, project.Id, scratch) != null) continue;
+            var local = Path.GetRelativePath(root, Path.Join(project.Root, ".codex", "config.toml"));
+            new CodexExclusion(root, newGit, newGit, local.Replace(Path.DirectorySeparatorChar, '/'),
+                project.Id, scratch).Protect();
+        }
+    }
+
     internal CodexStatus Codex(string id, string url)
     {
         lock (gate)
@@ -76,7 +96,11 @@ public sealed partial class ProjectRegistry
                     return new(false, true, "Git can stage the local Codex settings. Reapply setup before committing.");
             }
             catch (AtlasProblem e) { return new(false, entry.CodexBlock != null, e.Message); }
-            if (entry.CodexBlock is not { } block) return new(false, false);
+            if (entry.CodexBlock is not { } block)
+            {
+                try { return new(false, false, ManualConfig: CodexConnection.Manual(entry.Project.Root)); }
+                catch (AtlasProblem e) { return new(false, false, e.Message); }
+            }
             if (!CodexConfigFile.Matches(entry.Project.Root, block))
                 return new(false, true, "The project configuration is missing or has changed. Check .codex/config.toml and retry setup.");
             if (!block.ReplaceLineEndings("\n").Contains(CodexConnection.Render(SessionPath(id)), StringComparison.Ordinal))
