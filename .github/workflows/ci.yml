@@ -33,6 +33,15 @@ jobs:
           dotnet-version: '10.0.x'
       - name: Verify the ATLAS CLI, standalone core, Git and TRX adapters
         run: bash scripts/verify-portable.sh
+        env:
+          ATLAS_CLI_OUTPUT: artifacts/cli
+      - name: Keep the two tested CLI packages
+        uses: actions/upload-artifact@v4
+        with:
+          name: Atlas-CLI
+          path: artifacts/cli/
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/setup-node@v4
         with:
           node-version: '22'

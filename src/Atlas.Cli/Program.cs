@@ -1,3 +1,4 @@
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -22,6 +23,12 @@ catch (Exception error) when (error is IOException or UnauthorizedAccessExceptio
 
 int Run(string[] argv)
 {
+    if (argv is ["--version"])
+    {
+        var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>();
+        Console.WriteLine(version!.InformationalVersion.Split('+')[0]);
+        return 0;
+    }
     var root = Directory.GetCurrentDirectory();
     if (argv is ["--root", var path, .. var rest])
     {

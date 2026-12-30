@@ -9,7 +9,7 @@ test('the owner can opt into portable Markdown without publishing private checkp
   expect(setup.ok()).toBeTruthy();
   const path = '/api/projects/' + (await setup.json()).project.id;
   try {
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     const button = (name: string) => page.getByRole('button', {name, exact: true});
     await button('Museum').click();
     await button('Project settings').click();

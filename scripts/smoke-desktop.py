@@ -38,13 +38,14 @@ def check_security(base):
         assert html.index(b'src="/frame.js"') < html.index(b'src="/assets/')
     script, mime = standalone["request"](base, "/frame.js")
     assert "javascript" in mime and b"frameDesktop" in script
-    req = urllib.request.Request(base + "/api/projects", b"{}", {
-        "Origin": "https://invalid.example", "Content-Type": "application/json"})
-    try:
-        with http.open(req, timeout=10):
-            raise AssertionError("Cross-origin project mutation accepted")
-    except urllib.error.HTTPError as error:
-        assert error.code == 403
+    for route in ("/api/folders", "/api/projects"):
+        req = urllib.request.Request(base + route, b"{}", {
+            "Origin": "https://invalid.example", "Content-Type": "application/json"})
+        try:
+            with http.open(req, timeout=10):
+                raise AssertionError(f"Cross-origin mutation accepted on {route}")
+        except urllib.error.HTTPError as error:
+            assert error.code == 403
 
 
 def isolated_environment(directory):
@@ -142,8 +143,8 @@ def exercise(executable, directory):
 
     with desktop():
         check_security(base)
-        assert not api(base, "/api/projects")["projects"]
         subprocess.run(command, stdin=subprocess.DEVNULL, timeout=20, check=True, **options)
+        folder = standalone["check_folder"](base, directory / "Venue bookings", data)
         setup = api(base, "/api/projects", {"name": "Garden Planner", "root": str(root)})
         owner = "/api/projects/" + setup["project"]["id"]
         change = {"specialist": "Watering", "kind": "decision", "text": "Skip watering after rainfall.",
@@ -166,6 +167,7 @@ def exercise(executable, directory):
     assert not session.exists(), "Desktop left a live session file after shutdown"
 
     with desktop():
+        standalone["check_folder_restart"](base, folder)
         project, = api(base, "/api/projects")["projects"]
         assert project["id"] == setup["project"]["id"]
         assert api(base, owner + "/open", {})["head"] == head
@@ -204,4 +206,4 @@ if __name__ == "__main__":
                 if attempt == 50 or error.errno not in (errno.ENOTEMPTY, errno.EACCES, errno.EPERM):
                     raise
                 time.sleep(.2)
-    print("PASS packaged FRAME mount, CSP, activation, private Git, restart, MCP, portable proposals and port release")
+    print("PASS packaged FRAME mount, CSP, activation, portable folder review and removal, private Git, restart, MCP and port release")

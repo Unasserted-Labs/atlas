@@ -69,9 +69,11 @@ public sealed partial class ProjectContinuityTests
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task A_new_history_protects_managed_Codex_files_before_publication(bool overrideIgnore)
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task A_new_history_protects_managed_Codex_files_before_publication(bool overrideIgnore, bool useBookmark)
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
@@ -86,15 +88,18 @@ public sealed partial class ProjectContinuityTests
         var root = Path.Join(directory, "new");
         var parent = await Register(root);
         var child = await Register(Path.Join(root, "nested"));
+        var route = useBookmark ? Folders : parent + "/portable/init";
+        var input = new { root, initialize = true };
         if (overrideIgnore)
         {
             File.WriteAllText(Path.Join(root, ".gitignore"), "!/.codex/config.toml\n");
-            Assert.False((await owner.PostAsJsonAsync(parent + "/portable/init", new { })).IsSuccessStatusCode);
+            Assert.False((await owner.PostAsJsonAsync(route, input)).IsSuccessStatusCode);
             Assert.False(Directory.Exists(Path.Join(root, ".git")));
             Assert.False(Directory.Exists(Path.Join(root, ".atlas")));
+            Assert.Empty(await ListFolders(owner));
             return;
         }
-        await KnowledgeCall(owner, parent + "/portable/init", new { });
+        await KnowledgeCall(owner, route, input);
         Assert.DoesNotContain(".codex", ExpertiseGit(root, "status", "--porcelain", "-uall"));
         foreach (var project in new[] { child, parent })
         {
@@ -125,6 +130,8 @@ public sealed partial class ProjectContinuityTests
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Contains("experimental JSON store", await response.Content.ReadAsStringAsync());
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(path + "/portable/init", new { })).StatusCode);
+        Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync(Folders,
+            new { root = setup.Project.Root, initialize = true })).StatusCode);
         Assert.Equal(HttpStatusCode.Conflict, (await owner.PostAsJsonAsync("/api/projects", new {
             root = setup.Project.Root, name = "Old client", repositoryMode = true })).StatusCode);
         Assert.Equal("original", File.ReadAllText(original));

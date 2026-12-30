@@ -1,5 +1,7 @@
 # Attach local expertise to a project
 
+This guide covers **Legacy library**. For the default folder workspace see [using .atlas files](desktop.md#working-with-project-knowledge).
+
 Keep a separate writable history for your project and attach one or more trusted local ATLAS snapshots for reference. A read-only project can also use attachments. The owner chooses the stores, the aliases and the exact checkpoints. Agents read them with the existing [project tools](project-mcp.md).
 
 ## Attach in the app

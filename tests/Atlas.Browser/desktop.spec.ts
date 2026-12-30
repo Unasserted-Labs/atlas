@@ -18,7 +18,7 @@ async function desktop(page: Page, ready: boolean) {
     const host = window as Window & { nativeCall?: (name: string) => Promise<string | null> };
     Object.defineProperty(window, 'frameDesktop', {value: {ready: flag, call: host.nativeCall}});
   }, ready);
-  await page.goto('/');
+  await page.goto('/?legacy=1');
   await page.getByRole('button', {name: 'Add project'}).click();
   return calls;
 }
@@ -78,7 +78,7 @@ test('desktop actions send only named commands and preserve WebView editing shor
 });
 
 test('browser mode keeps desktop-only controls hidden and leaves shortcuts alone', async ({page}) => {
-  await page.goto('/');
+  await page.goto('/?legacy=1');
   await page.getByRole('button', {name: 'Add project'}).click();
   const ignored = await page.evaluate(() => {
     window.dispatchEvent(new Event('frame-ready'));

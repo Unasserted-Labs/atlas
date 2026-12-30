@@ -18,7 +18,7 @@ test('project history, corrections, read-only pins and branches are usable with 
     const created = await request.post('/api/projects', {data: {name: 'Importer', root: cwd}});
     expect(created.ok()).toBeTruthy();
     url = '/api/projects/' + (await created.json()).project.id;
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await button('Importer').click();
     await button('Add lesson').click();
     await field('Specialist').fill('Inventory');
@@ -130,7 +130,7 @@ test('a child stays underneath its parent across directory pages', async ({page,
     }));
     const saved = await request.post(base + '/checkpoint', {data: {expectedHead: 'empty', retryKey: 'tree', changes}});
     expect(saved.ok()).toBeTruthy();
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await page.getByRole('button', {name: 'Hierarchy', exact: true}).click();
     const parent = page.getByRole('button', {name: /^Subject 00/}).locator('..');
     await parent.getByRole('button', {name: /^Subject 13/}).click();

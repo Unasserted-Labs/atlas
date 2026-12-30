@@ -13,7 +13,7 @@ test('a consultation requests missing facts and shows eligible local guidance', 
     const created = await request.post('/api/projects', {data: {name: 'Desktop', root: folder}});
     expect(created.ok()).toBeTruthy();
     url = '/api/projects/' + (await created.json()).project.id;
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await button('Desktop').click();
     await button('Add lesson').click();
     await field('Specialist').fill('FRAME');

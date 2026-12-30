@@ -24,6 +24,15 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
 
     public IReadOnlyList<Lesson> Search(string term, string? at = null) => Rank(All(at), term);
 
+    // Inspect an entire snapshot once. A caller can page or filter the ranked
+    // matches without hiding conflicting guidance outside the displayed page.
+    public (IReadOnlyList<Lesson> Records, IReadOnlyList<Finding> Findings) Inspect(string term, string? at = null)
+    {
+        var revision = at == null ? null : HistoryProvider.Resolve(at);
+        var rows = Read(revision);
+        return (Rank(rows, term), Check(rows, revision, verifyDrafts: false));
+    }
+
     private IReadOnlyList<Lesson> Rank(IEnumerable<Lesson> source, string term)
     {
         var records = source.OrderBy(x => x.Id, StringComparer.Ordinal).ToArray();
@@ -105,7 +114,11 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
     private IReadOnlyList<Finding> Check(string? at, bool verifyDrafts)
     {
         var revision = at == null ? null : HistoryProvider.Resolve(at);
-        var rows = Read(revision);
+        return Check(Read(revision), revision, verifyDrafts);
+    }
+
+    private IReadOnlyList<Finding> Check(IReadOnlyList<Lesson> rows, string? revision, bool verifyDrafts)
+    {
         var accepted = rows.Where(x => x.Status == "accepted").ToArray();
         var findings = Inspect(rows, accepted, revision);
         if (verifyDrafts && sources != null)

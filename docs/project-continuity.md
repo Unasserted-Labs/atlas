@@ -1,5 +1,7 @@
 # Local Codex Desktop setup
 
+This guide covers **Legacy library**. For the default folder workspace see [using .atlas files](desktop.md#working-with-project-knowledge).
+
 ATLAS saves project knowledge through [MCP](project-mcp.md). Codex decides what to inspect and write. Hook messages contain fixed guidance and an opaque session handle. No previous answer becomes a privileged instruction. Extra model context, tool turns and any continuation use the current Codex session's budget.
 
 ## Connect a project folder

@@ -30,7 +30,7 @@ test('a project can attach, replace and detach exact expertise pins without losi
     }
     const first = await publish('empty', 'Original');
     const latest = await publish(first, 'More evidence');
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await button('Publisher').click();
     await button('Project settings').click();
     await expect(field('Local branch head')).toHaveValue(latest);
@@ -84,7 +84,7 @@ test('a project can attach, replace and detach exact expertise pins without losi
     await expect(response).toContainText('frame@' + first + '#');
     const other = await page.context().newPage();
     const otherButton = (name: string) => other.getByRole('button', {name, exact: true});
-    await other.goto('/');
+    await other.goto('/?legacy=1');
     await otherButton('Consumer').click();
     await otherButton('Project settings').click();
     await otherButton('Detach frame').click();

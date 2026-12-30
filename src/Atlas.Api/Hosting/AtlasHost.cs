@@ -23,6 +23,7 @@ public static class AtlasHost
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 512 * 1024);
         builder.Services.AddSingleton<AtlasData>();
         builder.Services.AddSingleton<ProjectRegistry>();
+        builder.Services.AddSingleton<FolderBookmarks>();
         builder.Services.AddSingleton<AgentApiHost>();
         builder.Services.AddHostedService(sp => sp.GetRequiredService<AgentApiHost>());
 
@@ -70,6 +71,7 @@ public static class AtlasHost
         });
 
         app.MapGet("/health", () => Results.Ok());
+        app.MapFolders();
         app.MapProjects();
         app.MapEmbeddedUi(launch);
         return app;

@@ -30,16 +30,21 @@ internal static class PortableEndpoints
                     Key: input.Key, Choice: input.Choice), draftOnly: true)));
     }
 
+    internal static void CheckBoundary(string root, IReadOnlySet<string> registered)
+    {
+        var store = Path.Join(root, ".atlas");
+        foreach (var folder in new[] { store, Path.Join(store, "records") })
+            if (registered.Contains(folder) || Store.IsDirectory(folder) && !GitBinding.Contains(root, folder, registered))
+                throw AtlasProblem.Invalid("Portable expertise must stay within the selected folder, outside nested projects.");
+    }
+
     private static object InFolder(ProjectRegistry registry, string id, Func<string, object> action) =>
         registry.WithKnowledge(id, null, (project, _, _, registered) =>
         {
             var root = GitBinding.ValidateRoot(project.Root);
             try
             {
-                var store = Path.Join(root, ".atlas");
-                foreach (var folder in new[] { store, Path.Join(store, "records") })
-                    if (Store.IsDirectory(folder) && !GitBinding.Contains(root, folder, registered))
-                        throw AtlasProblem.Invalid("Portable expertise must stay within the registered project.");
+                CheckBoundary(root, registered);
                 return action(root);
             }
             catch (InvalidDataException error) { throw AtlasProblem.Invalid(error.Message); }
