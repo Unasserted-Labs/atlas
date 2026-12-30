@@ -18,7 +18,10 @@ public sealed partial class Store
 
     public Initialization Init() => Init([]);
 
-    public Initialization Init(IReadOnlyList<string> companions)
+    public Initialization Init(IReadOnlyList<string> companions) => Init(companions, null);
+
+    // A host can install local safeguards before the new Git directory is published.
+    public Initialization Init(IReadOnlyList<string> companions, Action<string>? prepareNewGit)
     {
         if (companions.Any(file => string.IsNullOrWhiteSpace(file) || file is "." or ".." ||
             file.Any(c => !char.IsAsciiLetterOrDigit(c) && !"._-".Contains(c))))
@@ -76,7 +79,7 @@ public sealed partial class Store
                 });
             else TryCreate(readme, Guide + "\n");
             TryCreate(ignore, rules);
-        });
+        }, prepareNewGit);
     }
 
     public void CheckManifest()

@@ -91,10 +91,8 @@ internal static class Headless
             var setup = command == "init"
                 ? projects.Create(LibraryText.Clip(Path.GetFileName(root), 99), root, Origin, new(Writable: write), clone)
                 : projects.Rotate(BindingId(), Origin);
-            var program = Environment.ProcessPath!;
-            var arguments = new List<string>();
-            if (Path.GetFileNameWithoutExtension(program).Equals("dotnet", StringComparison.OrdinalIgnoreCase))
-                arguments.Add(Path.GetFullPath(Environment.GetCommandLineArgs()[0]));
+            var (program, prefix) = Hosting.AtlasBuild.AdapterCommand();
+            var arguments = new List<string>(prefix);
             arguments.AddRange(["--local-mcp", "--data-dir", Path.GetDirectoryName(settings.DataDirectory)!]);
             Console.Error.WriteLine("Private MCP configuration follows on stdout. Keep this token outside the project folder and logs.");
             Console.WriteLine(JsonSerializer.Serialize(new

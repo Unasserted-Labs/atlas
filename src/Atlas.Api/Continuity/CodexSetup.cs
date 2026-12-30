@@ -61,6 +61,25 @@ public sealed partial class ProjectRegistry
         return index < 0 ? throw AtlasProblem.NotFound("Project") : index;
     }
 
+    // Called inside WithKnowledge, before the temporary .git becomes visible.
+    // A parent initialized after its children must also protect their local settings.
+    internal void ProtectLocalConfigs(string root, string newGit)
+    {
+        foreach (var entry in Load().Where(e => e.CodexBlock != null))
+        {
+            var project = entry.Project;
+            var relative = Path.GetRelativePath(root, project.Root);
+            if (Path.IsPathRooted(relative) || relative == ".." || relative.StartsWith(".." + Path.DirectorySeparatorChar)) continue;
+            if (!Directory.Exists(project.Root)) continue;
+            GitBinding.ValidateRoot(project.Root);
+            var scratch = Path.Join(directory, project.Id);
+            if (CodexExclusion.Find(project.Root, project.Id, scratch) != null) continue;
+            var local = Path.GetRelativePath(root, Path.Join(project.Root, ".codex", "config.toml"));
+            new CodexExclusion(root, newGit, newGit, local.Replace(Path.DirectorySeparatorChar, '/'),
+                project.Id, scratch).Protect();
+        }
+    }
+
     internal CodexStatus Codex(string id, string url)
     {
         lock (gate)

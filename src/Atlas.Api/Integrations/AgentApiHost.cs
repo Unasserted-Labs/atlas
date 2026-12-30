@@ -30,7 +30,12 @@ public sealed class AgentApiHost(ProjectRegistry projects, IConfiguration config
             if (server is not null) return;
             var port = configuration.GetValue("Integrations:AgentPort", 5189);
             if (port is < 0 or > 65535) throw AtlasProblem.Invalid("Integrations:AgentPort must be a valid local TCP port.");
-            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions { Args = [], ApplicationName = typeof(AgentApiHost).Assembly.FullName });
+            var builder = WebApplication.CreateSlimBuilder(new WebApplicationOptions
+            {
+                Args = [], ApplicationName = typeof(AgentApiHost).Assembly.FullName,
+                // A desktop shortcut may start inside an unrelated project. Ignore its appsettings.
+                ContentRootPath = AppContext.BaseDirectory
+            });
             builder.Configuration.Sources.Clear();
             builder.Logging.ClearProviders(); // Agent payloads and credentials never enter HTTP logs.
             builder.WebHost.ConfigureKestrel(options =>

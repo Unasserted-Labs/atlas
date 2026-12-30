@@ -47,9 +47,7 @@ internal static class CodexConnection
 
     internal static string Render(string sessionPath)
     {
-        var executable = Environment.ProcessPath ?? throw AtlasProblem.Invalid("Cannot find the ATLAS executable.");
-        var prefix = Path.GetFileNameWithoutExtension(executable).Equals("dotnet", StringComparison.OrdinalIgnoreCase)
-            ? new[] { Path.GetFullPath(Environment.GetCommandLineArgs()[0]) } : Array.Empty<string>();
+        var (executable, prefix) = Hosting.AtlasBuild.AdapterCommand();
         return Render(executable, prefix, sessionPath, OperatingSystem.IsWindows());
     }
 

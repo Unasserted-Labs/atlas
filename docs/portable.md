@@ -16,7 +16,7 @@ export PATH="$PWD/artifacts/bin:$PATH"
 
 The default package includes optional source analysis and TRX import. Both require an explicit command prefix. For a build that omits both assemblies, add `-p:AtlasIncludeAdapters=false` to the pack command and install `UnassertedLabs.Atlas.Cli.Core` instead. Both builds include initialization, Git history and the same `atlas` command. Choose one per installation directory.
 
-Use the standalone launcher's **full path** for registered [direct MCP](headless.md) stores, especially on case-insensitive systems where `Atlas.exe` and `atlas.exe` can collide. The Desktop and standalone host manage their own stores and grants. Portable stores stay independent.
+Use the standalone launcher's **full path** for registered [direct MCP](headless.md) stores, especially on case-insensitive systems where `Atlas.exe` and `atlas.exe` can collide. The Desktop and standalone host manage their own stores and grants. Portable stores stay independent. Source builds also offer **Project settings → Open portable expertise** in the [Desktop and web UI](desktop.md#working-with-project-knowledge). It uses this same format and lets the owner initialize, browse and propose lessons. If this folder already has a managed Codex connection and no Git history, use the Desktop initializer to preserve local exclusions or reapply Codex setup after creating Git separately.
 
 ## Start with any trusted folder
 

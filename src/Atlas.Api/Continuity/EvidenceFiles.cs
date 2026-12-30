@@ -6,7 +6,7 @@ namespace Atlas.Api.Continuity;
 /// </summary>
 internal static class EvidenceFiles
 {
-    internal static string[] Missing(string sourceRoot, string[] sources, IReadOnlySet<string>? roots)
+    internal static string[] Missing(string sourceRoot, string[] sources, IReadOnlySet<string>? roots, bool requireFile = false)
     {
         var unavailable = new List<string>();
         foreach (var source in sources.Distinct(StringComparer.Ordinal))
@@ -14,7 +14,7 @@ internal static class EvidenceFiles
             var path = source.Replace('\\', '/');
             // References may also be prose, URLs or opaque experiment names.
             if (path.Contains(':') || path.StartsWith('/') || !ChangePaths.Candidate(path)) continue;
-            if (!Path.HasExtension(path) && (!path.Contains('/') || path.Any(char.IsWhiteSpace))) continue;
+            if (!requireFile && !Path.HasExtension(path) && (!path.Contains('/') || path.Any(char.IsWhiteSpace))) continue;
             try
             {
                 var file = Path.GetFullPath(path, sourceRoot);

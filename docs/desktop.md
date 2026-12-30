@@ -1,8 +1,29 @@
 # Running and building ATLAS
 
-Follow the [installation table](../README.md#install) for packaged builds. The Windows and Linux x64 beta builds are unsigned. Use the linked releases for downloads. Linux desktop needs a graphical session and the system libraries required by Chromium. Run as an ordinary user. Use the standalone browser build on hosts without Electron support.
+This branch builds ATLAS Desktop with [FRAME](https://github.com/Unasserted-Labs/frame/tree/34af220f34386865c9ae5bc6034158e5d0668ba3). The [released beta](../README.md#install) still uses Electron. To try this version, download the unsigned `AtlasDesktop` artifact for your platform from a successful [Standalone executable](https://github.com/Unasserted-Labs/atlas/actions/workflows/standalone.yml) run for this branch. Extract the whole package.
 
-ATLAS Desktop starts its own packaged `Atlas` service, waits for readiness over a private pipe and stops it on exit. The renderer uses a sandbox, context isolation and no Node integration. If you previously ran a standalone copy, close that process before launching the desktop app with the same data or port.
+Windows x64 requires the WebView2 Runtime. Linux x64 requires a graphical session, GTK 3, WebKitGTK 4.1 and libnotify. Run as an ordinary user. Browser and headless installations need no desktop dependencies.
+
+Launch AtlasDesktop for the full workspace or pass `--background` for the tray alone. On Windows use **Start with Windows** in the tray menu to opt in to silent startup with the default profile. The current user can turn it off in the same menu. A second launch activates the running owner without forwarding paths or arguments. Close other standalone copies using the same data directory or port first.
+
+The owner starts the API before sending the bound loopback port to a FRAME renderer over private stdin. The separate agent listener starts when a project is connected. Closing the workspace releases both windows and their WebViews. The tray keeps the API available for Codex. Click the icon to reopen. Use **Quit ATLAS** or Ctrl+Q to stop the owner and renderer together. Linux needs an XEmbed panel for background operation. Without a usable tray the last close exits. Lifecycle events rotate under `%LOCALAPPDATA%/UnassertedLabs.Atlas.Desktop/logs` on Windows.
+
+Keep `resources/` beside `AtlasDesktop`. Existing Codex configurations may reference the headless `Atlas` executable there. Its bundled `atlas-git` directory serves both the desktop host and adapter. Using a separate executable preserves stdio behavior and avoids requiring GTK or WebView2 for hooks. Two self-contained executables duplicate part of the runtime on disk. Only the desktop host runs continuously.
+
+FRAME serves its script from the local application under a same-origin CSP. Folder selection returns one path or cancellation. Open in browser targets the running local server. Use the window controls or Ctrl+R, Ctrl+Q, F11, Ctrl+plus, Ctrl+minus and Ctrl+0. Standard editing shortcuts stay with the WebView.
+
+## Working with project knowledge
+
+Desktop keeps its managed checkpoints in a private Git repository. To work with [portable Markdown lessons](portable.md) in the selected folder, choose **Project settings → Open portable expertise**.
+
+- **Initialize .atlas** creates the store and adds guidance to `AGENTS.md` and an existing `CLAUDE.md`. It reuses Git history or creates a local repository with an initial metadata commit. Opening the panel alone leaves the project untouched.
+- **Propose a decision** saves a draft in `.atlas/records/`. Review the files before committing them. Anyone who can clone the project can read the committed lessons. The managed checkpoints and Codex grants stay separate.
+
+To include read-only expertise, use **Project settings → Attach expertise** and choose a [trusted local snapshot](attachments.md). In **Explorer**, expand **Consult project and attached specialists**. Enter your task and known facts, one `name=value` per line. Check for conflicts or missing facts before applying a recommendation. The lesson list, graph and timeline cover the local project.
+
+- **Compact** watches the selected project while the app is open at the current branch. It checks for a new head every 15 seconds. A brief notice opens Timeline on demand. A hidden desktop window also requests a system notification without project details. Closing the workspace stops this UI watcher. The agent listener continues while the tray is active.
+- **Focused** opens from **Missing · Repair link** in Explorer. Select the replacement inside the project or type its relative path. The browser shows the same task in a dialog. **Later** leaves the lesson untouched. **Update link** saves a correction for all linked specialists. A stale checkpoint requires a reload before retrying.
+- **Expanded** is the main workspace. Press Ctrl+K or Cmd+K to search. Explorer shows evidence and revision details. Graph follows actual specialist memberships and parent relationships. Select a node to recenter, drag to pan, or open a lesson. Timeline filters checkpoints by author and summary. Inspecting an old checkpoint leaves the agent binding alone until you explicitly pin it. Compare selects two points in this history and highlights changed fields in either direction.
 
 ## Local configuration
 
@@ -28,7 +49,7 @@ Open http://127.0.0.1:5173. To isolate development data set `Atlas__DataPath` to
 
 ## Verify and package
 
-Stop development servers before the browser tests. Install Python 3.12 for the standalone checks.
+Stop development servers before the browser tests. Install Python 3.12 for the standalone checks. The CLI and adapter tests also run independently with `bash scripts/verify-portable.sh`.
 
 ```sh
 dotnet test tests/Atlas.Api.Tests --configuration Release
@@ -43,14 +64,31 @@ cd ../..
 
 Packaging uses tar and downloads a pinned [Dugite native Git build](https://github.com/desktop/dugite-native/releases/tag/v2.56.1-1). The publish script verifies the archive checksum before extracting it. See `atlas-git/SOURCES.txt` in the package for source links.
 
-Run `./scripts/publish-standalone.sh linux-x64` on Linux or `./scripts/publish-standalone.ps1 -Runtime win-x64` in PowerShell on Windows. For Windows substitute `artifacts/standalone/win-x64/Atlas.exe` in the verification commands.
+Publish the standalone package first. The desktop build copies its headless adapter and bundled Git. On Linux, install `xvfb` and `xauth` for the smoke test.
 
 ```sh
+./scripts/publish-standalone.sh linux-x64
 python3 scripts/smoke-standalone.py artifacts/standalone/linux-x64/Atlas
-npm --prefix src/Atlas.Desktop ci --ignore-scripts
-npm --prefix src/Atlas.Desktop test
-npm --prefix src/Atlas.Desktop run package
-node --test tests/Atlas.Browser/desktop-smoke.mjs
+python3 scripts/prepare-frame.py
+python3 scripts/publish-desktop.py linux-x64
+xvfb-run -a python3 scripts/smoke-desktop.py artifacts/desktop/AtlasDesktop-linux-x64/AtlasDesktop
 ```
 
-The desktop package appears under `artifacts/desktop/`. CI verifies standalone restart, embedded assets, legacy file preservation, real MCP stdio, desktop startup, isolation and shutdown on both platforms. Run the [Desktop pilot](../README.md#evaluate) separately to evaluate agent behavior.
+On Windows, run these commands in PowerShell.
+
+```powershell
+./scripts/publish-standalone.ps1 -Runtime win-x64
+python scripts/smoke-standalone.py artifacts/standalone/win-x64/Atlas.exe
+python scripts/prepare-frame.py
+python scripts/publish-desktop.py win-x64
+python scripts/smoke-desktop.py artifacts/desktop/AtlasDesktop-win32-x64/AtlasDesktop.exe
+python scripts/windows-desktop.py artifacts/desktop/AtlasDesktop-win32-x64
+```
+
+The prepare step fetches the exact FRAME revision recorded in `scripts/prepare-frame.py`. It builds a local NuGet source in `.frame/feed`. Source mapping keeps those packages separate from the public feed. No existing FRAME checkout is needed. The API, portable tooling and standalone publish remain independently buildable.
+
+The packaged test uses an isolated data directory and a desktop-only smoke flag. The application waits for both React documents to mount and a private stdin signal before closing. The test verifies CSP, activation, private Git, generated Codex commands, restart, scoped decisions retrieved over MCP and release of both ports. It also initializes a portable store and checks that saving a proposal leaves the managed checkpoint unchanged. Use a real desktop session for accessibility and interactive picker testing. The [desktop comparison](measurements/README.md) measures startup and resource use separately.
+
+## Changing runtimes
+
+FRAME owns backend selection and the native bridge. Set `FRAME_REVISION` to a reviewed commit and `FrameVersion` to its package version for an upgrade build. The default revision builds `0.1.0-dev.5`. The [FRAME specialist API checks](../scripts/frame_api_check/README.md) use their own revision and run separately. The alternate backend job republishes the same renderer against a FRAME test feed with a simulated document and checks the mounted reply. The normal workflow also tests the packaged WebView and focused repair window, desktop and tray lifecycle, private Git, and the separate stdio adapter.

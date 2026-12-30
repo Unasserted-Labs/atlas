@@ -11,6 +11,7 @@ public static class ProjectEndpoints
     {
         var group = app.MapGroup("/api/projects");
         KnowledgeEndpoints.MapOwner(group);
+        PortableEndpoints.MapOwner(group);
         group.MapGet("/{id}/attachments", (string id, ProjectRegistry projects) => projects.ListAttachments(id));
         group.MapPost("/{id}/attachments", (string id, AttachRequest input, ProjectRegistry projects) =>
             projects.Attach(id, input));

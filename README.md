@@ -4,7 +4,7 @@ ATLAS keeps decisions, procedures and the evidence behind them available to the 
 
 ## Start with a portable expertise store
 
-Run `atlas init` in a trusted folder. ATLAS uses one Git-backed `.atlas/` store for every subject. It reuses the containing Git working tree. If there is none, it creates a local repository and makes an initial commit of store metadata. Existing branches, staged changes and unrelated files stay untouched.
+Build the [portable CLI](docs/portable.md#build-the-cli) and run `atlas init` in a trusted folder. ATLAS uses one Git-backed `.atlas/` store for every subject. It reuses the containing Git working tree. If there is none, it creates a local repository and makes an initial commit of store metadata. Existing branches, staged changes and unrelated files stay untouched.
 
 By default, initialization adds a short pointer to `AGENTS.md` and an existing root `CLAUDE.md`. Use `--no-guide` to leave host files alone. Review and commit the guides with the store. A compatible assistant can then discover it on an ordinary task, investigate relevant history when empty and leave short proposals as decisions change. The working AI does this work. Initialization runs no model, captures no chats and grants no new permissions.
 
@@ -14,15 +14,23 @@ For software work, `atlas git context` optionally checks linked source files. Ho
 
 [Build the CLI and use adapters](docs/portable.md) · [Blind FRAME handoffs](scripts/project006/README.md) · [Chronological FRAME replay](scripts/project005/README.md)
 
-The Desktop and standalone packages below use the existing registered stores. They do not synchronize with portable stores. Keep the standalone launcher in its own folder and use its full path for [direct MCP setup](docs/headless.md).
+This repository uses the same [guide](.atlas/README.md) and [records](.atlas/records) you get by following that workflow. Try `atlas context --task "search conflicts"` here, or simply open [the retrieval lesson](.atlas/records/conflicts-before-ranking.md).
 
-## Try a reusable specialist on this branch
+## Use Desktop from source
+
+[ATLAS Desktop](docs/desktop.md) uses FRAME on Windows and Linux. Close the workspace to release the WebViews and keep the tray available for Codex. Choose **Quit ATLAS** to stop the host. Without a working tray the last close exits.
+
+In **Project settings → Open portable expertise**, initialize the folder, search its Markdown and propose a decision. The managed library remains separate. Its Explorer, Graph, Timeline and Compare views work on private checkpoints. The portable files and private checkpoints do not sync. Keep the standalone launcher in its own folder and use its full path for [direct MCP setup](docs/headless.md).
+
+### Consult reusable specialists
 
 Build from source to use **Project settings → Attach expertise**. Pin [FRAME](specialists/frame/README.md) or another trusted ATLAS snapshot to the current project. Keep your own notes writable, consult multiple specialists together and change or remove a pin independently. The published beta packages below predate these changes.
 
 [Manage attachments](docs/attachments.md) · [Consult with known facts](docs/project-mcp.md#consulting-multiple-stores) · [FRAME comparison and limitations](docs/frame-benchmark.md)
 
 ## Install
+
+These downloads are the **v0.4.0-beta.1** release. They predate the portable CLI, FRAME host, new workspace and attachments. For the current Desktop build use the [packaging workflow](https://github.com/Unasserted-Labs/atlas/actions/workflows/standalone.yml) or [build from source](docs/desktop.md).
 
 | Package | Windows x64 | Linux x64 |
 | --- | --- | --- |
@@ -36,7 +44,7 @@ Extract **one** package and keep its files together. Both include Git and the .N
 - **Desktop** — Run `AtlasDesktop.exe` on Windows or `./AtlasDesktop-linux-x64/AtlasDesktop` on Linux.
 - **Standalone** — Run `Atlas.exe` on Windows or `./Atlas` on Linux to open the browser UI. Keep the `atlas-git` folder beside the executable.
 
-## Get started with Codex
+## Connect Codex to the managed library
 
 1. In ATLAS, choose **Add project**. Use **Browse** on desktop or paste the full folder path in the browser.
 2. Leave **Set up Codex Desktop** checked. Enable **Let Codex save expertise checkpoints** to save lessons, or leave it off for read-only access. Choose **Connect project**.
@@ -51,7 +59,7 @@ In a project with tests, enable saving and try this prompt.
 
 > Find the command for running one focused test in this project. Verify it against the repository and run it. If it works, use atlas_contribute to save the command, its working directory, and the evidence. Leave source files unchanged.
 
-Check **History** for the saved lesson. Open a fresh thread in the same folder and try this prompt.
+Check **Timeline** (**History** in the beta) for the saved lesson. Open a fresh thread in the same folder and try this prompt.
 
 > Use atlas_context to find the focused test command. Check it against the current files and tell me when to use it.
 
@@ -59,9 +67,11 @@ Search uses keywords. If a lesson is missing, try an exact command, filename or 
 
 ## What travels with a clone
 
-ATLAS stores lessons in a separate local Git repository. Each checkpoint records a version of the lessons. A copy includes their history and evidence references. Source files, credentials and access permissions stay separate. Recheck older findings against the current code.
+**Portable folders** travel with the containing project once you commit the files. A copy carries the current lessons. A full Git clone carries the earlier versions too.
 
-**Back up before removing a project.** Removal deletes its managed expertise. Corrections preserve earlier text in history, so keep secrets out of lessons and review the history before sharing. Codex may send retrieved context to your model provider.
+**Managed libraries** use a separate local Git repository. Each checkpoint records a version of the lessons. A copy includes their history and evidence references. Source files, credentials and access permissions stay separate. Recheck older findings against the current code.
+
+**Back up before removing a project.** Removal deletes its managed expertise and leaves the project’s portable files in place. Corrections preserve earlier text in history, so keep secrets out of lessons and review the history before sharing. Codex may send retrieved context to your model provider.
 
 [Back up or import expertise](docs/portability.md) · [Try a separate worktree](docs/worktrees.md)
 
