@@ -2,8 +2,4 @@
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
-  <ItemGroup>
-    <Compile Include="../Atlas.Api/Continuity/KeywordIndex.cs" Link="Shared/KeywordIndex.cs" />
-    <Compile Include="../Atlas.Api/Continuity/GitRuntime.cs" Link="Shared/GitRuntime.cs" />
-  </ItemGroup>
 </Project>

@@ -1,13 +1,14 @@
 namespace Atlas.Portable;
 
 /// <summary>An active assistant proposes changes. Admitting a claim is a distinct, explicit decision.</summary>
-public sealed class Contributions(string root)
+public sealed class Contributions(string root, IHistoryAdapter? history = null, ISourceAdapter? sources = null)
 {
     private readonly Store store = new(root);
 
     public Lesson Contribute(Lesson input, string? expected = null, bool accept = false)
     {
         Store.Validate(input);
+        sources?.ValidateSource(input);
         if (input.Status != "proposed")
             throw new InvalidDataException("Submit a proposal. Use an explicit review to set status.");
         var next = accept ? input with { Status = "accepted" } : input;
@@ -47,6 +48,7 @@ public sealed class Contributions(string root)
             _ => false
         };
         if (!allowed) throw new InvalidDataException("Invalid review transition.");
+        if (status == "accepted") sources?.ValidateSource(current);
         var next = current with { Status = status };
         store.Save(next, version);
         return next;
@@ -55,12 +57,12 @@ public sealed class Contributions(string root)
     public IReadOnlyList<Finding> Reconcile(bool apply)
     {
         var snapshot = store.ReadAll().ToDictionary(x => x.Id, Store.Version);
-        var issues = new Query(root).Audit();
+        var issues = new Query(root, history, sources).Audit();
         // Never auto-resolve either side of a conflict. A partial write or a
         // concurrent edit could otherwise make the other side look authoritative.
         var disputed = issues.Where(x => x.Code == "conflict").Select(x => x.Id).ToHashSet();
         if (apply)
-            foreach (var id in issues.Where(x => x.Code != "duplicate" && !disputed.Contains(x.Id))
+            foreach (var id in issues.Where(x => x.Code is not ("duplicate" or "unverified-source") && !disputed.Contains(x.Id))
                          .Select(x => x.Id).Distinct())
             {
                 if (!snapshot.TryGetValue(id, out var version))

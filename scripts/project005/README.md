@@ -17,6 +17,8 @@ The dated portion accounts for 46/52 and 44/52. Both methods went from 4/8 to 7/
 
 Across ten updates per method the editors wrote 20,999 and 21,649 compact JSON bytes respectively. Readers saw 40,756 and 38,933 UTF-8 bytes. The final two ATLAS trees together occupied 18,379 tracked bytes including manifests and guides. The two handbooks occupied 10,773. These are payloads, not model tokens or billing.
 
+The CLI rename was checked by replaying the saved edits and reusing the existing ballots. All 20 handoff texts, record states and the score sheet matched byte for byte. The revised starter guide and shared Git ignore rules increased each ATLAS tree by 48 bytes and added four lines to its initial commit. The table reports the original experiment.
+
 ## Protocol
 
 The Git tip was FRAME preview.1 at 05ca10535f15da28b92edec408625d7ffe95df85. The event stream contained 57 UTC commit timestamps, subjects and path counts plus 38 dated user turns recovered as ten excerpts and 28 summaries, including 14 review-related turns. Commit path counts use diff-tree without merge expansion, so the two merges show zero and must not be interpreted as empty changes. The final founder clarification was separate and undated. No historical test output or full patches were supplied. Live TRX ingestion and revision drift were tested separately.
@@ -25,7 +27,9 @@ Each window started a fresh editor per track with only the prior handoff and new
 
 ## Reuse the harness
 
-Run `bash scripts/verify-portable.sh` from the repository root to build, pack and smoke-test the tool in a temporary Git repository. For the study scripts use Python 3.11+ on Linux, Git and the installed atlas-repo tool. The scripts invoke no inference service. The experiment controller must give each task to a fresh AI with no additional evidence.
+Run `bash scripts/verify-portable.sh` from the repository root to test the core and adapters, pack the tool and check the installation in two temporary folders. The first runs without Git on PATH and also checks explicit TRX import. The second exercises the Git adapter, including a real post-commit hook.
+
+The replay uses the [installed `atlas` tool](../../docs/portable.md) with Python 3.11+ on Linux and Git. Put the tool on PATH or set `ATLAS_CLI` to its absolute path. The harness selects `atlas --root PATH git` for each ATLAS track so it can verify the handoff at each committed revision. The scripts invoke no inference service. The experiment controller must give each task to a fresh AI with no additional evidence.
 
 Copy the Python files into a private folder named p5 outside the source checkout. Work from its parent. Create p5/inputs, actions, states, replies and votes as subfolders of p5. Do not reuse a partially initialized work directory after a failure. The harness commits only to new histories in p5/work. Use the default Git line-ending behavior on Linux and do not disable Python assertions.
 

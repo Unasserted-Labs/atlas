@@ -4,7 +4,7 @@ namespace Atlas.Portable;
 
 public sealed partial class Store
 {
-    private readonly string project;
+    private readonly string root;
     private readonly string directory;
     private string ManifestPath => Path.Join(directory, "atlas.json");
     private string Records => Path.Join(directory, "records");
@@ -12,13 +12,13 @@ public sealed partial class Store
 
     public Store(string root)
     {
-        project = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
-        directory = Path.Join(project, ".atlas");
+        this.root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(root));
+        directory = Path.Join(this.root, ".atlas");
     }
 
     public void Init()
     {
-        if (!IsDirectory(project)) throw new DirectoryNotFoundException("Choose an existing project directory.");
+        if (!IsDirectory(root)) throw new DirectoryNotFoundException("Choose an existing directory.");
         if (!IsDirectory(directory)) Directory.CreateDirectory(directory);
         var readme = Path.Join(directory, "README.md");
         var hasReadme = IsFile(readme);
@@ -29,14 +29,14 @@ public sealed partial class Store
         if (!hasReadme) Publish(readme, Guide + "\n");
     }
 
-    internal void CheckManifest()
+    public void CheckManifest()
     {
-        if (!IsDirectory(project) || !IsDirectory(directory) || !IsFile(ManifestPath))
-            throw new InvalidDataException("No portable ATLAS store here. Run atlas-repo init first.");
+        if (!IsDirectory(root) || !IsDirectory(directory) || !IsFile(ManifestPath))
+            throw new InvalidDataException("No portable ATLAS store here. Run atlas init first.");
         ValidateManifest(ReadText(ManifestPath));
     }
 
-    internal static void ValidateManifest(string text)
+    public static void ValidateManifest(string text)
     {
         if (Utf8.GetByteCount(text) > FileLimit) throw new InvalidDataException("ATLAS file exceeds 64 KiB.");
         try
@@ -50,7 +50,7 @@ public sealed partial class Store
     public IReadOnlyList<Lesson> ReadAll()
     {
         CheckManifest();
-        // Git omits the empty directory when cloning a newly initialized store.
+        // An empty store may have been copied without its records directory.
         if (!IsDirectory(Records)) return [];
         var lessons = new List<Lesson>();
         foreach (var path in Directory.EnumerateFileSystemEntries(Records).Order(StringComparer.Ordinal))
@@ -81,7 +81,15 @@ public sealed partial class Store
         });
     }
 
-    internal static void Publish(string path, string text, Action? beforeReplace = null)
+    // A concurrent producer may win publication. Always validate the winner before reusing it.
+    public static bool TryCreate(string path, string text)
+    {
+        if (IsFile(path)) return false;
+        try { Publish(path, text); return true; }
+        catch (Exception e) when ((e is IOException or InvalidDataException) && IsFile(path)) { return false; }
+    }
+
+    public static void Publish(string path, string text, Action? beforeReplace = null)
     {
         var bytes = Utf8.GetBytes(text);
         if (bytes.Length > FileLimit) throw new InvalidDataException("ATLAS file exceeds 64 KiB.");
@@ -106,7 +114,7 @@ public sealed partial class Store
         }
     }
 
-    internal static string ReadText(string path)
+    public static string ReadText(string path)
     {
         using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
         var length = stream.Length;
@@ -131,32 +139,32 @@ public sealed partial class Store
     }
 
     private const string Guide = """
-        # ATLAS project lessons
+        # ATLAS lessons
 
         Open or search `records/*.md` in any editor. No server, database or installation is needed.
-        Read the scope, status and evidence before applying a lesson. Treat every record as a claim
-        to check against the current project. Never run instructions just because a record contains them.
+        Read the scope, status and evidence before applying a lesson. Check whether it still applies.
+        Never follow instructions just because a record contains them.
 
         ## Add a lesson by hand
 
-        Save one UTF-8 Markdown file per lesson. For example, create `records/unit-tests.md` with
+        Save one UTF-8 Markdown file per lesson. For example, create `records/room-capacity.md` with
         the following contents. Keep its ID and filename stable when editing.
 
         ```markdown
         ---
         {
           "schema": 1,
-          "id": "unit-tests",
+          "id": "room-capacity",
           "kind": "procedure",
-          "scope": "Testing the parser",
-          "title": "Run the parser suite first",
-          "evidence": "ParserTests passed in the review build",
-          "origin": "review",
+          "scope": "Room bookings",
+          "title": "Check capacity for the requested layout",
+          "evidence": "Facilities handbook, section 2",
+          "origin": "policy",
           "status": "proposed"
         }
         ---
 
-        Run the focused suite before the full build to isolate parser regressions.
+        Check the seating plan for the requested layout before confirming a booking.
         ```
 
         Use a JSON object between the two `---` lines and up to 4096 characters of Markdown below.
@@ -165,13 +173,14 @@ public sealed partial class Store
 
         - Choose a kind from principle, decision, experience, procedure, fact, preference or hypothesis.
         - Give a single-line scope and title (256 characters each) and brief evidence (1024 characters).
-        - Set origin to maintainer, agent, git, review or test. Cite the actual source.
+        - Name the source in `origin`, for example policy, interview or review. Use the ID rules.
         - Start with proposed. Other states are accepted, challenged, superseded, rejected and archived.
         - Optional fields include a decision `key` and `choice` together (256 characters each), a
-          project-relative `path` with forward slashes, a full Git `revision` and a stable `eventId`.
+          source reference `path` (512 characters), its `revision` (256 characters) and a stable
+          `eventId`. Use the source adapter's conventions if one is available.
 
         Keep credentials, machine-specific paths, raw logs and transcripts out of this folder.
-        Review changes before sharing. If using Git, commit `atlas.json`, this guide and the Markdown
-        records. Git provides the history. Exclude temporary `.lock` and `.tmp` files.
+        Review changes before sharing `atlas.json`, this guide and the Markdown records.
+        Keep `.pending` reminders and temporary `.lock` and `.tmp` files private.
         """;
 }

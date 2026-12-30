@@ -30,7 +30,7 @@ def git(repo, *argv):
 
 
 def cli(repo, *args, body=None):
-    cmd = [os.environ.get("ATLAS_REPO", "atlas-repo"), "--root", str(repo), *args]
+    cmd = [os.environ.get("ATLAS_CLI", "atlas"), "--root", str(repo), "git", *args]
     return subprocess.check_output(
         cmd, input=json.dumps(body) if body else None, text=True
     )

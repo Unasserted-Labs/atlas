@@ -1,12 +1,16 @@
 # ATLAS
 
-ATLAS lets Codex save a finding from one coding session and retrieve it in the next. Each lesson can include evidence, the conditions where it applies and a way to check it against the current code.
+ATLAS keeps decisions, procedures and the evidence behind them available to the next person or AI. A specialist can cover a business process, a design practice, a product or a codebase.
 
-## Keep knowledge in your source repository
+## Start with a portable expertise store
 
-[Portable ATLAS](docs/portable.md) adds an optional `atlas-repo` .NET tool. Initialize a checked-in `.atlas/` folder with `atlas-repo init --guide AGENTS.md`. A fresh assistant can read and edit the records using ordinary files. The CLI offers scoped retrieval, proposals, test and review reminders, source checks and Git history without Desktop. It uses a separate format alongside the existing registered stores.
+Run `atlas init` in any trusted folder. An assistant can read and edit the resulting `.atlas/` files with a text editor. The optional [ATLAS CLI](docs/portable.md) adds search, scoped context, proposals, review and checks. It works offline without Desktop, a model account or Git.
 
-[Chronological FRAME replay](scripts/project005/README.md) · [Tooling and adapter contract](docs/portable.md)
+For a software repository, `atlas git init --guide AGENTS.md` adds instructions for the working AI. Use `atlas git context` to check linked files and `atlas git history ID` to inspect changes. Test report import is available separately with `atlas trx observe ID FILE`.
+
+[Build the CLI and use adapters](docs/portable.md) · [Chronological FRAME replay](scripts/project005/README.md)
+
+The Desktop and standalone packages below use the existing registered stores. They do not synchronize with portable stores. Keep the standalone launcher in its own folder and use its full path for [direct MCP setup](docs/headless.md).
 
 ## Try a reusable specialist on this branch
 

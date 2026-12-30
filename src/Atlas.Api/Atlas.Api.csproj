@@ -24,6 +24,9 @@
   <ItemGroup>
     <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
     <PackageReference Include="Tomlyn" Version="2.11.2" />
+    <Compile Include="../Atlas.Portable/KeywordIndex.cs" Link="Shared/KeywordIndex.cs" />
+    <Compile Include="../Atlas.Adapters.Git/GitRuntime.cs" Link="Shared/GitRuntime.cs" />
+    <Compile Include="../Atlas.Adapters.Git/RepositoryTerms.cs" Link="Shared/RepositoryTerms.cs" />
     <InternalsVisibleTo Include="Atlas.Api.Tests" />
   </ItemGroup>
 </Project>

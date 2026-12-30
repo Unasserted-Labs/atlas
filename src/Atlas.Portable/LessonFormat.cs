@@ -69,11 +69,15 @@ public sealed partial class Store
     private static readonly Regex Device = new(@"\A(?:aux|con|nul|prn|com[1-9]|lpt[1-9])(?:\.|\z)",
         Safe | RegexOptions.IgnoreCase);
 
-    public static void ValidateId(string id)
+    public static bool IsDeviceName(string name) => Device.IsMatch(name);
+
+    public static void ValidateId(string id) => ValidateSlug(id, "ID");
+
+    internal static void ValidateSlug(string value, string name)
     {
-        if (string.IsNullOrEmpty(id) || !Regex.IsMatch(id, @"\A[a-z0-9][a-z0-9._-]{0,79}\z", Safe)
-            || Device.IsMatch(id) || Secrets.IsMatch(id))
-            throw new InvalidDataException("Use a portable ID of 1–80 lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit.");
+        if (string.IsNullOrEmpty(value) || !Regex.IsMatch(value, @"\A[a-z0-9][a-z0-9._-]{0,79}\z", Safe)
+            || IsDeviceName(value) || Secrets.IsMatch(value))
+            throw new InvalidDataException($"Invalid {name}. Use 1–80 lowercase letters, digits, dots, underscores or hyphens, starting with a letter or digit.");
     }
 
     private static void CheckText(string value, string name, int limit, bool multiline = false)
@@ -84,7 +88,7 @@ public sealed partial class Store
                 (multiline ? "." : " on a single line."));
         Utf8.GetByteCount(value);
         if (Secrets.IsMatch(value)) throw new InvalidDataException($"Remove possible credentials from {name}.");
-        if (LocalPath.IsMatch(value)) throw new InvalidDataException($"Use repository-relative locations in {name}.");
+        if (LocalPath.IsMatch(value)) throw new InvalidDataException($"Remove machine-specific paths from {name}.");
     }
 
     public static void Validate(Lesson lesson)
@@ -92,8 +96,7 @@ public sealed partial class Store
         ValidateId(lesson.Id);
         if (lesson.Kind is not ("principle" or "decision" or "experience" or "procedure" or "fact" or "preference" or "hypothesis"))
             throw new InvalidDataException("Unknown lesson kind.");
-        if (lesson.Origin is not ("maintainer" or "agent" or "git" or "review" or "test"))
-            throw new InvalidDataException("Unknown lesson origin.");
+        ValidateSlug(lesson.Origin, "origin");
         if (lesson.Status is not ("proposed" or "accepted" or "challenged" or "superseded" or "rejected" or "archived"))
             throw new InvalidDataException("Unknown lesson status.");
         CheckText(lesson.Scope, "scope", 256);
@@ -104,15 +107,8 @@ public sealed partial class Store
         if (lesson.Key != null) CheckText(lesson.Key, "key", 256);
         if (lesson.Choice != null) CheckText(lesson.Choice, "choice", 256);
         if (lesson.EventId != null) ValidateId(lesson.EventId);
-        if (lesson.Revision != null && (lesson.Revision.Length is not (40 or 64) || !lesson.Revision.All(char.IsAsciiHexDigit)))
-            throw new InvalidDataException("Provide a full Git commit ID for revision.");
-        if (lesson.Path != null)
-        {
-            CheckText(lesson.Path, "path", 512);
-            if (lesson.Path.IndexOfAny(['\\', ':', '<', '>', '"', '|', '?', '*']) >= 0 ||
-                lesson.Path.Split('/').Any(part => part.Length is 0 or > 255 || part.EndsWith('.') || part.EndsWith(' ') ||
-                    part.Equals(".git", StringComparison.OrdinalIgnoreCase) || Device.IsMatch(part)))
-                throw new InvalidDataException("Specify a portable repository-relative file path using forward slashes.");
-        }
+        // Source references are labels here. An adapter must validate them before resolving them.
+        if (lesson.Path != null) CheckText(lesson.Path, "path", 512);
+        if (lesson.Revision != null) CheckText(lesson.Revision, "revision", 256);
     }
 }

@@ -31,7 +31,7 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Verify portable repository tool and Git lifecycle
+      - name: Verify the ATLAS CLI, standalone core, Git and TRX adapters
         run: bash scripts/verify-portable.sh
       - uses: actions/setup-node@v4
         with:

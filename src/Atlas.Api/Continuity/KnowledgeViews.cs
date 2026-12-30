@@ -1,3 +1,5 @@
+using Atlas.Adapters.Git;
+using Atlas.Search;
 using System.Text;
 using static Atlas.Api.Continuity.GitExpertiseStore;
 
@@ -40,7 +42,7 @@ internal sealed partial class KnowledgeRepository
         var ordered = records.AsEnumerable().Reverse().OrderByDescending(r => r.Created).ToArray();
         var decisions = ordered.Where(r => r.Active && r.Decision != null).DistinctBy(r => r.Id)
             .ToLookup(r => r.Decision!, Names);
-        return cached = new(head, snapshot.Info, [..directory], ordered, new(search, metadata), decisions,
+        return cached = new(head, snapshot.Info, [..directory], ordered, new(search, metadata, RepositoryTerms.IgnorePart), decisions,
             ordered.Any(IsStructured));
     }
     public string? Revision(string head) => At(head).Info.Git.Revision;
@@ -74,7 +76,7 @@ internal sealed partial class KnowledgeRepository
             }
         }
         if (q.Query?.Length > 1000) throw AtlasProblem.Invalid("Use at most 1000 characters for a task or query.");
-        var words = KeywordIndex.Terms(q.Query ?? "");
+        var words = KeywordIndex.Terms(q.Query ?? "", RepositoryTerms.IgnorePart);
         if (words.Length > 128) throw AtlasProblem.Invalid("Narrow your query to at most 128 distinct terms.");
         // Walk replacement links within this exact view. Historical terms can locate the
         // active correction even when none of the old terminology survived the rewrite.

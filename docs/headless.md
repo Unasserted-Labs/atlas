@@ -4,10 +4,10 @@ Use this mode for an MCP client that can start a local process. Packaged builds 
 
 ## Register a project folder
 
-Close any ATLAS host using the same data directory. In a **private terminal** in the trusted local project folder, run the packaged executable, or the full path to the built Atlas.Api apphost.
+Close any ATLAS host using the same data directory. In a **private terminal** in the trusted local project folder, run the standalone executable or built Atlas.Api apphost by its full path. This distinguishes it from the [portable CLI](portable.md) even on case-insensitive systems.
 
 ```sh
-Atlas init --write
+/absolute/path/to/Atlas init --write
 ```
 
 Omit `--write` for read-only access. Add `--from /absolute/path/to/expertise.git` to initialize from a trusted local ATLAS clone. Use `--data-dir /absolute/private/path` for separate test storage outside the project folder. The default location is shared with the UI. ATLAS saves local grants under the data directory, separate from the Git expertise history. It does not edit client or project files.

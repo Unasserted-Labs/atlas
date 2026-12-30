@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using System.Diagnostics;
+using Atlas.Adapters.Git;
 
 namespace Atlas.Api.Continuity;
 

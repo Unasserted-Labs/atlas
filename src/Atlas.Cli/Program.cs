@@ -28,9 +28,11 @@ int Run(string[] argv)
         root = Path.GetFullPath(path);
         argv = rest;
     }
-    var changes = new Contributions(root);
-    var store = new Store(root);
-    var query = new Query(root);
+    var adapters = Adapters.Select(root, ref argv, Print);
+    if (adapters == null) return 0;
+    var changes = new Contributions(root, adapters.History, adapters.Sources);
+    Action initialize = adapters.Initialize ?? new Store(root).Init;
+    var query = new Query(root, adapters.History, adapters.Sources);
     var events = new Events(root);
     T Input<T>() where T : class
     {
@@ -45,48 +47,38 @@ int Run(string[] argv)
     if (argv is [] or ["--help"] or ["help"])
     {
         Console.WriteLine("""
-            atlas-repo [--root PROJECT] COMMAND      (current directory by default)
-            init [--guide AGENTS.md|CLAUDE.md]       initialize tracked Markdown
+            atlas [--root DIRECTORY] COMMAND          (current directory by default)
+            init [--guide AGENTS.md|CLAUDE.md]       create a portable .atlas store
             agent                                    one normalized host event on stdin
-            install-hook                             add a local Git post-commit reminder
-            context [--task TEXT] [--budget BYTES] [--at REV]
-            search TERM [--at REV] | inspect ID [--at REV] | history ID
+            context [--task TEXT] [--budget BYTES]
+            search TERM | inspect ID
             contribute [--accept]                    read a JSON proposal from stdin
             amend VERSION [--accept]                 replace by ID from stdin
             review ID STATUS VERSION                 explicitly set a new state
-            verify [--at REV] | audit [--at REV] | reconcile [--apply]
-            observe KIND ID | observe commit | observe test ID --trx FILE
-            pending | checkpoint | ack ID           local work reminders
-            Inputs require trusted projects. Writes never stage, commit or transmit data.
+            verify | audit | reconcile [--apply]
+            observe KIND ID | pending | checkpoint | ack ID
+            Use a trusted folder. Changes stay local.
             """);
+        Adapters.Help();
         return 0;
     }
     switch (argv)
     {
         case ["init"]:
-            store.Init();
+            initialize();
             Print(new { schema = 1 });
             return 0;
         case ["init", "--guide", var guide]:
             if (guide is not ("AGENTS.md" or "CLAUDE.md")) return Usage();
-            store.Init();
-            Guidance.Install(root, guide);
+            initialize();
+            Guidance.Install(root, guide, adapters.Command);
             Print(new { schema = 1, guide });
             return 0;
         case ["agent"]:
-            Print(Input<AgentEvent>().Handle(root));
-            return 0;
-        case ["install-hook"]:
-            CommitHook.Install(root);
-            Print(new { hook = ".git/hooks/post-commit", requires = "Default Git hook directory and atlas-repo on PATH" });
-            return 0;
-        case ["observe", "commit"]:
-            Print(events.Commit());
-            return 0;
-        case ["observe", "test", var run, "--trx", var trx]:
-            Print(events.Tests(run, trx));
+            Print(Input<AgentEvent>().Handle(query, changes, events, adapters.PreparePending));
             return 0;
         case ["observe", var kind, var key]:
+            adapters.PreparePending?.Invoke();
             Print(events.Observe(kind, key));
             return 0;
         case ["pending"]:
@@ -153,6 +145,6 @@ int Run(string[] argv)
 
 static int Usage()
 {
-    Console.Error.WriteLine("Unknown command or options. Run atlas-repo --help.");
+    Console.Error.WriteLine("Unknown command or options. Run atlas --help.");
     return 2;
 }

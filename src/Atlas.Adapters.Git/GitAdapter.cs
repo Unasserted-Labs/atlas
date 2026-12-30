@@ -1,17 +1,20 @@
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Text;
-using Atlas.Api.Continuity;
+using Atlas.Portable;
 
-namespace Atlas.Portable;
+namespace Atlas.Adapters.Git;
 
-public sealed partial class Query
+public sealed partial class GitAdapter(string root) : IHistoryAdapter, ISourceAdapter, ISearchAdapter
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
+    public bool IgnorePart(string word, string lower, int index, int count) =>
+        RepositoryTerms.IgnorePart(word, lower, index, count);
+
     // Read only local objects. Never check out a revision, invoke diff drivers, or
     // let a configured pager, signature verifier or lazy fetch run in the project.
-    internal string GitRead(params string[] args) => Utf8.GetString(GitBytes(null, args));
+    private string GitRead(params string[] args) => Utf8.GetString(GitBytes(null, args));
 
     private byte[] GitBytes(string? input, params string[] args)
     {
@@ -65,12 +68,22 @@ public sealed partial class Query
             "--no-textconv", "--no-color", "--format=%H %cI %s", "--", $".atlas/records/{id}.md");
     }
 
-    private string Resolve(string revision)
+    public string Resolve(string revision)
     {
         if (string.IsNullOrWhiteSpace(revision) || revision[0] == '-' || revision.Length > 256 ||
             revision.Any(c => !char.IsAsciiLetterOrDigit(c) && !"_./^-~".Contains(c)))
             throw new ArgumentException("Expected a Git commit, branch or tag.");
-        return GitRead("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").Trim();
+        var commit = GitRead("rev-parse", "--verify", "--end-of-options", revision + "^{commit}").Trim();
+        RequireCommitId(commit);
+        return commit;
+    }
+
+    private static bool IsCommitId(string revision) =>
+        revision is { Length: 40 or 64 } && revision.All(char.IsAsciiHexDigit);
+
+    private static void RequireCommitId(string revision)
+    {
+        if (!IsCommitId(revision)) throw new InvalidDataException("Expected a resolved Git commit ID.");
     }
 
     private sealed record Entry(string Mode, string Oid, string File);
@@ -87,20 +100,21 @@ public sealed partial class Query
         }
     }
 
-    private IReadOnlyList<Lesson> Snapshot(string commit)
+    public IReadOnlyList<Lesson> ReadAt(string revision)
     {
+        RequireCommitId(revision);
         // Read the immediate children only. Reject symbolic links at every level.
-        var atlas = Tree(commit, ".atlas").SingleOrDefault();
+        var atlas = Tree(revision, ".atlas").SingleOrDefault();
         if (atlas == null) return [];
         if (atlas.Mode != "040000") throw new InvalidDataException("Expected a directory at .atlas.");
-        var manifest = Tree(commit, ".atlas/atlas.json").SingleOrDefault();
+        var manifest = Tree(revision, ".atlas/atlas.json").SingleOrDefault();
         if (manifest?.Mode is not ("100644" or "100755"))
             throw new InvalidDataException("Missing or invalid .atlas/atlas.json manifest.");
         Store.ValidateManifest(GitRead("cat-file", "blob", manifest.Oid).TrimStart('\uFEFF'));
-        var records = Tree(commit, ".atlas/records").SingleOrDefault();
+        var records = Tree(revision, ".atlas/records").SingleOrDefault();
         if (records == null) return [];
         if (records.Mode != "040000") throw new InvalidDataException("Expected a directory at .atlas/records.");
-        var entries = Tree(commit, ".atlas/records/").ToArray();
+        var entries = Tree(revision, ".atlas/records/").ToArray();
         if (entries.Any(x => x.Mode is not ("100644" or "100755")))
             throw new InvalidDataException("Expected regular files in .atlas/records.");
         var files = entries.Where(x => x.File.EndsWith(".md", StringComparison.OrdinalIgnoreCase))

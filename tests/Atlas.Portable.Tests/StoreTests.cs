@@ -5,20 +5,20 @@ public sealed class StoreTests : IDisposable
     private readonly string project = Directory.CreateTempSubdirectory().FullName;
     private string DirectoryPath => Path.Join(project, ".atlas");
     private string Records => Path.Join(DirectoryPath, "records");
-    private static readonly Lesson Example = new("test.run", "procedure", "Testing", "Run tests",
-        "Run the suite.\n\n---\n\nVerify the output.", "ParserTests passed", "test",
-        Key: "suite", Choice: "parser", Path: "tests/Parser.cs", Revision: new string('a', 40), EventId: "run-1");
+    private static readonly Lesson Example = new("room.capacity", "procedure", "Bookings", "Check the layout",
+        "Look up the seating plan.\n\n---\n\nCheck capacity.", "Facilities handbook", "policy",
+        Key: "layout", Choice: "theatre", Path: "handbook:rooms#2", Revision: "Spring 2026", EventId: "survey-1");
 
     public void Dispose() => Directory.Delete(project, true);
 
     [Fact]
-    public void Initialization_preserves_custom_guidance_and_handles_empty_clones()
+    public void Initialization_preserves_custom_guidance_and_handles_an_absent_records_directory()
     {
         var store = new Store(project);
         store.Init();
         var readme = Path.Join(DirectoryPath, "README.md");
         var sample = File.ReadAllText(readme).Split("```markdown\n")[1].Split("```")[0];
-        Assert.Equal("procedure", Store.Parse(sample, "unit-tests").Kind);
+        Assert.Equal("policy", Store.Parse(sample, "room-capacity").Origin);
         File.WriteAllText(readme, "Our conventions.");
         store.Init();
         Assert.Equal("Our conventions.", File.ReadAllText(readme));
@@ -33,13 +33,37 @@ public sealed class StoreTests : IDisposable
     [Fact]
     public void Record_round_trips_and_versions_ignore_line_endings_and_json_layout()
     {
-        var original = Example with { Title = "Résumé & <parser>" };
+        var original = Example with { Title = "Résumé & <layout>" };
         var text = Store.Render(original);
         Assert.Contains(original.Body, text);
         var edited = text.Replace("\n", "\r\n").Replace("  \"id\": ", "\"id\":");
         var parsed = Store.Parse(edited, original.Id);
         Assert.Equal(original, parsed);
         Assert.Equal(Store.Version(original), Store.Version(parsed));
+    }
+
+    [Fact]
+    public void Earlier_schema_one_records_keep_their_versions()
+    {
+        var lesson = new Lesson("test.run", "procedure", "Testing", "Run tests",
+            "Run the suite.\n\n---\n\nVerify the output.", "ParserTests passed", "test",
+            Key: "suite", Choice: "parser", Path: "tests/Parser.cs", Revision: new string('a', 40), EventId: "run-1");
+        var parsed = Store.Parse(Store.Render(lesson), lesson.Id);
+        Assert.Equal("49cfa8be06f412b9a978df776052cd87e16bd251c3476129cc5c6b2b5044c564", Store.Version(parsed));
+    }
+
+    [Theory]
+    [InlineData(null, null)]
+    [InlineData("Section 4: Seating?", null)]
+    [InlineData(null, "edition-3")]
+    [InlineData("urn:catalogue:rooms", "2026-04-10")]
+    public void Source_labels_are_optional_and_preserved_verbatim(string? path, string? revision)
+    {
+        var store = new Store(project);
+        store.Init();
+        var lesson = Example with { Path = path, Revision = revision, Origin = "booking-office" };
+        store.Save(lesson);
+        Assert.Equal(lesson, Assert.Single(store.ReadAll()));
     }
 
     [Fact]
@@ -107,11 +131,12 @@ public sealed class StoreTests : IDisposable
         store.Init();
         foreach (var lesson in new[] {
             Example with { Id = "../escape" }, Example with { Kind = "log" }, Example with { Id = "con" },
-            Example with { Origin = "raw" }, Example with { Title = "two\nlines" }, Example with { Key = null },
+            Example with { Origin = "bad origin" }, Example with { Title = "two\nlines" }, Example with { Key = null },
             Example with { EventId = "Bad!" }, Example with { Body = new string('x', 4097) },
-            Example with { Evidence = "password=hidden" }, Example with { Path = "dir/../other" },
-            Example with { Path = @"C:\tmp" }, Example with { Path = ".git/config" },
-            Example with { Body = "My machine at /home/me" }, Example with { Revision = "main" }
+            Example with { Evidence = "password=hidden" }, Example with { Path = "case\nnotes" },
+            Example with { Path = @"C:\tmp" }, Example with { Path = new string('p', 513) },
+            Example with { Body = "My machine at /home/me" }, Example with { Revision = "password=hidden" },
+            Example with { Revision = " " }, Example with { Revision = new string('r', 257) }
         })
             Assert.Throws<InvalidDataException>(() => store.Save(lesson));
         Assert.Empty(Directory.GetFiles(Records));

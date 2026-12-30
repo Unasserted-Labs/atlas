@@ -1,4 +1,3 @@
-using System.Diagnostics;
 using System.Text;
 
 namespace Atlas.Portable.Tests;
@@ -41,16 +40,30 @@ public sealed class QueryTests : IDisposable
     }
 
     [Fact]
-    public void Ranking_is_stable_and_honors_symbols_and_paths()
+    public void Source_labels_remain_searchable_without_a_source_adapter()
     {
-        store.Save(Sample("zulu"));
-        store.Save(Sample("alpha"));
-        store.Save(Sample("third") with { Path = "src/Renderer/GPUBuffer.cs" });
-        Assert.Equal(["alpha", "third", "zulu"], query.Search("fence").Select(x => x.Id).Order().ToArray());
-        Assert.Equal(["alpha", "zulu"], query.Search("fence").Where(x => x.Id != "third").Select(x => x.Id));
-        Assert.Equal("third", query.Search(@"src\Renderer\GPUBuffer.cs")[0].Id);
-        Assert.Empty(query.Search("src/Unrelated.cs"));
-        Assert.Contains(query.Audit(), x => x.Code == "duplicate");
+        var entry = Sample("catalog") with { Path = "lib/quarterly.go", Revision = "Spring edition" };
+        store.Save(entry);
+        Assert.Equal(entry, Assert.Single(query.Search("lib")));
+        Assert.Equal(entry, Assert.Single(query.Search("go")));
+        Assert.Equal("unverified-source", Assert.Single(query.Audit()).Code);
+        var context = query.Context("fence", 1024);
+        Assert.Contains("unverified-source [catalog]", context);
+        Assert.DoesNotContain("Release", context);
+        var issues = new Contributions(root).Reconcile(apply: true);
+        Assert.Equal("unverified-source", Assert.Single(issues).Code);
+        Assert.Equal(entry, Assert.Single(store.ReadAll()));
+    }
+
+    [Fact]
+    public void Historical_requests_require_an_explicit_history_adapter()
+    {
+        store.Save(Sample("current"));
+        Assert.Throws<InvalidOperationException>(() => query.History("current"));
+        Assert.Throws<InvalidOperationException>(() => query.All("yesterday"));
+        Assert.Throws<InvalidOperationException>(() => query.Context("fence", 1024, "yesterday"));
+        Assert.Throws<InvalidOperationException>(() => query.Audit("yesterday"));
+        Assert.Contains("[current]", query.Context("fence", 1024));
     }
 
     [Fact]
@@ -66,118 +79,5 @@ public sealed class QueryTests : IDisposable
         Assert.Contains("[other]", context);
         Assert.Equal(1, context.Split("Dispose instantly.").Length - 1);
         Assert.Equal(["first", "second"], query.Audit().Select(x => x.Id));
-    }
-
-    [Fact]
-    public void Sources_report_unavailable_files_and_links()
-    {
-        store.Save(Sample("gone") with { Path = "old/file.md" });
-        Assert.Equal("missing-source", Assert.Single(query.Audit()).Code);
-        Assert.DoesNotContain("Release", query.Context("fence", 1024));
-        if (OperatingSystem.IsWindows()) return;
-        Directory.CreateSymbolicLink(Path.Join(root, "old"), Path.Join(root, ".atlas"));
-        Assert.Equal("unsafe-source", Assert.Single(query.Audit()).Code);
-    }
-
-    [Fact]
-    public void Historical_reads_check_the_manifest_at_that_revision()
-    {
-        Git("init", "--template=");
-        Commit("empty store");
-        File.WriteAllText(Path.Join(root, ".atlas", "atlas.json"), """{"schema":99}""");
-        Commit("unsupported schema");
-        Assert.Empty(query.All("HEAD~1"));
-        Assert.Throws<InvalidDataException>(() => query.All("HEAD"));
-    }
-
-    [Fact]
-    public void History_and_snapshot_read_immutable_blobs_and_never_change_the_checkout()
-    {
-        Git("init", "--template=");
-        var source = Path.Join(root, "sample file.md");
-        File.WriteAllText(source, "v1");
-        Commit("initial");
-        var lesson = Sample("gpu") with { Path = "sample file.md", Revision = Git("rev-parse", "HEAD") };
-        store.Save(lesson);
-        store.Save(Sample("other") with { Body = "Another 🎨." });
-        Commit("lesson");
-        var before = Git("rev-parse", "HEAD");
-        Assert.Empty(query.Audit());
-        File.WriteAllText(source, "v2");
-        Assert.Equal("stale-source", Assert.Single(query.Audit()).Code);
-        store.Save(lesson with { Body = "Changed." }, Store.Version(lesson));
-        Commit("edit");
-        File.WriteAllText(source, "v3");
-        Assert.Empty(query.Audit(before));
-        Assert.Contains("Release", query.Context("fence", 1024, "HEAD~1"));
-        Assert.Equal("stale-source", Assert.Single(query.Audit("HEAD")).Code);
-        Assert.Equal(2, query.All(before).Count);
-        Assert.Contains(before, query.History("gpu"));
-        Assert.Contains("edit", query.History("gpu"));
-        Assert.Equal("v3", File.ReadAllText(source));
-        Assert.Throws<ArgumentException>(() => query.All("--help"));
-        Assert.Throws<InvalidDataException>(() => query.History("../sample"));
-    }
-
-    [Fact]
-    public void Explicit_crlf_checkout_matches_lf_blob_without_running_filters_but_edits_are_stale()
-    {
-        Git("init", "--template=");
-        var file = Path.Join(root, "driver.txt");
-        File.WriteAllText(Path.Join(root, ".gitattributes"), "driver.txt text eol=crlf\n");
-        File.WriteAllText(file, "Résumé\nsecond\n");
-        Commit("source");
-        store.Save(Sample("driver") with { Path = "driver.txt", Revision = Git("rev-parse", "HEAD") });
-        Commit("lesson");
-        File.Delete(file);
-        Git("checkout", "--", "driver.txt");
-        Assert.Equal("Résumé\r\nsecond\r\n", File.ReadAllText(file));
-        File.AppendAllText(Path.Join(root, ".gitattributes"), "driver.txt filter=unavailable\n");
-        Git("config", "filter.unavailable.required", "true");
-        Assert.Empty(query.Audit());
-        Assert.Contains("[driver]", query.Context("fence", 1024));
-        File.AppendAllText(file, "changed\r\n");
-        Assert.Equal("stale-source", Assert.Single(query.Audit()).Code);
-        Assert.Empty(query.Audit("HEAD"));
-    }
-
-    [Theory]
-    [InlineData("text", "ordinary")]
-    [InlineData("-text eol=crlf", "ordinary")]
-    [InlineData("text eol=crlf", "binary\0payload")]
-    public void CrLf_fallback_requires_explicit_text_and_crlf_and_rejects_binary_content(string attributes, string body)
-    {
-        Git("init", "--template=");
-        var file = Path.Join(root, "driver.txt");
-        File.WriteAllText(Path.Join(root, ".gitattributes"), $"driver.txt {attributes}\n");
-        File.WriteAllText(file, body + "\n");
-        Commit("source");
-        store.Save(Sample("driver") with { Path = "driver.txt", Revision = Git("rev-parse", "HEAD") });
-        File.WriteAllText(file, body + "\r\n");
-        Assert.Equal("stale-source", Assert.Single(query.Audit()).Code);
-    }
-
-    private void Commit(string message)
-    {
-        Git("add", ".");
-        Git("commit", "-m", message);
-    }
-
-    private string Git(params string[] args)
-    {
-        var start = new ProcessStartInfo("git")
-        {
-            WorkingDirectory = root, RedirectStandardOutput = true, RedirectStandardError = true
-        };
-        foreach (var key in start.Environment.Keys.Where(x => x.StartsWith("GIT_")).ToArray())
-            start.Environment.Remove(key);
-        foreach (var arg in new[] { "-c", "user.name=Tests", "-c", "user.email=test@example.org",
-            "-c", "commit.gpgSign=false", "-c", "core.autocrlf=false" }.Concat(args))
-            start.ArgumentList.Add(arg);
-        using var process = Process.Start(start)!;
-        var stdout = process.StandardOutput.ReadToEnd();
-        process.WaitForExit();
-        Assert.True(process.ExitCode == 0, process.StandardError.ReadToEnd());
-        return stdout.Trim();
     }
 }
