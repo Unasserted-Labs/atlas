@@ -62,7 +62,7 @@ public sealed partial class ProjectRegistry
         return index < 0 ? throw AtlasProblem.NotFound("Project") : index;
     }
 
-    // Called inside WithKnowledge, before the temporary .git becomes visible.
+    // Called under the registry lock, before the temporary .git becomes visible.
     // A parent initialized after its children must also protect their local settings.
     internal void ProtectLocalConfigs(string root, string newGit)
     {

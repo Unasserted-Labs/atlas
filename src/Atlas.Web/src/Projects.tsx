@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { BookOpen, GitCompare, Check, CirclePause, Copy, FolderOpen, GitBranch, History, Monitor, Pause, Play, Plus, RefreshCw, Settings2, Waypoints } from 'lucide-react';
 import { errorMessage, post, request } from './api';
 import { Modal } from './Dialogs';
-import { DesktopControls, useDesktop, type Desktop } from './Desktop';
+import { DesktopControls, type Desktop } from './Desktop';
 import { applyTheme, readTheme, type ThemeMode } from './theme';
 import { short, time, useQuery, type Project, type ProjectSetup, type Overview, type Options } from './projectApi';
 import { createPortal } from 'react-dom';
@@ -105,13 +105,12 @@ function ProjectFields({desktop, busy, setBusy, setError}: {
   </>;
 }
 
-export default function Projects() {
+export default function Projects({desktop, loaded, back}: {desktop?: Desktop; loaded: () => void; back: () => void}) {
   const [projects, setProjects] = useState<Project[]>([]);
   const [agentUrl, setAgentUrl] = useState('');
   const [selected, setSelected] = useState('');
   const [token, setToken] = useState('');
   const [loading, setLoading] = useState(true);
-  const desktop = useDesktop(!loading);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [tab, setTab] = useState<Tab>('Explorer');
@@ -122,9 +121,11 @@ export default function Projects() {
       if (ctl.signal.aborted) return;
       if (data.error) setError(data.error);
       setProjects(data.projects); setSelected(data.projects[0]?.id ?? ''); setAgentUrl(data.agentUrl);
-    }).catch(e => {if (!ctl.signal.aborted) setError(errorMessage(e));}).finally(() => {if (!ctl.signal.aborted) setLoading(false);});
+    }).catch(e => {if (!ctl.signal.aborted) setError(errorMessage(e));}).finally(() => {
+      if (!ctl.signal.aborted) {setLoading(false); loaded();}
+    });
     return () => ctl.abort();
-  }, []);
+  }, [loaded]);
   function select(id: string) {
     setError(''); setSelected(id); setTab('Explorer');
   }
@@ -142,12 +143,13 @@ export default function Projects() {
 
   return <div className="library-shell projects">
     <header className="mast">
-      <div className="sp-brand"><BookOpen size={24}/> Atlas</div>
+      <div className="sp-brand"><BookOpen size={24}/> Legacy library</div>
       <div id="lookup"/>
       <div id="access"/>
       {desktop && <DesktopControls desktop={desktop}/>}
     </header>
     <aside className="sp-rail">
+      <button className="button secondary" disabled={busy} onClick={back}><FolderOpen size={15}/>Back to folders</button>
       <button className="button secondary" disabled={busy || loading} onClick={() => select('')}><Plus size={15}/>Add project</button>
       <nav aria-label="Projects">
         {projects.map(p => <button key={p.id} aria-current={selected === p.id || undefined} title={p.root}

@@ -6,7 +6,9 @@ on:
       - '.github/workflows/standalone.yml'
       - 'src/Atlas.Api/**'
       - 'src/Atlas.Portable/*.cs'
-      - 'src/Atlas.Cli/Guidance.cs'
+      - 'src/Atlas.Cli/**'
+      - 'scripts/release-beta.sh'
+      - 'releases/**'
       - 'src/Atlas.Adapters.Git/RepositoryTerms.cs'
       - 'src/Atlas.Desktop/**'
       - 'scripts/smoke-desktop.py'
@@ -28,7 +30,9 @@ on:
       - '.github/workflows/standalone.yml'
       - 'src/Atlas.Api/**'
       - 'src/Atlas.Portable/*.cs'
-      - 'src/Atlas.Cli/Guidance.cs'
+      - 'src/Atlas.Cli/**'
+      - 'scripts/release-beta.sh'
+      - 'releases/**'
       - 'src/Atlas.Adapters.Git/RepositoryTerms.cs'
       - 'src/Atlas.Desktop/**'
       - 'scripts/smoke-desktop.py'
@@ -125,3 +129,25 @@ jobs:
           path: ${{ runner.os == 'Linux' && 'artifacts/AtlasDesktop-linux-x64.tar.gz' || 'artifacts/desktop/AtlasDesktop-win32-x64/' }}
           if-no-files-found: error
           retention-days: 14
+
+  release:
+    name: Publish the verified GitHub beta
+    needs: publish
+    if: >-
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      github.repository == 'Unasserted-Labs/atlas' &&
+      startsWith(github.event.head_commit.message, 'Release ATLAS v')
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify both builds and publish the exact main commit
+        env:
+          GH_REPO: ${{ github.repository }}
+          GH_TOKEN: ${{ github.token }}
+        run: bash scripts/release-beta.sh

@@ -12,7 +12,7 @@ test('external checkpoint, focused evidence repair, graph and reversible compari
   try {
     writeFileSync(join(root,'Current.cs'),'// local fixture');
     await page.clock.install();
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await button('Relay').click();
     await expect(button('Add lesson')).toBeVisible();
     const scope = {decision:'search.terms',outcome:'keep',when:{mode:['strict']},origin:'Retrieval fixture'};
@@ -102,7 +102,7 @@ test('focused FRAME document receives one repair and returns the saved result to
       const host = window as Window & {frameCall?: (name:string) => Promise<string>};
       Object.defineProperty(window,'frameDesktop',{value:{ready:true,call:host.frameCall}});
     });
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await page.getByRole('button',{name:'Missing · Repair link'}).click();
     await expect.poll(() => calls.includes('focusTask')).toBeTruthy();
     const focus = await context.newPage();

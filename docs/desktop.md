@@ -1,6 +1,6 @@
 # Running and building ATLAS
 
-This branch builds ATLAS Desktop with [FRAME](https://github.com/Unasserted-Labs/frame/tree/34af220f34386865c9ae5bc6034158e5d0668ba3). The [released beta](../README.md#install) still uses Electron. To try this version, download the unsigned `AtlasDesktop` artifact for your platform from a successful [Standalone executable](https://github.com/Unasserted-Labs/atlas/actions/workflows/standalone.yml) run for this branch. Extract the whole package.
+[ATLAS Desktop](../README.md#install) uses [FRAME](https://github.com/Unasserted-Labs/frame/tree/34af220f34386865c9ae5bc6034158e5d0668ba3). Extract the entire unsigned `AtlasDesktop` archive for your platform.
 
 Windows x64 requires the WebView2 Runtime. Linux x64 requires a graphical session, GTK 3, WebKitGTK 4.1 and libnotify. Run as an ordinary user. Browser and headless installations need no desktop dependencies.
 
@@ -14,10 +14,15 @@ FRAME serves its script from the local application under a same-origin CSP. Fold
 
 ## Working with project knowledge
 
-Desktop keeps its managed checkpoints in a private Git repository. To work with [portable Markdown lessons](portable.md) in the selected folder, choose **Project settings → Open portable expertise**.
+Choose **Open folder** and enter a trusted local path. Desktop also offers a folder picker. Select the root or its `.atlas` folder. Opening an existing store leaves the working files untouched. The local shortcut contains the path and an ID, with no copy of the lessons. **Switch folder** lets you change or forget shortcuts.
 
-- **Initialize .atlas** creates the store and adds guidance to `AGENTS.md` and an existing `CLAUDE.md`. It reuses Git history or creates a local repository with an initial metadata commit. Opening the panel alone leaves the project untouched.
-- **Propose a decision** saves a draft in `.atlas/records/`. Review the files before committing them. Anyone who can clone the project can read the committed lessons. The managed checkpoints and Codex grants stay separate.
+- If the store is missing, **Initialize .atlas** creates it, adds guidance to `AGENTS.md` and an existing `CLAUDE.md`, and reuses Git or creates a local repository with an initial metadata commit. Cancel to leave the folder alone.
+- **Records** reads [the same Markdown](portable.md) as an assistant or the CLI. Search, filter by status and check warnings. **New proposal** and **Edit proposal** save drafts. **Review** changes the status of the displayed version only. Refresh and inspect any intervening edits before retrying.
+- Commit changes with your Git tools. **Timeline** lists commits touching this store. Inspecting a revision is read-only. **Compare to current** checks the selected record against the working files without a checkout.
+
+### Legacy library
+
+Choose **Legacy library** for existing private projects, Codex grants and attachments. This private history stays separate from the working folder. **Back to folders** returns to the default workspace.
 
 To include read-only expertise, use **Project settings → Attach expertise** and choose a [trusted local snapshot](attachments.md). In **Explorer**, expand **Consult project and attached specialists**. Enter your task and known facts, one `name=value` per line. Check for conflicts or missing facts before applying a recommendation. The lesson list, graph and timeline cover the local project.
 

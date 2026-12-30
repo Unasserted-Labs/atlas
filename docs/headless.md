@@ -1,5 +1,7 @@
 # Direct stdio setup
 
+This guide covers **Legacy library**. For the default folder workspace see [using .atlas files](desktop.md#working-with-project-knowledge).
+
 Use this mode for an MCP client that can start a local process. Packaged builds include Git. For source builds, put Git on PATH. The client launches ATLAS itself, with no desktop, HTTP listener or model provider. Use the [hosted setup](project-continuity.md) instead when you want Codex hooks or a live UI alongside MCP.
 
 ## Register a project folder

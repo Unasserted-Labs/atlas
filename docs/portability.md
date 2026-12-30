@@ -1,5 +1,7 @@
 # Back up and share a managed ATLAS library
 
+This guide covers **Legacy library**. For the default folder workspace see [using .atlas files](desktop.md#working-with-project-knowledge).
+
 For a project’s own `.atlas/` folder, [commit the Markdown and clone the project](portable.md#save-and-revisit-a-decision). The steps below cover the independent library used by registered clients.
 
 The managed bare Git repository contains readable `specialists/<id>.json`, `lessons/<id>.json` and `checkpoint.json` files. Each substantive checkpoint advances one branch by one commit. If the selected folder is a Git checkout root, the checkpoint can also record its source revision. An ATLAS pin refers to an **expertise commit**, which may describe a different code revision from your current checkout. Working tree cleanliness is unknown. Recheck conditions, source changes and missing evidence.

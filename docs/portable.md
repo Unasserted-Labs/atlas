@@ -4,19 +4,30 @@ Every subject uses the same Git-backed `.atlas/` folder. Run `atlas init` once i
 
 With Git on PATH, the CLI can initialize a store and read committed history. Anyone with file access can read or edit the current Markdown without installing ATLAS or Git. The CLI works locally without a model, account, Desktop process or server.
 
+## Install the CLI
+
+Download [Atlas-CLI.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/Atlas-CLI.zip), extract it and open a terminal in the extracted directory. With the .NET 10 SDK installed, run the following commands. Use `dotnet tool update` for an existing global installation.
+
+```sh
+dotnet tool install --global --source . UnassertedLabs.Atlas.Cli --version 0.5.0-beta.1
+atlas --version
+```
+
+Install only one of the two packages. Choose `UnassertedLabs.Atlas.Cli.Core` for the same Git-backed store without the optional analysis and test adapters. Change to the target folder before running `atlas init`. Keep Git on PATH.
+
 ## Build the CLI
 
 From the ATLAS source root with the .NET 10 SDK, build and install the local preview. The examples use a POSIX shell.
 
 ```sh
 dotnet pack src/Atlas.Cli -c Release -o ./artifacts/packages
-dotnet tool install --tool-path ./artifacts/bin --source ./artifacts/packages UnassertedLabs.Atlas.Cli --version 0.1.0-preview.8
+dotnet tool install --tool-path ./artifacts/bin --source ./artifacts/packages UnassertedLabs.Atlas.Cli --version 0.5.0-beta.1
 export PATH="$PWD/artifacts/bin:$PATH"
 ```
 
 The default package includes optional source analysis and TRX import. Both require an explicit command prefix. For a build that omits both assemblies, add `-p:AtlasIncludeAdapters=false` to the pack command and install `UnassertedLabs.Atlas.Cli.Core` instead. Both builds include initialization, Git history and the same `atlas` command. Choose one per installation directory.
 
-Use the standalone launcher's **full path** for registered [direct MCP](headless.md) stores, especially on case-insensitive systems where `Atlas.exe` and `atlas.exe` can collide. The Desktop and standalone host manage their own stores and grants. Portable stores stay independent. Source builds also offer **Project settings → Open portable expertise** in the [Desktop and web UI](desktop.md#working-with-project-knowledge). It uses this same format and lets the owner initialize, browse and propose lessons. If this folder already has a managed Codex connection and no Git history, use the Desktop initializer to preserve local exclusions or reapply Codex setup after creating Git separately.
+Use the standalone launcher's **full path** for registered [direct MCP](headless.md) stores, especially on case-insensitive systems where `Atlas.exe` and `atlas.exe` can collide. [Desktop and the browser UI](desktop.md#working-with-project-knowledge) open these files directly. Older MCP grants and private checkpoints remain under **Legacy library**. If this folder already has a managed Codex connection and no Git history, use the Desktop initializer to preserve local exclusions or reapply Codex setup after creating Git separately.
 
 ## Start with any trusted folder
 

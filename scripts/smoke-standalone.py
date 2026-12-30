@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Exercise the published executable without its publish directory, SDK, or Node."""
+"""Exercise the published executable without its publish directory, system Git, SDK or Node."""
 
 import argparse
 from contextlib import contextmanager
@@ -38,14 +38,66 @@ def request(base, path, *, data=None, method=None):
         return response.read(), response.headers.get("Content-Type", "")
 
 
+def folders(base, route="", data=None):
+    return json.loads(request(base, "/api/folders" + route, data=data)[0])
+
+
+def check_folder(base, root, data_dir):
+    """Exercise portable expertise before any project, credentials or agent listener exist."""
+    root.mkdir()
+    assert not folders(base)["folders"]
+    assert folders(base, data={"root": str(root)})["needsInit"]
+    assert not list(root.iterdir()) and not folders(base)["folders"], "A preview changed the folder or saved it"
+    result = folders(base, data={"root": str(root), "initialize": True})
+    assert not result["needsInit"]
+    folder = result["folder"]
+    assert Path(folder["root"]) == root and folder["name"] == root.name
+    assert (root / "AGENTS.md").is_file() and (root / ".atlas" / "README.md").is_file()
+    route = "/" + folder["id"]
+    assert folders(base, route + "/open", {})["total"] == 0
+    lesson = {"id": "seating", "kind": "procedure", "scope": "Bookings", "title": "Confirm capacity",
+              "body": "Check the seating plan before confirming a booking.", "evidence": "Venue handbook",
+              "origin": "desktop", "status": "proposed"}
+    folders(base, route + "/propose", {"lesson": lesson})
+    draft, = folders(base, route + "/open", {"search": "seating"})["records"]
+    assert draft["version"] and all(draft["lesson"][key] == value for key, value in lesson.items())
+    folders(base, route + "/review", {
+        "id": lesson["id"], "status": "accepted", "version": draft["version"]})
+    accepted, = folders(base, route + "/open", {})["records"]
+    assert accepted["lesson"]["status"] == "accepted" and accepted["version"] != draft["version"]
+    # The fresh Git history includes the initialization, leaving edits for the user to commit.
+    initial, = folders(base, route + "/history", {})["commits"]
+    assert initial["date"] and initial["summary"] and initial["revision"]
+    assert folders(base, route + "/open", {"at": initial["revision"]})["total"] == 0
+    assert folders(base, data={"root": str(root / ".atlas")})["folder"] == folder
+    projects = json.loads(request(base, "/api/projects")[0])
+    assert not projects["projects"] and not projects["enabled"]
+    assert not (data_dir / "expertise/projects").exists() and not (root / ".codex").exists()
+    return folder
+
+
+def check_folder_restart(base, folder):
+    """A saved folder survives restart. Forgetting it leaves the actual store intact."""
+    assert folders(base)["folders"] == [folder]
+    route = "/" + folder["id"]
+    record, = folders(base, route + "/open", {})["records"]
+    assert record["lesson"]["id"] == "seating" and record["lesson"]["status"] == "accepted"
+    root = Path(folder["root"])
+    path = root / ".atlas/records/seating.md"
+    saved = path.read_bytes()
+    assert record["lesson"]["body"].encode() in saved
+    folders(base, route + "/remove", {})
+    assert not folders(base)["folders"]
+    assert path.read_bytes() == saved and (root / ".git/HEAD").is_file() and (root / "AGENTS.md").is_file()
+
+
 def wait_ready(process, base):
     deadline = time.monotonic() + 60
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError(f"Standalone executable exited with code {process.returncode} before becoming ready.")
         try:
-            payload, _ = request(base, "/api/projects")
-            json.loads(payload)
+            folders(base)
             return
         except (OSError, ValueError, urllib.error.URLError):
             time.sleep(0.2)
@@ -180,9 +232,9 @@ def main():
         executable = install / source.name
         shutil.copy2(source, executable)
         shutil.copytree(source.parent / "atlas-git", install / "atlas-git", symlinks=True)
-        # Only the test harness uses the machine's Git to prepare and inspect the fixture.
-        system_git = shutil.which("git")
-        assert system_git
+        # Even fixture setup and inspection must work without a machine-wide Git install.
+        bundled_git = install / "atlas-git" / ("cmd/git.exe" if os.name == "nt" else "bin/git")
+        assert bundled_git.is_file()
         private_path = directory / "empty-path"
         private_path.mkdir()
         executable.chmod(executable.stat().st_mode | 0o100)
@@ -205,7 +257,7 @@ def main():
         base = f"http://127.0.0.1:{port}"
         environment = dict(os.environ)
         for key in list(environment):
-            if key.upper().startswith(("ATLAS_", "DOTNET_ROOT", "ASPNETCORE_URLS", "ASPNETCORE_HTTP_PORTS", "ASPNETCORE_HTTPS_PORTS")):
+            if key.upper().startswith(("ATLAS_", "GIT_", "DOTNET_ROOT", "ASPNETCORE_URLS", "ASPNETCORE_HTTP_PORTS", "ASPNETCORE_HTTPS_PORTS")):
                 environment.pop(key)
         environment.update({
             "PATH": str(private_path if os.name != "nt" else Path(os.environ["SystemRoot"]) / "System32"),
@@ -221,10 +273,10 @@ def main():
         assert not any(shutil.which(tool, path=environment["PATH"]) for tool in ("node", "dotnet", "git"))
 
         def git(cwd, *args):
-            return subprocess.check_output([system_git, *args], cwd=cwd, env={**environment, "PATH": os.environ["PATH"]}, text=True, timeout=20).strip()
+            return subprocess.check_output([bundled_git, *args], cwd=cwd, env=environment, text=True, timeout=20).strip()
 
         root = directory / "source with spaces"
-        git(directory, "init", "-q", "-b", "main", str(root))
+        git(directory, "init", "--template=", "-q", "-b", "main", str(root))
         git(root, "-c", "user.name=Fixture", "-c", "user.email=fixture@example.org", "commit", "-qm", "start", "--allow-empty")
         revision = git(root, "rev-parse", "HEAD")
         (root / "untracked.txt").write_text("Leave this alone.")
@@ -249,7 +301,7 @@ def main():
                     assert asset, "The document does not reference an embedded JavaScript asset."
                     javascript, asset_type = request(base, asset.group(1))
                     assert javascript and "javascript" in asset_type, "The embedded JavaScript asset was not served."
-                    assert not json.loads(request(base, "/api/projects")[0])["projects"]
+                    folder = check_folder(base, directory / "Venue bookings", data_dir)
                     setup = json.loads(request(base, "/api/projects", data={"name": "Fixture", "root": str(root)})[0])
                     owner = "/api/projects/" + setup["project"]["id"]
                     failure = dict(expectedHead="empty", retryKey="initial", changes=[{
@@ -287,6 +339,7 @@ def main():
                 process = start(output)
                 try:
                     wait_ready(process, base)
+                    check_folder_restart(base, folder)
                     setup["agentUrl"] = json.loads(request(base, "/api/projects")[0])["agentUrl"]
                     assert setup["agentUrl"] != f"http://127.0.0.1:{agent_port}"
                     with mcp(executable, environment, setup, output) as tool:
@@ -345,7 +398,7 @@ def main():
             raise
 
         assert installation_files() == installed, "The app wrote runtime data beside its executable."
-        print("PASS: packaged UI, Codex hook and project MCP, real Git history, pinned reads, corrections, restart, "
+        print("PASS: packaged UI, portable folder review and removal, Codex hook and project MCP, Git history, pinned reads, corrections, restart, "
               "retry, permissions and token rotation without system Git, SDK or Node.")
 
 

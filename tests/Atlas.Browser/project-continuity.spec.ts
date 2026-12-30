@@ -13,7 +13,7 @@ test('Codex setup preserves existing settings, supports reapplying and removes o
   const button = (name: string) => page.getByRole('button', {name, exact: true});
   let url: string | undefined;
   try {
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await button('Add project').click();
     await page.getByLabel('Project folder', {exact: true}).fill(cwd);
     await expect(page.getByRole('checkbox', {name:'Set up Codex Desktop'})).toBeChecked();
@@ -60,7 +60,7 @@ test('failed automatic setup keeps the project and allows a retry without regist
     await page.route('**/api/projects/*/codex/install', route => route.fulfill({
       status:409, json:{detail:'Check permissions on .codex/config.toml.'}
     }), {times:1});
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await button('Add project').click();
     await page.getByLabel('Project folder', {exact:true}).fill(cwd);
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');
@@ -86,7 +86,7 @@ test('Codex diagnostics separate hints, fetched briefs and saved checkpoints whi
   const button = (name: string) => page.getByRole('button', {name, exact: true});
   let url: string | undefined;
   try {
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await button('Add project').click();
     await expect(page.getByRole('button', {name: 'Browse for project folder'})).toHaveCount(0);
     await page.getByLabel('Project folder', {exact:true}).fill(cwd);
@@ -171,7 +171,7 @@ test('tracked Codex settings stay untouched and connecting the project still suc
     mkdirSync(join(cwd, '.codex'));
     writeFileSync(config, '# shared');
     execFileSync('git', ['add', '.codex/config.toml'], {cwd});
-    await page.goto('/');
+    await page.goto('/?legacy=1');
     await page.getByRole('button', {name:'Add project'}).click();
     await page.getByLabel('Project folder', {exact:true}).fill(cwd);
     const created = page.waitForResponse(r => r.url().endsWith('/api/projects') && r.request().method() === 'POST');

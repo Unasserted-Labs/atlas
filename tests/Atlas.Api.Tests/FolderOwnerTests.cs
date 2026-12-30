@@ -1,0 +1,304 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using Atlas.Api.Continuity;
+using Atlas.Portable;
+
+namespace Atlas.Api.Tests;
+
+public sealed partial class ProjectContinuityTests
+{
+    private const string Folders = "/api/folders";
+    private static readonly Lesson Seating = new("seating", "procedure", "Bookings", "Choose a seating plan",
+        "Check the layout before quoting a capacity.", "Venue handbook", "interview");
+
+    private static async Task<JsonElement[]> ListFolders(HttpClient owner) =>
+        (await owner.GetFromJsonAsync<JsonElement>(Folders)).GetProperty("folders").EnumerateArray().ToArray();
+
+    private static async Task<string> SelectFolder(HttpClient owner, string root, bool initialize = false)
+    {
+        var result = await KnowledgeCall(owner, Folders, new { root, initialize });
+        Assert.False(result.GetProperty("needsInit").GetBoolean());
+        return Folders + "/" + result.GetProperty("folder").GetProperty("id").GetString();
+    }
+
+    private string PlainStore(string name)
+    {
+        var root = Path.Join(directory, name);
+        var store = Directory.CreateDirectory(Path.Join(root, ".atlas"));
+        File.WriteAllText(Path.Join(store.FullName, "atlas.json"), """{"schema":1}""");
+        return root;
+    }
+
+    [Fact]
+    public async Task Folder_bookmarks_open_the_original_files_without_setup_and_survive_restart()
+    {
+        var first = PlainStore("Venue handbook");
+        var guide = Path.Join(first, "AGENTS.md");
+        File.WriteAllText(guide, "Custom guide");
+        var second = PlainStore("Second");
+        var store = new Store(first);
+        store.Save(Seating);
+        string route;
+        using (var host = new AtlasFactory(Data))
+        using (var owner = host.CreateClient())
+        {
+            route = await SelectFolder(owner, Path.Join(first, ".atlas"));
+            await SelectFolder(owner, second);
+            Assert.Equal(route, await SelectFolder(owner, first + Path.DirectorySeparatorChar, initialize: true));
+            var folders = await ListFolders(owner);
+            Assert.Equal(new[] { first, second }, folders.Select(f => f.GetProperty("root").GetString()));
+            Assert.Equal("Venue handbook", folders[0].GetProperty("name").GetString());
+            Assert.False(Directory.Exists(Path.Join(first, ".git")));
+            Assert.False(File.Exists(Path.Join(first, ".atlas", "README.md")));
+            Assert.Equal("Custom guide", File.ReadAllText(guide));
+            var file = Path.Join(Data, "expertise", "folders.json");
+            Assert.DoesNotContain(Seating.Body, File.ReadAllText(file));
+            if (!OperatingSystem.IsWindows())
+                Assert.Equal(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(file));
+        }
+
+        using var restarted = new AtlasFactory(Data);
+        using var client = restarted.CreateClient();
+        var projects = await client.GetFromJsonAsync<JsonElement>("/api/projects");
+        Assert.Empty(projects.GetProperty("projects").EnumerateArray());
+        Assert.False(projects.GetProperty("enabled").GetBoolean());
+        Assert.False(Directory.Exists(Path.Join(Data, "expertise", "projects")));
+        var updated = Seating with { Body = "Changed in an editor." };
+        store.Save(updated, Store.Version(Seating));
+        var page = await KnowledgeCall(client, route + "/open", new { });
+        var row = Assert.Single(page.GetProperty("records").EnumerateArray());
+        Assert.Equal(updated, row.GetProperty("lesson").Deserialize<Lesson>(JsonSerializerOptions.Web));
+        Assert.Equal(Store.Version(updated), row.GetProperty("version").GetString());
+        await KnowledgeCall(client, route + "/remove", new { });
+        Assert.Equal(updated, Assert.Single(store.ReadAll()));
+        Assert.Equal(HttpStatusCode.NotFound, (await client.PostAsJsonAsync(route + "/open", new { })).StatusCode);
+        var other = Assert.Single(await ListFolders(client));
+        Directory.Move(second, second + "-moved");
+        var missing = Folders + "/" + other.GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await client.PostAsJsonAsync(missing + "/open", new { })).StatusCode);
+        await KnowledgeCall(client, missing + "/remove", new { });
+        Assert.False(Directory.Exists(second));
+        Assert.Empty(await ListFolders(client));
+    }
+
+    [Fact]
+    public async Task Folder_confirmation_names_the_subject_and_creates_only_local_store_metadata_in_new_history()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var placeholder = Directory.CreateDirectory(Path.Join(directory, ".git")).FullName;
+        var root = Directory.CreateDirectory(Path.Join(directory, "Venue")).FullName;
+        var selected = Directory.CreateDirectory(Path.Join(root, ".atlas")).FullName;
+        File.WriteAllText(Path.Join(root, ".gitignore"), ".atlas/\n");
+        File.WriteAllText(Path.Join(root, "unrelated.txt"), "Unrelated");
+        var preview = await KnowledgeCall(owner, Folders, new { root = selected });
+        Assert.True(preview.GetProperty("needsInit").GetBoolean());
+        Assert.Equal(root, preview.GetProperty("root").GetString());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(selected));
+        var result = await KnowledgeCall(owner, Folders, new { root = selected, initialize = true });
+        Assert.Contains("ignore", result.GetProperty("warning").GetString());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(placeholder));
+        Assert.Equal(new[] { ".atlas/.gitignore", ".atlas/README.md", ".atlas/atlas.json" },
+            ExpertiseGit(root, "ls-files").ReplaceLineEndings("\n").Split('\n'));
+        Assert.False(Directory.Exists(Path.Join(root, ".codex")));
+        Assert.False(Directory.Exists(Path.Join(Data, "expertise", "projects")));
+        Assert.False((await owner.GetFromJsonAsync<JsonElement>("/api/projects")).GetProperty("enabled").GetBoolean());
+    }
+
+    [Fact]
+    public async Task Folder_initialization_requires_confirmation_and_reuses_the_containing_index_and_history()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var checkout = Directory.CreateDirectory(Path.Join(directory, "checkout")).FullName;
+        var root = Directory.CreateDirectory(Path.Join(checkout, "Museum")).FullName;
+        string Git(params string[] args) => ExpertiseGit(checkout,
+            ["-c", "user.name=Fixture", "-c", "user.email=fixture@localhost", "-c", "commit.gpgSign=false", ..args]);
+        Git("init", "-b", "main");
+        File.WriteAllText(Path.Join(checkout, "unrelated"), "Pending");
+        Git("add", "unrelated");
+        Assert.True((await KnowledgeCall(owner, Folders, new { root })).GetProperty("needsInit").GetBoolean());
+        Assert.Empty(Directory.EnumerateFileSystemEntries(root));
+        Assert.Empty(await ListFolders(owner));
+        var route = await SelectFolder(owner, root, initialize: true);
+        Assert.Contains("ATLAS expertise", File.ReadAllText(Path.Join(root, "AGENTS.md")));
+        Assert.False(Directory.Exists(Path.Join(root, ".git")));
+        Assert.Equal("unrelated", Git("diff", "--cached", "--name-only"));
+        async Task<JsonElement[]> History() =>
+            (await KnowledgeCall(owner, route + "/history", new { })).GetProperty("commits").EnumerateArray().ToArray();
+        Assert.Empty(await History());
+        new Store(root).Save(Seating);
+        Git("add", "Museum/.atlas");
+        Git("commit", "--only", "-m", "Add the venue handbook", "--", "Museum/.atlas");
+        var revision = Git("rev-parse", "HEAD");
+        Git("commit", "-m", "Unrelated change");
+        var head = Git("rev-parse", "HEAD");
+        var commit = Assert.Single(await History());
+        Assert.Equal(revision, commit.GetProperty("revision").GetString());
+        Assert.Equal("Add the venue handbook", commit.GetProperty("summary").GetString());
+        Assert.True(DateTimeOffset.TryParse(commit.GetProperty("date").GetString(), out _));
+        var draft = Seating with { Body = "Edited outside Desktop." };
+        new Store(root).Save(draft, Store.Version(Seating));
+        var open = route + "/open";
+        var page = await KnowledgeCall(owner, open, new { at = revision, id = Seating.Id });
+        var row = Assert.Single(page.GetProperty("records").EnumerateArray());
+        Assert.Equal(Seating.Body, row.GetProperty("lesson").GetProperty("body").GetString());
+        var absent = await KnowledgeCall(owner, open, new { at = revision, id = "missing" });
+        Assert.Equal(0, absent.GetProperty("total").GetInt32());
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(open, new { at = "HEAD" })).StatusCode);
+        Assert.Equal(draft, Assert.Single(new Store(root).ReadAll()));
+        Assert.Equal(head, Git("rev-parse", "HEAD"));
+        Assert.Empty(Git("diff", "--cached", "--name-only"));
+    }
+
+    [Fact]
+    public async Task Folder_edits_and_review_check_versions_and_keep_proposals_separate_from_accepted_guidance()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var root = PlainStore("book");
+        var route = await SelectFolder(owner, root);
+        var store = new Store(root);
+        var propose = route + "/propose";
+        var review = route + "/review";
+        var created = await KnowledgeCall(owner, propose, new { lesson = Seating });
+        var initial = Assert.Single(store.ReadAll());
+        Assert.Equal(Seating with { Origin = "desktop" }, initial);
+        Assert.Equal("proposed", created.GetProperty("status").GetString());
+        Assert.False((await owner.PostAsJsonAsync(propose, new { lesson = Seating })).IsSuccessStatusCode);
+        Assert.False((await owner.PostAsJsonAsync(propose, new { lesson = Seating with
+            { Id = "other", Body = "Other evidence", Status = "accepted" } })).IsSuccessStatusCode);
+        var external = initial with { Origin = "policy", EventId = "turn-2", Body = "Venue policy changed." };
+        store.Save(external, Store.Version(initial));
+        var amendment = external with { Body = "Use the latest seating plan." };
+        var stale = Store.Version(initial);
+        Assert.False((await owner.PostAsJsonAsync(propose, new { lesson = amendment, version = stale })).IsSuccessStatusCode);
+        Assert.False((await owner.PostAsJsonAsync(review, new { initial.Id, status = "accepted", version = stale })).IsSuccessStatusCode);
+        Assert.Equal(external, Assert.Single(store.ReadAll()));
+        await KnowledgeCall(owner, propose, new { lesson = amendment, version = Store.Version(external) });
+        var current = Assert.Single(store.ReadAll());
+        Assert.StartsWith("desktop-", current.EventId);
+        Assert.Equal(amendment with { EventId = current.EventId }, current);
+        await KnowledgeCall(owner, review, new { current.Id, status = "accepted", version = Store.Version(current) });
+        var accepted = Assert.Single(store.ReadAll());
+        Assert.Equal("accepted", accepted.Status);
+        var version = Store.Version(accepted);
+        Assert.False((await owner.PostAsJsonAsync(propose, new { lesson = amendment, version })).IsSuccessStatusCode);
+        Assert.False((await owner.PostAsJsonAsync(review, new { current.Id, status = "archived", version })).IsSuccessStatusCode);
+        Assert.Equal(accepted, Assert.Single(store.ReadAll()));
+        Assert.False(Directory.Exists(Path.Join(root, ".git")));
+    }
+
+    [Fact]
+    public async Task Folder_search_filters_and_paginates_after_inspecting_conflicts_across_the_store()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var root = PlainStore("book");
+        var store = new Store(root);
+        store.Save(Seating with { Status = "accepted", Key = "layout", Choice = "round" });
+        for (var i = 0; i < 51; i++)
+            store.Save(Seating with { Id = $"test-{i:00}", Title = "General advice", Body = $"Note {i}" });
+        store.Save(Seating with { Id = "wedding", Title = "Private functions", Body = "Use the banquet table.",
+            Key = "layout", Choice = "long" });
+        var open = await SelectFolder(owner, root) + "/open";
+        var first = await KnowledgeCall(owner, open, new { });
+        Assert.Equal(53, first.GetProperty("total").GetInt32());
+        Assert.Equal(50, first.GetProperty("records").GetArrayLength());
+        var last = await KnowledgeCall(owner, open, new { offset = 50, status = "proposed" });
+        Assert.Equal(52, last.GetProperty("total").GetInt32());
+        Assert.Equal(2, last.GetProperty("records").GetArrayLength());
+        var page = await KnowledgeCall(owner, open, new { search = "quoting", status = "accepted" });
+        Assert.Equal(1, page.GetProperty("total").GetInt32());
+        var finding = Assert.Single(page.GetProperty("findings").EnumerateArray());
+        Assert.Equal("pending-change", finding.GetProperty("code").GetString());
+        Assert.Contains("wedding", finding.GetProperty("detail").GetString());
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(open, new { offset = -1 })).StatusCode);
+    }
+
+    [Fact]
+    public async Task Folder_initialization_rejects_untrusted_paths_damaged_stores_and_nested_histories()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var root = PlainStore("draft");
+        var store = Path.Join(root, ".atlas");
+        var manifest = Path.Join(store, "atlas.json");
+        var records = Directory.CreateDirectory(Path.Join(store, "records")).FullName;
+        async Task Refuse(string path) => Assert.Equal(HttpStatusCode.BadRequest,
+            (await owner.PostAsJsonAsync(Folders, new { root = path, initialize = true })).StatusCode);
+        foreach (var path in new[] { "relative", "//server/drive", Path.Join(root, "..", "draft"),
+            Path.Join(directory, "missing"), directory, Path.Join(Data, "expertise"), records })
+            await Refuse(path);
+        Directory.CreateDirectory(Path.Join(records, ".git"));
+        await Refuse(store);
+        Directory.Delete(Path.Join(records, ".git"));
+        File.WriteAllText(manifest, """{"format":1}""");
+        await Refuse(root);
+        Assert.Equal("""{"format":1}""", File.ReadAllText(manifest));
+        File.WriteAllText(manifest, """{"schema":1}""");
+        File.WriteAllText(Path.Join(records, "broken.md"), "Unexpected content");
+        await Refuse(root);
+        File.Delete(manifest);
+        await Refuse(root);
+        Assert.False(File.Exists(manifest));
+        Assert.False(File.Exists(Path.Join(root, "AGENTS.md")));
+        Assert.False(Directory.Exists(Path.Join(root, ".git")));
+        Assert.Empty(await ListFolders(owner));
+    }
+
+    [Fact]
+    public async Task Folder_access_revalidates_replaced_directories_and_records_before_each_write()
+    {
+        if (OperatingSystem.IsWindows()) return; // Creating symbolic links can require elevation.
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var root = PlainStore("owned");
+        var route = await SelectFolder(owner, root);
+        var other = PlainStore("other");
+        var outside = new Store(other);
+        outside.Save(Seating);
+        foreach (var name in new[] { "", ".atlas", Path.Join(".atlas", "records") })
+        {
+            var local = Directory.CreateDirectory(Path.Join(root, name)).FullName;
+            var target = Path.Join(other, name);
+            Directory.Move(local, local + "-original");
+            Directory.CreateSymbolicLink(local, target);
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(Folders, new { root })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/open", new { })).StatusCode);
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/propose",
+                new { lesson = Seating with { Id = "new", Body = "Another lesson." } })).StatusCode);
+            Directory.Delete(local);
+            Directory.Move(local + "-original", local);
+        }
+        var relative = Path.Join(".atlas", "records", "seating.md");
+        File.CreateSymbolicLink(Path.Join(root, relative), Path.Join(other, relative));
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/review",
+            new { Seating.Id, status = "accepted", version = Store.Version(Seating) })).StatusCode);
+        Assert.Equal(Seating, Assert.Single(outside.ReadAll()));
+    }
+
+    [Fact]
+    public async Task Folder_routes_stay_owner_only_and_respect_new_managed_boundaries()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var root = PlainStore("manual");
+        var route = await SelectFolder(owner, root);
+        var records = Directory.CreateDirectory(Path.Join(root, ".atlas", "records")).FullName;
+        var setup = (await KnowledgeCall(owner, "/api/projects", new { name = "Nested", root = records }))
+            .Deserialize<ProjectSetup>(JsonSerializerOptions.Web)!;
+        using var agent = Adapter(setup);
+        Assert.Equal(HttpStatusCode.NotFound, (await agent.GetAsync(Folders)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await agent.PostAsJsonAsync(route + "/open", new { })).StatusCode);
+        using var bearer = host.CreateClient();
+        bearer.DefaultRequestHeaders.Authorization = new("Bearer", setup.Token);
+        Assert.Equal(HttpStatusCode.Forbidden, (await bearer.GetAsync(Folders)).StatusCode);
+        await KnowledgeCall(owner, "/api/projects/" + setup.Project.Id + "/pause", new { paused = true });
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/propose", new { lesson = Seating })).StatusCode);
+        Assert.Empty(Directory.EnumerateFileSystemEntries(records));
+        await KnowledgeCall(owner, route + "/remove", new { });
+        Assert.Single((await owner.GetFromJsonAsync<JsonElement>("/api/projects")).GetProperty("projects").EnumerateArray());
+    }
+}

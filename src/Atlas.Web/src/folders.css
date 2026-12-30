@@ -1,0 +1,131 @@
+.folders {
+  display:flex;flex-direction:column;height:100dvh;
+  --index:clamp(310px,26vw,400px);--approved:#23694a;
+}
+[data-theme=dark] .folders {--approved:#8dd5ae}
+.folder-mast,.folder-tools,.folder-theme,.folder-toolbar,.folder-toolbar nav,.folder-at,
+.folder-list>div,.folder-notice,.record-pages,.record-count {display:flex;align-items:center}
+.folder-mast,.folder-toolbar {border-bottom:1px solid var(--line);gap:10px;padding:0 18px}
+.folder-mast {min-height:68px;border-color:var(--edge)}
+.folder-mast .sp-brand {min-width:0;margin-right:12px}
+.folder-mast .sp-brand svg,.folder-start>svg {color:var(--tint)}
+.folder-current {text-align:left;min-width:0;max-width:36vw}
+.folder-current span {min-width:0}
+.folder-current strong,.folder-current small,.folder-at span {display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.folder-current strong,.folder-list strong {font-size:15px}
+.folder-current small {font-size:12px;font-weight:400}
+.folder-current svg:last-child {margin-left:6px}
+.folder-tools {margin-left:auto;color:var(--dim);gap:5px}
+.folder-tools>button,.folder-mast>button {white-space:nowrap}
+.folder-theme {position:relative;padding-left:6px}
+.folder-theme select {background:transparent;border:none;font-size:13px;padding-left:26px}
+.folder-theme option {background:var(--bg)}
+.folder-theme svg {position:absolute;left:10px;pointer-events:none}
+.folder-start.paper {margin:clamp(20px,10vh,130px) auto 0;width:min(645px,100%);overflow:auto}
+.folder-start h1 {margin:18px 0 14px}
+.folder-start .form-fields {gap:22px}
+.folder-start p,.folder-start footer {color:var(--dim)}
+.folder-start p {font-size:15px}
+.folder-start footer {border-top:1px solid var(--line);margin-top:30px;padding-top:18px;font-size:13px}
+.folder-start .sp-original {background:var(--soft);padding:14px}
+.folder-list {margin-bottom:16px;max-height:50vh;overflow:auto;padding:4px}
+.folder-list>div {border-bottom:1px solid var(--line);padding:5px 0}
+.folder-list button:first-child {flex:1;text-align:left;justify-content:start;gap:12px}
+.folder-list button[aria-current] {background:var(--wash)}
+.folder-list span {flex:1}
+.folder-list small {display:block;font-weight:400}
+.folder-toolbar {background:var(--soft);min-height:53px;flex-wrap:wrap}
+.folder-toolbar nav {margin-right:auto;gap:6px;align-self:stretch}
+.folder-toolbar nav button {border-bottom-width:2px;border-radius:0;color:var(--dim);align-self:stretch;font-size:14px}
+.folder-toolbar [aria-current] {border-bottom-color:var(--accent);color:var(--fg);font-weight:600}
+.folder-toolbar button.secondary,.record-paper button,.record-tools button.primary {padding:6px 10px}
+.folder-at {gap:6px;max-width:40%;white-space:nowrap;color:var(--tint)}
+.folder-at span {border-left:1px solid var(--edge);padding-left:10px;margin-left:5px}
+.folder-notice {margin:0;padding:4px 18px;background:var(--plus);justify-content:space-between;font-size:13px}
+.folder-notice button {padding:5px}
+
+.record-browser {display:grid;grid-template-columns:var(--index) minmax(0,1fr);min-height:0;flex:1}
+.record-scroll,.timeline-scroll {overflow:auto}
+.record-index {display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--soft);min-height:0}
+.record-index nav {overflow:auto;flex:1}
+.record-tools {padding:16px 15px 9px;display:grid;gap:12px;border-bottom:1px solid var(--line)}
+.record-tools .lookup,.record-tools select {background:var(--bg)}
+.record-tools .lookup button {padding-left:10px}
+.record-tools .lookup input {font-size:13px}
+.record-tools .sp-actions {justify-content:space-between}
+.record-tools select {padding:6px;font-size:13px;flex:1}
+.record-count,.record-pages {justify-content:space-between}
+.record-count button {padding:0;color:var(--tint)}
+.record-index nav button {
+  display:grid;gap:4px;width:100%;justify-content:stretch;text-align:left;border-radius:0;
+  border-bottom:1px solid var(--line);padding:14px 18px;font-weight:400;
+}
+.record-index nav button[aria-current] {background:var(--wash);box-shadow:inset 3px 0 var(--accent)}
+.record-index nav button:focus-visible {outline-offset:-3px}
+.record-index nav strong {font-size:14px;line-height:1.4;font-weight:600}
+.record-index nav small {font-size:12px}
+.record-index nav small:last-child {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.record-status {font-weight:600;text-transform:capitalize}
+.record-status[data-status=accepted] {color:var(--approved)}
+.record-status:is([data-status=proposed],[data-status=challenged]),.record-index nav svg {color:var(--tint)}
+.record-index nav svg {float:right}
+.record-pages {border-top:1px solid var(--line);padding:4px 2px}
+.record-warnings,.record-warning {display:flex;align-items:center;gap:9px;background:var(--plus);color:var(--tint)}
+.record-warning {padding:12px 16px;border-radius:6px;margin:12px 0 24px}
+.warning-list button {display:grid;gap:5px;width:100%;text-align:left;justify-content:stretch;border-bottom:1px solid var(--line);margin-top:10px}
+.warning-list strong {color:var(--tint)}
+.record-paper {max-width:900px;margin:auto}
+.record-paper .sp-actions {border:0;padding:0;margin:0 0 24px}
+.record-paper .sp-actions small {padding-left:12px;border-left:1px solid var(--edge);margin-right:auto;text-transform:capitalize}
+.record-paper .byline {margin-top:10px}
+.record-choice {display:grid;gap:4px;border-left:3px solid var(--accent);padding:3px 16px;margin-bottom:20px}
+.record-paper dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 20px;font-size:13px;color:var(--dim);border-top:1px solid var(--line);margin:24px 0;padding-top:20px}
+.record-paper dd {margin:0}
+.record-paper dl code,.proposal code {font-size:12px}
+.proposal-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.proposal small {display:block;margin-top:4px}
+.proposal .record-warning {margin:0}
+.proposal .sp-actions {justify-content:flex-end}
+
+.folder-history {max-width:900px;margin:auto}
+.folder-history p {margin-bottom:12px}
+.folder-history .toolbar input {width:min(100%,245px)}
+.folder-history ol {list-style:none;padding-left:10px}
+.folder-history li {border-left:1px solid var(--edge);display:flex;align-items:center;padding:5px 0;gap:8px}
+.folder-history li>svg {margin-left:-11.5px;color:var(--tint);background:var(--bg)}
+.folder-history li button {flex:1;text-align:left;justify-content:space-between;padding:12px}
+.folder-history li strong {display:block;font:500 23px/1.2 var(--serif);letter-spacing:-.02em;margin-bottom:7px}
+.record-comparison h2 {display:flex;align-items:center;gap:7px;margin-bottom:14px}
+.record-change {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 14px}
+.record-change h3 {grid-column:1/-1}
+.record-change del,.record-change ins {display:block;white-space:pre-wrap;margin-top:6px;padding:10px;border-radius:6px;text-decoration:none}
+.record-change del {background:var(--minus)}
+.record-change ins {background:var(--plus)}
+
+@media(max-width:1050px) {
+  .folder-mast,.folder-tools {gap:3px}
+  .folder-mast .sp-brand {margin-right:0}
+  .folder-mast>button[aria-label="Open folder"] span {display:none}
+  .folder-mast {padding:0 10px}
+  .folder-at span {display:none}
+}
+@media(max-width:780px) {
+  .folder-mast,.folder-toolbar {flex-wrap:wrap;min-height:auto;padding:7px 10px}
+  .folder-current {max-width:55vw}
+  .folder-mast>button[aria-label="Open folder"] {margin-left:auto}
+  .folder-tools {flex-wrap:wrap}
+  .folder-toolbar nav button {padding:10px 7px}
+  .folder-toolbar small {order:1;width:100%;max-width:100%}
+  .folder-toolbar {gap:5px}
+  .folders {height:auto;min-height:100dvh}
+  .record-browser {display:block}
+  .record-scroll,.timeline-scroll {overflow:visible}
+  .record-index {border-right:0;border-bottom:1px solid var(--line)}
+  .record-index nav {max-height:180px;flex:auto}
+  .record-tools {gap:8px;padding:10px 14px}
+  .record-index nav button {padding:9px 16px}
+  .record-index nav small:last-child {display:none}
+  .record-change {grid-template-columns:minmax(0,1fr)}
+  .record-paper .sp-actions small {margin-right:0}
+  .folder-start.paper {margin-top:10px}
+}

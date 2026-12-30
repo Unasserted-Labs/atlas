@@ -1,5 +1,7 @@
 # Continuing from a historical checkpoint
 
+This guide covers **Legacy library**. For the default folder workspace see [using .atlas files](desktop.md#working-with-project-knowledge).
+
 Every project can pin and fork expertise. Source worktrees are available when the project is a Git checkout and ATLAS has a recorded source revision.
 
 Use a pinned view to ask about an old decision. A knowledge pin determines which records the agent can see. It does not change files. Inspect the checkpoint’s Git revision and limitations before using its findings with a different checkout.
