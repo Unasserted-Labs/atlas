@@ -60,6 +60,28 @@ public sealed class EventTests : IDisposable
     }
 
     [Theory]
+    [InlineData(0, 2)]
+    [InlineData(2, 2)]
+    [InlineData(3, 3)]
+    public void Trx_counts_explicit_xunit_skips_without_double_counting(int reported, int expected)
+    {
+        new Store(root).Init();
+        File.WriteAllText(Report, $"""
+            <TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">
+              <Results>
+                <UnitTestResult outcome="Passed"><InnerResults>
+                  <UnitTestResult outcome="NotExecuted"/>
+                </InnerResults></UnitTestResult>
+                <UnitTestResult outcome="NotExecuted"/>
+                <UnitTestResult outcome="NotExecuted"/>
+              </Results>
+              <ResultSummary><Counters passed="1" failed="0" notExecuted="{reported}"/></ResultSummary>
+            </TestRun>
+            """);
+        Assert.Equal(new Signal("typed", "test", 1, 0, expected), Events.Tests("typed", Report));
+    }
+
+    [Theory]
     [InlineData("<!DOCTYPE TestRun SYSTEM 'file:///private'><TestRun/>")]
     [InlineData("<TestRun><ResultSummary><Counters passed='-2' failed='1' notExecuted='0'/></ResultSummary></TestRun>")]
     [InlineData("<TestRun><Results><Counters passed='1' failed='1' notExecuted='0'/></Results></TestRun>")]
