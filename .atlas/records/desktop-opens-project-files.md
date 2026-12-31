@@ -7,7 +7,7 @@
   "title": "Desktop and assistants share one Markdown folder for any subject",
   "evidence": "Owner storage decision, Projects 005–007. a1b0883 restored Git at init. PRs #38–39 kept two stores. cd97570 retired the private writer. See 07221f3 docs/portable.md and tests/Atlas.Api.Tests/FolderOwnerTests.cs.",
   "origin": "history",
-  "status": "proposed",
+  "status": "accepted",
   "key": "storage-contract",
   "choice": "Desktop and file users share one Git-backed Markdown folder",
   "supersedes": "portable-git-history",
