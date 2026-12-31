@@ -6,11 +6,13 @@ ATLAS keeps decisions, procedures and the evidence behind them available to the 
 
 ATLAS is a convention for keeping expertise in Markdown. A project’s ordinary Git commits are its timeline. An assistant with file access can read and propose changes without running Desktop, installing the CLI or connecting a service.
 
-1. Create `.atlas/` at the root of the project. Copy the [guide](.atlas/README.md), [manifest](.atlas/atlas.json) and [ignore rules](.atlas/.gitignore) into it. Leave this project’s own records behind.
+[Download Atlas-Starter.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.6.0-beta.1/Atlas-Starter.zip) and extract it **outside** your project. It contains four files and no project records.
+
+1. For a new store, copy the hidden `.atlas/` folder to the project root, including its `.gitignore`. If a store already exists, keep it and review any differences before copying files.
 2. Add the [short discovery block](AGENTS.md) to your project’s existing agent instructions, such as `AGENTS.md`. Keep the rest of the file intact. This is how an assistant that reads those instructions finds the guide.
 3. Use your existing Git repository. For a standalone folder with no containing repository, run `git init` once at the project root. Keep `.atlas/` an ordinary directory. Review and commit the files with your work.
 
-To prepare a clean starter from a checkout of this branch, run the following in ATLAS and extract the ZIP **outside** the destination project first. Merge existing agent instructions by hand.
+To build the same starter from an ATLAS checkout, run this command at the repository root.
 
 ```sh
 git archive --format=zip -o ../Atlas-Starter.zip HEAD -- AGENTS.md .atlas/README.md .atlas/atlas.json .atlas/.gitignore
@@ -20,7 +22,7 @@ Look at [an example decision](.atlas/records/conflicts-before-ranking.md). Follo
 
 **Optional tools** can save some typing. [Desktop](docs/desktop.md) can initialize a folder, review proposals and compare commits. The [CLI](docs/portable.md) offers `atlas init`, `atlas verify` and dependency maintenance. Both initializers reuse a containing checkout and create a metadata commit only when starting a new repository. In existing checkouts both leave staging and committing to you.
 
-[Blind FRAME handoffs](scripts/project006/README.md) · [Chronological FRAME replay](scripts/project005/README.md)
+[ATLAS handoff study](scripts/project007/README.md) · [Blind FRAME handoffs](scripts/project006/README.md) · [Chronological FRAME replay](scripts/project005/README.md)
 
 ## Work with your AI
 
@@ -31,7 +33,7 @@ Look at [an example decision](.atlas/records/conflicts-before-ranking.md). Follo
 
 ## Install optional tools
 
-This branch is the **v0.6.0-preview.1 source**. [Build Desktop or the standalone host](docs/desktop.md#develop-from-source) or [build the CLI](docs/portable.md#build-the-cli). The [older releases](https://github.com/Unasserted-Labs/atlas/releases) predate this folder workflow.
+[ATLAS v0.6.0-beta.1](https://github.com/Unasserted-Labs/atlas/releases/tag/v0.6.0-beta.1) includes Desktop and standalone browser builds for Windows and Linux x64, plus the optional CLI. See the [Desktop setup guide](docs/desktop.md) or [CLI installation instructions](docs/portable.md#install-the-cli).
 
 ## Share a specialist
 
