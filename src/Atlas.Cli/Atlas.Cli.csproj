@@ -7,17 +7,9 @@
     <ToolCommandName>atlas</ToolCommandName>
     <PackageId>UnassertedLabs.Atlas.Cli</PackageId>
     <PackageReadmeFile>README.md</PackageReadmeFile>
-    <AtlasIncludeAdapters Condition="'$(AtlasIncludeAdapters)' == ''">true</AtlasIncludeAdapters>
-    <PackageId Condition="'$(AtlasIncludeAdapters)' != 'true'">UnassertedLabs.Atlas.Cli.Core</PackageId>
-    <NuGetLockFilePath Condition="'$(AtlasIncludeAdapters)' != 'true'">packages.core.lock.json</NuGetLockFilePath>
-    <DefineConstants Condition="'$(AtlasIncludeAdapters)' == 'true'">$(DefineConstants);ATLAS_ADAPTERS</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Atlas.Portable/Atlas.Portable.csproj" />
     <None Include="../../docs/portable.md" Pack="true" PackagePath="README.md" />
-  </ItemGroup>
-  <ItemGroup Condition="'$(AtlasIncludeAdapters)' == 'true'">
-    <ProjectReference Include="../Atlas.Adapters.Git/Atlas.Adapters.Git.csproj" />
-    <ProjectReference Include="../Atlas.Adapters.Trx/Atlas.Adapters.Trx.csproj" />
   </ItemGroup>
 </Project>

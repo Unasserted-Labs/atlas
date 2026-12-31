@@ -5,7 +5,7 @@ using System.Text;
 namespace Atlas.Portable;
 
 /// <summary>Read a portable store at a committed revision without changing the worktree.</summary>
-public sealed partial class GitHistory(string root) : IHistoryAdapter
+public sealed partial class GitHistory(string root)
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
@@ -26,11 +26,7 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
     // for log and ls-tree relative to it, including in a subfolder of a worktree.
     private static (int ExitCode, byte[] Output) Execute(string directory, string? input, string[] args, bool allowFailure = false)
     {
-        var none = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
-        var start = GitRuntime.Local(directory, none, null, args);
-        start.Environment["GIT_CONFIG_GLOBAL"] = none;
-        start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
-        start.Environment["GIT_ATTR_NOSYSTEM"] = "1";
+        var start = GitRuntime.Local(directory, args);
         // check-ignore accepts only plain file names. Its inputs are fixed by ATLAS.
         if (args[0] != "check-ignore") start.Environment["GIT_LITERAL_PATHSPECS"] = "1";
         start.StandardInputEncoding = Utf8;
@@ -133,30 +129,75 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
         }
     }
 
-    public IReadOnlyList<Lesson> ReadAt(string revision)
+    public IReadOnlyList<Lesson> ReadAt(string revision) => ReadCatalogAt(revision, includeDependencies: false).Lessons;
+
+    internal PortableCatalog ReadCatalogAt(string revision, bool includeDependencies = true, bool required = false)
+    {
+        var packages = new Dictionary<string, string>();
+        var local = ReadLocalAt(revision, includeDependencies ? packages : null, required);
+        return Store.Compose(local, packages.Select(x => (x.Key, x.Value)));
+    }
+
+    private PortableCatalog ReadLocalAt(string revision, Dictionary<string, string>? packages, bool required = false)
     {
         RequireCommitId(revision);
-        // Read the immediate children only. Reject symbolic links at every level.
+        // Walk only recognized folders and reject links at every level. Batch all
+        // blobs at this same resolved commit, including metadata and pinned copies.
         var atlas = Tree(revision, ".atlas").SingleOrDefault();
-        if (atlas == null) return [];
+        if (atlas == null)
+        {
+            if (required) throw new InvalidDataException("No ATLAS store at the selected revision.");
+            return new([], [], []);
+        }
         if (atlas.Mode != "040000") throw new InvalidDataException("Expected a directory at .atlas.");
-        var manifest = Tree(revision, ".atlas/atlas.json").SingleOrDefault();
+        var children = Tree(revision, ".atlas/").ToDictionary(x => x.File);
+        var manifest = children.GetValueOrDefault(".atlas/atlas.json");
         if (manifest?.Mode is not ("100644" or "100755"))
             throw new InvalidDataException("Missing or invalid .atlas/atlas.json manifest.");
         Store.ValidateManifest(GitRead("cat-file", "blob", manifest.Oid).TrimStart('\uFEFF'));
-        var records = Tree(revision, ".atlas/records").SingleOrDefault();
-        if (records == null) return [];
-        if (records.Mode != "040000") throw new InvalidDataException("Expected a directory at .atlas/records.");
-        var entries = Tree(revision, ".atlas/records/").ToArray();
-        if (entries.Any(x => x.Mode is not ("100644" or "100755")))
-            throw new InvalidDataException("Expected regular files in .atlas/records.");
-        var files = entries.Where(x => x.File.EndsWith(".md", StringComparison.OrdinalIgnoreCase))
-            .OrderBy(x => x.File, StringComparer.Ordinal).ToArray();
-        if (files.Length == 0) return [];
-        if (files.Any(x => !x.File.EndsWith(".md", StringComparison.Ordinal)))
-            throw new InvalidDataException("Use the lowercase .md extension.");
+
+        var folders = new Dictionary<string, string> { [".atlas/records"] = ".md", [".atlas/specialists"] = ".json" };
+        if (packages != null) folders.Add(".atlas/dependencies", ".md");
+        var paths = new List<string>();
+        foreach (var folder in folders.Keys)
+        {
+            if (!children.TryGetValue(folder, out var entry)) continue;
+            if (entry.Mode != "040000") throw new InvalidDataException($"Expected a directory at {folder}.");
+            paths.Add(folder + "/");
+        }
+        if (paths.Count == 0) return new([], [], []);
+        var entries = Tree(revision, [.. paths]).OrderBy(x => x.File, StringComparer.Ordinal);
+        var files = new List<Entry>();
+        foreach (var entry in entries)
+        {
+            if (entry.Mode is not ("100644" or "100755"))
+                throw new InvalidDataException("Expected regular files in the ATLAS store.");
+            var extension = folders[entry.File[..entry.File.LastIndexOf('/')]];
+            if (!entry.File.EndsWith(extension, StringComparison.OrdinalIgnoreCase)) continue;
+            if (!entry.File.EndsWith(extension, StringComparison.Ordinal))
+                throw new InvalidDataException($"Use the lowercase {extension} extension.");
+            files.Add(entry);
+        }
+        if (files.Count == 0) return new([], [], []);
+        var lessons = new List<Lesson>();
+        var topics = new List<Specialist>();
+        foreach (var (file, text) in ReadBlobs(files))
+        {
+            var id = Path.GetFileNameWithoutExtension(file.File);
+            if (file.File.StartsWith(".atlas/specialists/", StringComparison.Ordinal))
+                topics.Add(Store.ParseSpecialist(text, id));
+            else if (file.File.StartsWith(".atlas/dependencies/", StringComparison.Ordinal))
+                packages!.Add(id, text);
+            else lessons.Add(Store.Parse(text, id));
+        }
+        Store.ValidateGraph(lessons, topics);
+        return new(lessons, topics, []);
+    }
+
+    internal IEnumerable<(Entry File, string Text)> ReadBlobs(IReadOnlyList<Entry> files)
+    {
+        if (files.Count == 0) yield break;
         var data = GitBytes(string.Join('\n', files.Select(x => x.Oid)) + "\n", "cat-file", "--batch");
-        var lessons = new List<Lesson>(files.Length);
         int pos = 0;
         foreach (var file in files)
         {
@@ -165,9 +206,8 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
                 || oid != file.Oid || !int.TryParse(length, out var size) || size < 0 || size > data.Length - end - 2)
                 throw new InvalidDataException("Incomplete Git snapshot.");
             var text = Utf8.GetString(data, end + 1, size);
-            lessons.Add(Store.Parse(text, Path.GetFileNameWithoutExtension(file.File)));
+            yield return (file, text);
             pos = end + size + 2;
         }
-        return lessons;
     }
 }

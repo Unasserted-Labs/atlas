@@ -45,21 +45,6 @@ public sealed class GitBindingTests : IDisposable
     }
 
     [Fact]
-    public async Task Nested_project_uses_only_its_own_metadata_and_can_gain_source_history_later()
-    {
-        File.WriteAllText(Path.Join(root, ".git", "refs", "heads", "main"), Hash);
-        var child = Directory.CreateDirectory(Path.Join(root, "Garden Planner")).FullName;
-        var bound = GitBinding.ValidateRoot(child);
-        Assert.False(GitBinding.Contains(bound, root));
-        Assert.Equal(new GitState(null, null, null), await GitBinding.ReadAsync(bound, default));
-        Assert.Empty(Directory.EnumerateFileSystemEntries(child));
-        Directory.CreateDirectory(Path.Join(child, ".git", "objects"));
-        File.WriteAllText(Path.Join(child, ".git", "HEAD"), Hash);
-        Assert.Equal(new GitState(null, Hash, null), await GitBinding.ReadAsync(bound, default));
-        Assert.False(GitBinding.Contains(root, child));
-    }
-
-    [Fact]
     public void Missing_folders_and_invalid_git_markers_have_distinct_errors()
     {
         var missing = Assert.Throws<AtlasProblem>(() => GitBinding.ValidateRoot(Path.Join(root, "missing")));
@@ -95,7 +80,7 @@ public sealed class GitBindingTests : IDisposable
     }
 
     [Fact]
-    public async Task Worktrees_require_their_own_binding_and_matching_backlink()
+    public void Worktrees_require_a_matching_backlink()
     {
         var sibling = Directory.CreateDirectory(Path.Join(temp, "linked tree")).FullName;
         var metadata = Directory.CreateDirectory(Path.Join(root, ".git", "worktrees", "linked")).FullName;
@@ -106,22 +91,8 @@ public sealed class GitBindingTests : IDisposable
         Assert.False(GitBinding.Contains(root, sibling));
         var bound = GitBinding.ValidateRoot(sibling);
         Assert.True(GitBinding.Contains(bound, sibling));
-        Assert.Equal(new GitState(null, Hash, null), await GitBinding.ReadAsync(bound, default));
+        Assert.Equal(Hash, GitBinding.Checkout(bound).Head);
         File.WriteAllText(Path.Join(metadata, "gitdir"), Path.Join(root, ".git"));
         Assert.False(GitBinding.Contains(bound, sibling));
-    }
-
-    [Fact]
-    public async Task Metadata_supports_unborn_loose_packed_and_unavailable_revisions_without_running_git()
-    {
-        Assert.Equal(new GitState("main", null, null), await GitBinding.ReadAsync(root, default));
-        var loose = Path.Join(root, ".git", "refs", "heads", "main");
-        File.WriteAllText(loose, Hash + "\n");
-        Assert.Equal(new GitState("main", Hash, null), await GitBinding.ReadAsync(root, default));
-        File.Delete(loose);
-        File.WriteAllText(Path.Join(root, ".git", "packed-refs"), $"{Hash} refs/heads/main\n");
-        Assert.Equal(new GitState("main", Hash, null), await GitBinding.ReadAsync(root, default));
-        File.WriteAllText(Path.Join(root, ".git", "HEAD"), "ref: refs/heads/../../other");
-        Assert.Equal(new GitState(null, null, null), await GitBinding.ReadAsync(root, default));
     }
 }

@@ -5,18 +5,17 @@ using Microsoft.AspNetCore.StaticFiles;
 
 namespace Atlas.Api.Hosting;
 
-public sealed record LocalLaunchOptions(string[] FrameworkArguments, bool Standalone, bool Service, int Port, string? DataDirectory, bool ShowHelp, bool DesktopHost = false)
+public sealed record LocalLaunchOptions(string[] FrameworkArguments, bool Standalone, bool Service, int Port, string? DataDirectory, bool ShowHelp)
 {
     public static LocalLaunchOptions Parse(string[] arguments)
     {
         var remaining = new List<string>(); var standalone = LocalAppHost.HasEmbeddedUi;
-        var desktopHost = false; var service = false; var port = 5188; string? data = null; var help = false;
+        var service = false; var port = 5188; string? data = null; var help = false;
         for (var i = 0; i < arguments.Length; i++)
         {
             switch (arguments[i])
             {
                 case "--service": case "--no-browser": service = true; standalone = true; break;
-                case "--desktop-host": desktopHost = service = standalone = true; break;
                 case "--standalone": standalone = true; break;
                 case "--port":
                     if (++i >= arguments.Length || !int.TryParse(arguments[i], out port) || port is < 1 or > 65535)
@@ -26,10 +25,18 @@ public sealed record LocalLaunchOptions(string[] FrameworkArguments, bool Standa
                     if (++i >= arguments.Length || string.IsNullOrWhiteSpace(arguments[i])) throw new ArgumentException("--data-dir requires a directory path.");
                     data = Path.GetFullPath(arguments[i]); standalone = true; break;
                 case "--help": case "-h": help = true; break;
-                default: remaining.Add(arguments[i]); break;
+#if !ATLAS_PACKAGED
+                // Source builds also accept ASP.NET development and test host options.
+                case "--urls" when i + 1 < arguments.Length && !arguments[i + 1].StartsWith('-'):
+                    remaining.Add(arguments[i]); remaining.Add(arguments[++i]); break;
+                case string option when option.Split('=', 2) is
+                    ["--urls" or "--applicationName" or "--environment" or "--contentRoot" or "--Atlas" or "--Atlas:DataPath", _]:
+                    remaining.Add(option); break;
+#endif
+                default: throw new ArgumentException("Unknown or incomplete option. Run Atlas --help for usage.");
             }
         }
-        return new(remaining.ToArray(), standalone, service, port, data, help, desktopHost);
+        return new(remaining.ToArray(), standalone, service, port, data, help);
     }
 }
 
@@ -46,25 +53,13 @@ public static class LocalAppHost
         Atlas --service               Run without opening a browser.
         Atlas --port 5188             Choose the local UI port.
         Atlas --data-dir <directory>  Store private state under <directory>/expertise.
-        Atlas --codex-hook            Process one supported Codex event from stdin.
-        Atlas --project-mcp           Serve project expertise tools over stdio.
 
-        Use Codex Desktop setup in ATLAS for project-scoped adapters.
-        Manual adapters use ATLAS_AGENT_URL and ATLAS_PROJECT_TOKEN.
-        The UI listens on 127.0.0.1. Connecting a project starts a separate local
-        listener on port 5189 (override with Integrations__AgentPort).
+        The UI listens on 127.0.0.1. Open a folder containing .atlas to begin.
         """;
 
     public static void ConfigureLocalHost(this WebApplicationBuilder builder, LocalLaunchOptions options)
     {
         if (!options.Standalone) return;
-        if (options.DesktopHost)
-        {
-            if (!HasEmbeddedUi || !Console.IsInputRedirected || !Console.IsOutputRedirected)
-                throw new ArgumentException("The desktop host requires the packaged UI and its launcher.");
-            // The private stdout pipe carries one startup signal. Never forward backend logs to the UI.
-            builder.Logging.ClearProviders();
-        }
         if (options.DataDirectory is not null)
             builder.Configuration["Atlas:DataPath"] = options.DataDirectory;
         builder.Configuration["AllowedHosts"] = "localhost;127.0.0.1;[::1]";
@@ -73,20 +68,6 @@ public static class LocalAppHost
             // Configuration cannot add remote endpoints alongside the explicit loopback listener.
             kestrel.Configure(new ConfigurationBuilder().Build(), reloadOnChange: false);
             kestrel.Listen(IPAddress.Loopback, options.Port); kestrel.AddServerHeader = false;
-        });
-    }
-
-    public static void BindDesktopLifetime(this WebApplication app)
-    {
-        // A response on a fixed HTTP port is not proof that our own server started.
-        app.Lifetime.ApplicationStarted.Register(() => Console.WriteLine("ATLAS_DESKTOP_READY"));
-        var lifetime = app.Lifetime;
-        _ = Task.Run(() =>
-        {
-            // The OS closes the pipe even when the desktop process crashes.
-            try { Console.ReadLine(); }
-            catch (IOException) { }
-            lifetime.StopApplication();
         });
     }
 
@@ -107,7 +88,7 @@ public static class LocalAppHost
         app.MapFallback("/{**path}", async context =>
         {
             if (context.Request.Method is not ("GET" or "HEAD") || context.Request.Path.StartsWithSegments("/api") ||
-                context.Request.Path.StartsWithSegments("/agent") || context.Request.Path.StartsWithSegments("/auth"))
+                context.Request.Path.StartsWithSegments("/auth"))
             { context.Response.StatusCode = 404; return; }
             var path = (context.Request.Path.Value ?? "/").TrimStart('/');
             if (!resources.TryGetValue(path, out var resource))

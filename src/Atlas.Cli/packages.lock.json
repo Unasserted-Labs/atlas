@@ -2,18 +2,6 @@
   "version": 1,
   "dependencies": {
     "net10.0": {
-      "atlas.adapters.git": {
-        "type": "Project",
-        "dependencies": {
-          "Atlas.Portable": "[1.0.0, )"
-        }
-      },
-      "atlas.adapters.trx": {
-        "type": "Project",
-        "dependencies": {
-          "Atlas.Portable": "[1.0.0, )"
-        }
-      },
       "atlas.portable": {
         "type": "Project"
       }

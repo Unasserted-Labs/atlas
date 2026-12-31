@@ -1,6 +1,7 @@
-import { expect, test } from '@playwright/test';
+import { expect } from '@playwright/test';
+import { test } from './folder';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
 
@@ -62,7 +63,9 @@ test('Desktop and a file-only assistant share one working folder and Git timelin
     await page.getByLabel('Filter by status').selectOption('proposed');
     await expect(page.getByText('No matching records')).toBeVisible();
     await button('Show all').click();
-    await page.getByLabel('Search records').fill('renderer');
+    await page.keyboard.press('Control+k');
+    await expect(page.getByLabel('Search records')).toBeFocused();
+    await page.keyboard.type('renderer');
     await button('Search').click();
     await expect(page.getByRole('article')).toContainText('Start the renderer on demand');
     await page.screenshot({path: 'test-results/atlas/folder.png'});
@@ -75,9 +78,6 @@ test('Desktop and a file-only assistant share one working folder and Git timelin
     await expect(page.locator('ins')).toHaveText(['Start the renderer on demand', 'accepted']);
     await page.screenshot({path: 'test-results/atlas/compare-folder.png'});
     await button('Back to working files').click();
-    await button('Legacy library').click();
-    await expect(button('Add project')).toBeVisible();
-    await button('Back to folders').click();
     await page.reload();
     await expect(page.getByRole('article')).toContainText('Start the renderer on demand');
     await button('Open folder').click();
@@ -90,7 +90,6 @@ test('Desktop and a file-only assistant share one working folder and Git timelin
     await expect(page.getByLabel('Folder path')).toBeVisible();
     expect(git('rev-parse', 'HEAD')).toBe(head);
     expect(git('diff', '--cached', '--name-only')).toBe('');
-    expect(existsSync(join(root, '.codex'))).toBe(false);
     expect(read()).toBe(final);
   } finally { rmSync(root, {recursive: true, force: true}); }
 });

@@ -12,6 +12,7 @@ internal static class FolderEndpoints
     internal static void MapFolders(this WebApplication app)
     {
         var group = app.MapGroup("/api/folders");
+        group.MapTools();
         group.MapGet("", (FolderBookmarks folders) => folders.List());
         group.MapPost("", (FolderBookmarks folders, Select input) => folders.Add(input.Root, input.Initialize));
         group.MapPost("/{id}/remove", (FolderBookmarks folders, string id) => folders.Remove(id));
@@ -39,7 +40,7 @@ internal static class FolderEndpoints
             FolderBookmarks.CheckHistoryRoot(root);
         }
         var (records, findings) = new Query(root).Inspect(input.Search ?? "", input.At);
-        var matches = records.Where(r => (input.Id == null || r.Id == input.Id) &&
+        var matches = records.Where(r => !r.Id.Contains('#') && (input.Id == null || r.Id == input.Id) &&
             (input.Status == null || r.Status == input.Status)).ToArray();
         return new
         {
@@ -51,7 +52,7 @@ internal static class FolderEndpoints
 
     private static object History(string root)
     {
-        FolderBookmarks.CheckHistoryRoot(root);
+        if (!FolderBookmarks.CheckHistoryRoot(root)) return new { Commits = Array.Empty<object>() };
         var lines = new GitHistory(root).StoreHistory().Split('\n', StringSplitOptions.RemoveEmptyEntries);
         var commits = lines.Select(line =>
         {
@@ -69,16 +70,10 @@ internal static class FolderEndpoints
             lesson = lesson with { Origin = "desktop", EventId = null };
         else
         {
-            // An amendment is a new event. Keep the source and never reuse a
-            // host's idempotency key for different content.
             var current = new Store(root).ReadAll().SingleOrDefault(r => r.Id == lesson.Id)
                 ?? throw AtlasProblem.Invalid("Record was removed. Reload before editing.");
-            lesson = lesson with
-            {
-                Origin = current.Origin,
-                EventId = current.EventId == null ? null : "desktop-" + Guid.NewGuid().ToString("N")
-            };
+            lesson = lesson with { Origin = current.Origin, EventId = current.EventId };
         }
-        return new Contributions(root).Contribute(lesson, input.Version, draftOnly: true);
+        return new Contributions(root).Contribute(lesson, input.Version);
     }
 }

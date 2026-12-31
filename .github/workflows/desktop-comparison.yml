@@ -6,8 +6,8 @@ on:
       - 'src/Atlas.Desktop/**'
       - 'src/Atlas.Api/**'
       - 'src/Atlas.Portable/*.cs'
-      - 'src/Atlas.Cli/Guidance.cs'
-      - 'src/Atlas.Adapters.Git/RepositoryTerms.cs'
+      - 'AGENTS.md'
+      - '.atlas/README.md'
       - 'src/Atlas.Web/**'
       - 'scripts/prepare-frame.py'
       - 'scripts/publish-desktop.py'
@@ -37,7 +37,7 @@ jobs:
           sudo apt-get install -y xvfb xauth xdotool x11-utils openbox libwebkit2gtk-4.1-0 libnotify4
       - uses: actions/checkout@v4
         with:
-          # Project 006 before the FRAME port. Both packages use the same managed store.
+          # Historical Electron baseline before the FRAME port and folder migration.
           ref: 07255b54ce646e643ad046062c9b9ea0d4c64706
           path: artifacts/baseline
       - name: Package original Electron

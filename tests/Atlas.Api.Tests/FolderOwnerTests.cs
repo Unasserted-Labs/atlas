@@ -6,8 +6,23 @@ using Atlas.Portable;
 
 namespace Atlas.Api.Tests;
 
-public sealed partial class ProjectContinuityTests
+public sealed partial class FolderOwnerTests : IDisposable
 {
+    private readonly string directory = Directory.CreateTempSubdirectory("atlas-owner-").FullName;
+    private string Data => Path.Join(directory, "atlas");
+
+    public void Dispose() => AtlasFactory.RemoveFixture(directory);
+
+    private static string ExpertiseGit(string path, params string[] args) => Atlas.Tests.GitFixture.Run(path, args);
+
+    private static async Task<JsonElement> KnowledgeCall(HttpClient client, string path, object input)
+    {
+        using var response = await client.PostAsJsonAsync(path, input);
+        Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        Assert.True(response.Headers.CacheControl?.NoStore);
+        return await response.Content.ReadFromJsonAsync<JsonElement>();
+    }
+
     private const string Folders = "/api/folders";
     private static readonly Lesson Seating = new("seating", "procedure", "Bookings", "Choose a seating plan",
         "Check the layout before quoting a capacity.", "Venue handbook", "interview");
@@ -60,9 +75,6 @@ public sealed partial class ProjectContinuityTests
 
         using var restarted = new AtlasFactory(Data);
         using var client = restarted.CreateClient();
-        var projects = await client.GetFromJsonAsync<JsonElement>("/api/projects");
-        Assert.Empty(projects.GetProperty("projects").EnumerateArray());
-        Assert.False(projects.GetProperty("enabled").GetBoolean());
         Assert.False(Directory.Exists(Path.Join(Data, "expertise", "projects")));
         var updated = Seating with { Body = "Changed in an editor." };
         store.Save(updated, Store.Version(Seating));
@@ -103,7 +115,7 @@ public sealed partial class ProjectContinuityTests
             ExpertiseGit(root, "ls-files").ReplaceLineEndings("\n").Split('\n'));
         Assert.False(Directory.Exists(Path.Join(root, ".codex")));
         Assert.False(Directory.Exists(Path.Join(Data, "expertise", "projects")));
-        Assert.False((await owner.GetFromJsonAsync<JsonElement>("/api/projects")).GetProperty("enabled").GetBoolean());
+        Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync("/api/projects")).StatusCode);
     }
 
     [Fact]
@@ -178,8 +190,7 @@ public sealed partial class ProjectContinuityTests
         Assert.Equal(external, Assert.Single(store.ReadAll()));
         await KnowledgeCall(owner, propose, new { lesson = amendment, version = Store.Version(external) });
         var current = Assert.Single(store.ReadAll());
-        Assert.StartsWith("desktop-", current.EventId);
-        Assert.Equal(amendment with { EventId = current.EventId }, current);
+        Assert.Equal(amendment, current);
         await KnowledgeCall(owner, review, new { current.Id, status = "accepted", version = Store.Version(current) });
         var accepted = Assert.Single(store.ReadAll());
         Assert.Equal("accepted", accepted.Status);
@@ -280,25 +291,32 @@ public sealed partial class ProjectContinuityTests
     }
 
     [Fact]
-    public async Task Folder_routes_stay_owner_only_and_respect_new_managed_boundaries()
+    public async Task Only_local_folder_requests_can_change_files()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
         var root = PlainStore("manual");
         var route = await SelectFolder(owner, root);
-        var records = Directory.CreateDirectory(Path.Join(root, ".atlas", "records")).FullName;
-        var setup = (await KnowledgeCall(owner, "/api/projects", new { name = "Nested", root = records }))
-            .Deserialize<ProjectSetup>(JsonSerializerOptions.Web)!;
-        using var agent = Adapter(setup);
-        Assert.Equal(HttpStatusCode.NotFound, (await agent.GetAsync(Folders)).StatusCode);
-        Assert.Equal(HttpStatusCode.NotFound, (await agent.PostAsJsonAsync(route + "/open", new { })).StatusCode);
+        foreach (var endpoint in new[] { "/api/projects", "/agent/v1/context", "/agent/v1/contribute", "/api/integrations" })
+        {
+            Assert.Equal(HttpStatusCode.NotFound, (await owner.GetAsync(endpoint)).StatusCode);
+            Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(endpoint, new { root })).StatusCode);
+        }
         using var bearer = host.CreateClient();
-        bearer.DefaultRequestHeaders.Authorization = new("Bearer", setup.Token);
+        bearer.DefaultRequestHeaders.Authorization = new("Bearer", "retired");
         Assert.Equal(HttpStatusCode.Forbidden, (await bearer.GetAsync(Folders)).StatusCode);
-        await KnowledgeCall(owner, "/api/projects/" + setup.Project.Id + "/pause", new { paused = true });
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/propose", new { lesson = Seating })).StatusCode);
-        Assert.Empty(Directory.EnumerateFileSystemEntries(records));
+        var propose = route + "/propose";
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await owner.PostAsync(propose, new StringContent("{}"))).StatusCode);
+        owner.DefaultRequestHeaders.Add("Origin", "https://example.org");
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(propose, new { lesson = Seating })).StatusCode);
+        owner.DefaultRequestHeaders.Remove("Origin");
+        owner.DefaultRequestHeaders.Add("Sec-Fetch-Site", "cross-site");
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(propose, new { lesson = Seating })).StatusCode);
+        owner.DefaultRequestHeaders.Remove("Sec-Fetch-Site");
+        var records = Directory.CreateDirectory(Path.Join(root, ".atlas", "records")).FullName;
+        Directory.CreateDirectory(Path.Join(records, ".git"));
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(propose, new { lesson = Seating })).StatusCode);
+        Assert.Empty(Directory.EnumerateFiles(records));
         await KnowledgeCall(owner, route + "/remove", new { });
-        Assert.Single((await owner.GetFromJsonAsync<JsonElement>("/api/projects")).GetProperty("projects").EnumerateArray());
     }
 }

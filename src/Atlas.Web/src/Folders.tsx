@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, BookOpen, Check, ChevronDown, Folder, FolderOpen, FolderPlus, Library, Monitor, X } from 'lucide-react';
-import { errorMessage, post } from './api';
+import { ArrowLeft, BookOpen, Check, ChevronDown, Folder, FolderOpen, FolderPlus, Monitor, X } from 'lucide-react';
+import { errorMessage, post, useQuery } from './api';
 import { DesktopControls, type Desktop } from './Desktop';
 import { Modal } from './Dialogs';
 import { Records } from './Records';
-import { useQuery } from './projectApi';
 import { applyTheme, readTheme, type ThemeMode } from './theme';
 
-type Folder = {id: string; name: string; root: string};
+export type Folder = {id: string; name: string; root: string};
 type OpenResult = {needsInit: true; root?: string} | {needsInit: false; folder: Folder; warning?: string};
 type Opened = (folder: Folder, warning?: string) => void;
 
@@ -15,7 +14,7 @@ function lastFolder() {
   try {return localStorage.getItem('atlas.folder');} catch {return null;}
 }
 
-export function Folders({desktop, loaded, legacy}: {desktop?: Desktop; loaded: () => void; legacy: () => void}) {
+export function Folders({desktop, loaded}: {desktop?: Desktop; loaded: () => void}) {
   const [revision, refresh] = useState(0);
   const {data, error} = useQuery<{folders: Folder[]}>('/folders', undefined, revision);
   const [active, setActive] = useState(lastFolder);
@@ -50,7 +49,7 @@ export function Folders({desktop, loaded, legacy}: {desktop?: Desktop; loaded: (
         </button>
       </>}
       <div className="folder-tools">
-        <button onClick={legacy} title="Open private projects and Codex settings"><Library size={16}/>Legacy library</button>
+        <MigrationNotice/>
         <div className="folder-theme"><Monitor size={16} aria-hidden="true"/>
           <select aria-label="Appearance" defaultValue={readTheme()} onChange={e => applyTheme(e.target.value as ThemeMode)}>
             <option value="system">System theme</option><option value="dark">Dark theme</option><option value="light">Light theme</option>
@@ -66,7 +65,7 @@ export function Folders({desktop, loaded, legacy}: {desktop?: Desktop; loaded: (
         {warning && <div className="folder-notice" role="alert">{warning}
           <button aria-label="Dismiss warning" onClick={() => warn('')}><X size={16}/></button>
         </div>}
-        <Records key={folder.id} base={'/folders/' + folder.id}/>
+        <Records key={folder.id} {...{folder, desktop}}/>
         {dialog === 'open' && open}
         {dialog === 'switch' && <SwitchFolder folders={data.folders} current={folder} select={select}
           close={() => show(undefined)} open={() => show('open')} removed={id => {
@@ -77,7 +76,28 @@ export function Folders({desktop, loaded, legacy}: {desktop?: Desktop; loaded: (
   </div>;
 }
 
-function OpenFolder({desktop, opened, close}: {desktop?: Desktop; opened: Opened; close?: () => void}) {
+function MigrationNotice() {
+  const {data} = useQuery<{projects: {name?: string; root?: string; source: string}[]}>('/migrations');
+  const [open, show] = useState(false);
+  if (!data?.projects.length) return null;
+  return <>
+    <button className="sp-chip" onClick={() => show(true)}>Review migration</button>
+    {open && <Modal title="Migrate private checkpoints" onClose={() => show(false)}>
+      <div className="form-fields">
+        <p>These checkpoints use an earlier format. Use the standalone ATLAS package to preview each migration into a new private folder.
+          Review the plan before adding <code>--apply</code>, then open the new folder in ATLAS.</p>
+        <pre>Atlas migrate --from SOURCE --to NEW_FOLDER</pre>
+        {data.projects.map(project => <div key={project.source} className="sp-original">
+          <strong>{project.name || 'Private checkpoints'}</strong><p>{project.root}</p>Source · <code>{project.source}</code>
+        </div>)}
+      </div>
+    </Modal>}
+  </>;
+}
+
+function OpenFolder({desktop, opened, close}: {
+  desktop?: Desktop; opened: Opened; close?: () => void;
+}) {
   const [path, setPath] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, fail] = useState('');
@@ -101,8 +121,7 @@ function OpenFolder({desktop, opened, close}: {desktop?: Desktop; opened: Opened
     {confirm ? <>
       <p>ATLAS couldn’t find a store here.</p>
       <code className="sp-original">{confirm}</code>
-      <p>Initialization creates <code>.atlas/</code> and adds instructions to <code>AGENTS.md</code> and
-        any existing <code>CLAUDE.md</code>.</p>
+      <p>Initialization creates <code>.atlas/</code> and adds instructions to <code>AGENTS.md</code>.</p>
       <p>ATLAS reuses the containing Git repository or creates a local one with an initial commit of
         store metadata. Review the generated files before sharing them.</p>
       <div className="sp-actions">
@@ -139,7 +158,7 @@ function OpenFolder({desktop, opened, close}: {desktop?: Desktop; opened: Opened
       <h1>{title}</h1>
       {fields}
       <footer>Records live in Markdown files in <code>.atlas/records/</code>. Commit changes with Git to
-        keep a timeline. Private projects and Codex settings stay in the legacy library.</footer>
+        keep a timeline.</footer>
     </main>;
 }
 
@@ -175,7 +194,9 @@ function SwitchFolder({folders, current, select, close, open, removed}: {
           <button aria-label={'Forget ' + f.name} title="Forget folder" onClick={() => forget(f)}><X size={16}/></button>
         </div>)}
       </nav>
-      <button className="button secondary" onClick={open}><FolderPlus size={16}/>Open folder</button>
+      <div className="sp-actions">
+        <button className="button secondary" onClick={open}><FolderPlus size={16}/>Open folder</button>
+      </div>
     </>}
   </Modal>;
 }

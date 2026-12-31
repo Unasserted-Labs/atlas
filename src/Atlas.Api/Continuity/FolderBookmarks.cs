@@ -5,7 +5,7 @@ using Atlas.Portable;
 namespace Atlas.Api.Continuity;
 
 /// <summary>Private shortcuts to working folders. No cached lessons, grants or managed repositories.</summary>
-internal sealed class FolderBookmarks(AtlasData data, ProjectRegistry projects)
+internal sealed class FolderBookmarks(AtlasData data)
 {
     private readonly object gate = new();
     private readonly string file = Path.Join(data.DataDirectory, "folders.json");
@@ -66,46 +66,45 @@ internal sealed class FolderBookmarks(AtlasData data, ProjectRegistry projects)
         for (var dir = new DirectoryInfo(root); dir != null; dir = dir.Parent)
             if (dir.Name.Equals(".atlas", Comparison))
                 throw AtlasProblem.Invalid("Choose the project folder or its .atlas directory.");
+        var store = Path.Join(root, ".atlas");
+        foreach (var folder in new[] { store, Path.Join(store, "records"), Path.Join(store, "specialists"), Path.Join(store, "dependencies") })
+            if (Store.IsDirectory(folder) && !GitBinding.Contains(root, folder))
+                throw AtlasProblem.Invalid("Keep expertise files inside the selected folder and outside nested repositories.");
+        if (Store.IsDirectory(Path.Join(store, "knowledge")))
+            throw AtlasProblem.Invalid("Found legacy knowledge files. Inspect the existing folder before opening it.");
         return root;
     }
 
     internal object Add(string path, bool initialize) => Run(folders =>
     {
         var root = ValidateRoot(path, selection: true);
-        return projects.InPortableFolder(root, () =>
+        string? warning = null;
+        var directory = Path.Join(root, ".atlas");
+        if (!Store.IsFile(Path.Join(directory, "atlas.json")))
         {
-            string? warning = null;
-            var directory = Path.Join(root, ".atlas");
-            if (!Store.IsFile(Path.Join(directory, "atlas.json")))
-            {
-                if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
-                    throw AtlasProblem.Invalid("Missing .atlas/atlas.json. Check the existing files before initializing.");
-                if (!initialize) return new { NeedsInit = true, Root = root };
-                CheckHistoryRoot(root);
-                warning = Guidance.Initialize(root, Guidance.DefaultGuides(root), automatic: true,
-                    git => projects.ProtectLocalConfigs(root, git)).Warning;
-            }
-            _ = new Store(root).ReadAll();
-            var current = folders.FirstOrDefault(f => f.Root.Equals(root, Comparison)) ??
-                new Bookmark(Guid.NewGuid().ToString("N"), root);
-            if (folders.FirstOrDefault() != current)
-                Save([current, ..folders.Where(f => f != current)]);
-            return new { NeedsInit = false, Folder = current.Info, Warning = warning };
-        });
+            if (Directory.Exists(directory) && Directory.EnumerateFileSystemEntries(directory).Any())
+                throw AtlasProblem.Invalid("Missing .atlas/atlas.json. Check the existing files before initializing.");
+            if (!initialize) return new { NeedsInit = true, Root = root };
+            CheckHistoryRoot(root);
+            warning = Guidance.Initialize(root).Warning;
+        }
+        _ = new Store(root).ReadAll();
+        var current = folders.FirstOrDefault(f => f.Root.Equals(root, Comparison)) ??
+            new Bookmark(Guid.NewGuid().ToString("N"), root);
+        if (folders.FirstOrDefault() != current)
+            Save([current, ..folders.Where(f => f != current)]);
+        return new { NeedsInit = false, Folder = current.Info, Warning = warning };
     });
 
     internal object Access(string id, Func<string, object> action) => Run(folders =>
     {
         var root = ValidateRoot(Find(folders, id).Root, selection: false);
-        return projects.InPortableFolder(root, () =>
-        {
-            new Store(root).CheckManifest();
-            return action(root);
-        });
+        new Store(root).CheckManifest();
+        return action(root);
     });
 
     // Git can discover a containing checkout above a selected subfolder.
-    internal static void CheckHistoryRoot(string root)
+    internal static bool CheckHistoryRoot(string root)
     {
         for (var dir = new DirectoryInfo(root); dir != null; dir = dir.Parent)
         {
@@ -116,25 +115,8 @@ internal sealed class FolderBookmarks(AtlasData data, ProjectRegistry projects)
             if (dir.FullName != root && type == FileAttributes.Directory &&
                 !Directory.EnumerateFileSystemEntries(marker).Any()) continue;
             _ = GitBinding.Checkout(dir.FullName);
-            return;
+            return true;
         }
-    }
-}
-
-public sealed partial class ProjectRegistry
-{
-    // Prevent concurrent managed setup from moving a boundary or exposing a
-    // local Codex file while Desktop initializes the containing Git history.
-    internal object InPortableFolder(string root, Func<object> action)
-    {
-        lock (gate)
-        {
-            var entries = Load();
-            PortableEndpoints.CheckBoundary(root, RegisteredRoots(entries));
-            if (entries.Any(e => e.Project.RepositoryMode && string.Equals(e.Project.Root, root,
-                OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) ||
-                Store.IsDirectory(Path.Join(root, ".atlas", "knowledge"))) throw LegacyStore();
-            return action();
-        }
+        return false;
     }
 }

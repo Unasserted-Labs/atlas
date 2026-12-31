@@ -10,7 +10,7 @@
     <NuGetLockFilePath>$(MSBuildProjectDirectory)/obj/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
   </PropertyGroup>
   <PropertyGroup>
-    <FrameVersion Condition="'$(FrameVersion)' == ''">0.1.0-dev.5</FrameVersion>
+    <FrameVersion Condition="'$(FrameVersion)' == ''">0.1.0-preview.1</FrameVersion>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Atlas.Api/Atlas.Api.csproj" AdditionalProperties="AtlasDesktopBuild=true" />

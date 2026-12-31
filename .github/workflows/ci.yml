@@ -31,11 +31,11 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '10.0.x'
-      - name: Verify the ATLAS CLI, standalone core, Git and TRX adapters
+      - name: Verify the starter, portable store and maintenance CLI
         run: bash scripts/verify-portable.sh
         env:
           ATLAS_CLI_OUTPUT: artifacts/cli
-      - name: Keep the two tested CLI packages
+      - name: Keep the tested CLI package
         uses: actions/upload-artifact@v4
         with:
           name: Atlas-CLI

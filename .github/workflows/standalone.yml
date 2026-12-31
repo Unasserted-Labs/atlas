@@ -9,7 +9,8 @@ on:
       - 'src/Atlas.Cli/**'
       - 'scripts/release-beta.sh'
       - 'releases/**'
-      - 'src/Atlas.Adapters.Git/RepositoryTerms.cs'
+      - 'AGENTS.md'
+      - '.atlas/README.md'
       - 'src/Atlas.Desktop/**'
       - 'scripts/smoke-desktop.py'
       - 'scripts/windows-desktop.py'
@@ -33,7 +34,8 @@ on:
       - 'src/Atlas.Cli/**'
       - 'scripts/release-beta.sh'
       - 'releases/**'
-      - 'src/Atlas.Adapters.Git/RepositoryTerms.cs'
+      - 'AGENTS.md'
+      - '.atlas/README.md'
       - 'src/Atlas.Desktop/**'
       - 'scripts/smoke-desktop.py'
       - 'scripts/windows-desktop.py'
@@ -96,10 +98,11 @@ jobs:
           path: ${{ runner.os == 'Linux' && 'artifacts/Atlas-linux-x64.tar.gz' || 'artifacts/standalone/win-x64/' }}
           if-no-files-found: error
           retention-days: 14
-      - name: Build FRAME and publish the desktop
-        run: |
-          python scripts/prepare-frame.py
-          python scripts/publish-desktop.py ${{ matrix.runtime }}
+      - name: Publish Desktop with FRAME from NuGet
+        run: python scripts/publish-desktop.py ${{ matrix.runtime }}
+      - name: Fetch pinned test helpers
+        if: runner.os == 'Linux'
+        run: python scripts/prepare-frame.py
       - name: Run packaged GTK and WebKit
         if: runner.os == 'Linux'
         timeout-minutes: 5
@@ -109,9 +112,6 @@ jobs:
           xvfb-run -a python scripts/smoke-desktop.py artifacts/desktop/AtlasDesktop-linux-x64/AtlasDesktop
           export PYTHONPATH="$(echo .frame/*/benchmarks)"
           dbus-run-session -- xvfb-run -a -s "-screen 0 1600x1100x24" bash -c 'openbox & sleep 1; /usr/bin/python3 scripts/tray-lifetime.py artifacts/desktop/AtlasDesktop-linux-x64/AtlasDesktop'
-      - name: Publish and exercise renderer with alternate FRAME backend
-        if: runner.os == 'Linux'
-        run: python3 .frame/*/eng/probe.py src/Atlas.Desktop AtlasDesktop 5188
       - name: Run packaged WebView2
         if: runner.os == 'Windows'
         timeout-minutes: 5

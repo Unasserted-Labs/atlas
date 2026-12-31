@@ -1,23 +1,23 @@
 using Atlas.Api.Continuity;
 using Atlas.Api.Hosting;
 
-if (args is ["init" or "rotate" or "store" or "attach" or "attachments" or "detach" or "--local-mcp", ..])
+if (args is ["migrate", ..]) { Environment.ExitCode = MigrationCommand.Run(args); return; }
+if (args is ["export-checkpoints", ..]) { Environment.ExitCode = CheckpointExport.Run(args); return; }
+LocalLaunchOptions launch;
+try { launch = LocalLaunchOptions.Parse(args); }
+catch (ArgumentException error)
 {
-    Environment.ExitCode = await Headless.RunAsync(args);
+    Console.Error.WriteLine(error.Message);
+    Environment.ExitCode = 2;
     return;
 }
-if (args is ["--codex-hook"] or ["--codex-hook", "--session", _])
+if (launch.ShowHelp)
 {
-    Environment.ExitCode = await CodexAdapter.RunAsync(args.Length == 3 ? args[2] : null);
+    Console.WriteLine(LocalAppHost.Help);
+    Console.WriteLine(MigrationCommand.Help);
+    Console.WriteLine(CheckpointExport.Help);
     return;
 }
-if (args is ["--project-mcp"] or ["--project-mcp", "--session", _])
-{
-    Environment.ExitCode = await ProjectMcpHost.RunAsync(args.Length == 3 ? new ProjectTransport(args[2]) : null);
-    return;
-}
-var launch = LocalLaunchOptions.Parse(args);
-if (launch.ShowHelp) { Console.WriteLine(LocalAppHost.Help); Console.WriteLine(Headless.Help); return; }
 await AtlasHost.Build(launch).RunAsync();
 
 public partial class Program { }

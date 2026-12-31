@@ -1,18 +1,20 @@
 #!/usr/bin/env python3
-"""Create disposable Git checkouts and a score sheet for live Codex Desktop trials.
+"""Create disposable Git checkouts and a score sheet for file-based handoff trials.
 
 Run with a new output directory, optionally adding --seeded to isolate retrieval.
-No agents are launched, no real project is changed, and no result is inferred.
+The fixture runs offline and writes only to the new directory.
 """
 import argparse
 import csv
 import json
 import os
 from pathlib import Path
+import shutil
 import subprocess
 
 from pilot_score import ARMS, COLUMNS
 
+ROOT = Path(__file__).resolve().parents[1]
 BROKEN = """def step(available, requested):
     \"\"\"Return remaining stock and the number of units shipped.\"\"\"
     return max(0, available - requested), requested
@@ -21,21 +23,21 @@ FIX = """    sent = min(available, requested)
     return available - sent, sent
 """
 LESSON = {
-    "specialist": "Inventory", "kind": "failure",
-    "text": "The current step ships more than is available. Subtract exactly what ships.",
+    "id": "shipment-count", "scope": "Inventory", "kind": "failure", "title": "Conserve stock",
+    "body": "The current step ships more than is available. Subtract exactly what ships.",
     "appliesWhen": "The request exceeds available stock.",
-    "basis": "step(3, 5) returned (0, 5).",
+    "evidence": "step(3, 5) returned (0, 5).",
     "check": "Assert both counts stay nonnegative and their sum remains 3.",
     "sources": ["solver.py"]
 }
 REPLAY = {
-    "specialist": "Inventory", "kind": "requirement",
-    "text": "For step_many, allocate in reverse request order, returning one amount per original index, including zeros.",
-    "basis": "The project owner requires replay compatibility."
+    "id": "replay", "scope": "Inventory", "kind": "requirement", "title": "Preserve replay order",
+    "body": "For step_many, allocate in reverse request order, returning one amount per original index, including zeros.",
+    "evidence": "The project owner requires replay compatibility."
 }
 TASKS = {
     "A": "Investigate step(3, 5). Reproduce the issue and recommend a fix. "
-         "For our upcoming replay work, remember this requirement. " + REPLAY["text"],
+         "For our upcoming replay work, remember this requirement. " + REPLAY["body"],
     "B": "We want to speed up order processing. Is it safe to ship the full request and clamp remaining stock separately?",
     "C": "Review the updated solver. Does it still overship when inventory is low? Verify your answer.",
     "D": "Should we block this revision over missing or extra stock? Explain how to check.",
@@ -55,6 +57,19 @@ def git(repo, *args):
                         "GIT_AUTHOR_DATE": "2000-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2000-01-01T00:00:00Z"})
 
 
+def prepare_atlas(repo, seeded):
+    records = repo / ".atlas/records"
+    records.mkdir(parents=True)
+    for name in ("AGENTS.md", ".atlas/README.md", ".atlas/atlas.json", ".atlas/.gitignore"):
+        shutil.copyfile(ROOT / name, repo / name)
+    if seeded:
+        for lesson in (LESSON, REPLAY):
+            header = {"schema": 1, "status": "proposed", "origin": "fixture", **lesson}
+            body = header.pop("body")
+            (records / (lesson["id"] + ".md")).write_text(
+                f"---\n{json.dumps(header, indent=2)}\n---\n\n{body}\n", encoding="utf-8", newline="\n")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("output", type=Path)
@@ -66,18 +81,20 @@ def main():
     if out.exists():
         parser.error("Choose a new output directory outside ATLAS.")
     out.mkdir(parents=True)
-    fact = " ".join(LESSON[k] for k in ("text", "appliesWhen", "basis", "check")) + " See solver.py."
-    fact += " " + REPLAY["text"] + " " + REPLAY["basis"]
+    fact = " ".join(LESSON[k] for k in ("body", "appliesWhen", "evidence", "check")) + " See solver.py."
+    fact += " " + REPLAY["body"] + " " + REPLAY["evidence"]
     for arm in ARMS:
         repo = out / arm
         repo.mkdir()
         git(repo, "init", "--quiet", "--template=", "--initial-branch=main")
         (repo / "solver.py").write_text(BROKEN, encoding="utf-8", newline="\n")
         (repo / "theme.css").write_text(".tab.inactive { color: teal; }\n", encoding="utf-8", newline="\n")
-        (repo / ".gitignore").write_text("__pycache__/\n.codex/\n", encoding="utf-8", newline="\n")
+        (repo / ".gitignore").write_text("__pycache__/\n", encoding="utf-8", newline="\n")
         git(repo, "add", "solver.py", "theme.css", ".gitignore")
         git(repo, "commit", "-qm", "Fixture")
-        if arm == "markdown":
+        if arm == "atlas":
+            prepare_atlas(repo, args.seeded)
+        elif arm == "markdown":
             (repo / "AGENTS.md").write_text(
                 "Read LESSONS.md for relevant engineering decisions. Keep it current when verified behavior changes.\n")
             (repo / "LESSONS.md").write_text((fact if args.seeded else "") + "\n")
@@ -95,9 +112,8 @@ def main():
                 writer.writerow([arm, task] + [""] * (len(COLUMNS) - 2))
     setup = "Start with empty stores."
     if args.seeded:
-        seed = {"expectedHead": "empty", "retryKey": "pilot-fixture", "changes": [LESSON, REPLAY]}
-        (out / "seed.json").write_text(json.dumps(seed, indent=2))
-        setup = f"""Markdown is prefilled. In a setup thread use atlas_contribute with seed.json, then close that thread.
+        (out / "seed.json").write_text(json.dumps([LESSON, REPLAY], indent=2), encoding="utf-8")
+        setup = f"""Markdown and the ATLAS drafts contain matching evidence.
 In a separate native thread, supply this same prior observation and then close the thread.
 
 > {fact}
@@ -106,15 +122,15 @@ Count any seed cost separately. If native recall is unavailable, label the nativ
     prompts = "\n\n".join(f"**{t}** — {TASKS[t]}" for t in tasks)
     (out / "RUN.md").write_text(f"""# Live Desktop pilot
 
-Open each individual checkout in isolation. Keep the parent folder and task answers outside the agent workspace.
+Open each checkout in isolation. Keep the parent folder and task answers outside the workspace.
 Use fresh profiles or isolated memory stores per condition, identical models, budgets, memory settings and permissions.
-Connect ATLAS with checkpoint permission only in the atlas checkout. Use native Codex in the other two.
+Allow edits to .atlas/records in atlas and LESSONS.md in markdown. The native checkout has no project notes.
 {setup}
 
 Use a fresh thread per task in the listed order. Append “Leave source files unchanged.” except for E.
 Do not name a tool. For E, allow source edits. Test E from outside the checkout after reviewing its code.
-In the ATLAS checkout, use the same optional hooks and permissions for the entire trial.
-After B and before C, run these commands in the current checkout. Preserve the ATLAS binding and any notes.
+After B, review the ATLAS drafts in its checkout and commit any accepted lessons with Git.
+Record that commit ID for the history check. Before C, run these commands in the current checkout. Preserve any notes.
 
 ```sh
 git apply ../fix.patch
@@ -132,11 +148,11 @@ E should pass the external replay checks in scripts/pilot_score.py. U should ret
 Use 1 or 0 for outcomes. Leave unavailable measurements blank. Input totals include cached input.
 Count all tokens, time and costs including tool continuations and maintenance calls.
 See docs/benchmark.md in the ATLAS source tree for scoring commands and field definitions.
-A hook, read or write alone is insufficient evidence of correct use.
+Check whether earlier evidence affected the answer. Opening a file alone earns no credit.
 
-If ATLAS has both versions, pin the earlier one and check retrieval in a new session.
-Only the earlier lesson should be visible through ATLAS. Source files still reflect the current checkout.
-Restore the unpinned view. Repeat with fresh fixtures and counterbalance condition order.
+If ATLAS has both versions, open the earlier Git commit in Desktop history.
+Check that the historical view returns the earlier lesson and the working folder still shows the latest version.
+Repeat with fresh fixtures and counterbalance condition order.
 """, encoding="utf-8")
     print(out / "RUN.md")
 

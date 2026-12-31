@@ -133,7 +133,7 @@ public sealed class StoreTests : IDisposable
         foreach (var lesson in new[] {
             Example with { Id = "../escape" }, Example with { Kind = "log" }, Example with { Id = "con" },
             Example with { Origin = "bad origin" }, Example with { Title = "two\nlines" }, Example with { Key = null },
-            Example with { EventId = "Bad!" }, Example with { Body = new string('x', 4097) },
+            Example with { EventId = "Bad!" }, Example with { Body = new string('x', 32001) },
             Example with { Evidence = "password=hidden" }, Example with { Path = "case\nnotes" },
             Example with { Path = @"C:\tmp" }, Example with { Path = new string('p', 513) },
             Example with { Body = "My machine at /home/me" }, Example with { Revision = "password=hidden" },

@@ -14,20 +14,23 @@ public sealed class ContributionTests : IDisposable
     }
 
     [Fact]
-    public void Review_is_explicit_and_past_authority_cannot_be_replayed()
+    public void Drafts_require_a_version_to_update_and_review_preserves_legacy_metadata()
     {
         var proposal = changes.Contribute(sample);
-        Assert.Equal(proposal, changes.Contribute(sample));
+        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample));
+        var update = sample with { Body = "Only when offline." };
+        var amended = changes.Contribute(update, Store.Version(proposal));
+        Assert.Equal(sample.EventId, amended.EventId);
+        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample, Store.Version(proposal)));
+        Assert.Throws<InvalidDataException>(() => changes.Review("storage", "accepted", Store.Version(proposal)));
         Assert.Empty(new Query(root).Context("", 1000));
         Assert.Throws<InvalidDataException>(() => changes.Contribute(sample with { Status = "accepted" }));
-        var accepted = changes.Review("storage", "accepted", Store.Version(proposal));
-        Assert.Contains("temporary", new Query(root).Context("", 1000));
-        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample));
-        Assert.Throws<InvalidDataException>(() => changes.Review("storage", "challenged", Store.Version(proposal)));
-        var update = sample with { Body = "Only when offline.", EventId = "meeting-2" };
-        Assert.Throws<InvalidDataException>(() => changes.Contribute(update, Store.Version(accepted)));
-        var revised = changes.Contribute(update, Store.Version(accepted), accept: true);
-        var retired = changes.Review("storage", "superseded", Store.Version(revised));
+        var accepted = changes.Review("storage", "accepted", Store.Version(amended));
+        Assert.Contains(update.Body, new Query(root).Context("", 1000));
+        Assert.Equal(sample.EventId, accepted.EventId);
+        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample, Store.Version(accepted)));
+        Assert.Throws<InvalidDataException>(() => changes.Review("storage", "challenged", Store.Version(amended)));
+        var retired = changes.Review("storage", "superseded", Store.Version(accepted));
         Assert.Throws<InvalidDataException>(() => changes.Review("storage", "accepted", Store.Version(retired)));
         Assert.Equal("archived", changes.Review("storage", "archived", Store.Version(retired)).Status);
     }
@@ -36,12 +39,11 @@ public sealed class ContributionTests : IDisposable
     public void Conflicts_stay_blocked_until_explicit_review_even_if_one_file_is_locked()
     {
         var one = sample with { Key = "disk", Choice = "no" };
-        changes.Contribute(one, accept: true);
-        changes.Contribute(one with { Id = "backup", Choice = "yes", Body = "Persist." }, accept: true);
-        Assert.Equal(2, changes.Reconcile(false).Count);
-        Assert.All(new Store(root).ReadAll(), x => Assert.Equal("accepted", x.Status));
+        var store = new Store(root);
+        store.Save(one with { Status = "accepted" });
+        store.Save(one with { Id = "backup", Choice = "yes", Body = "Persist.", Status = "accepted" });
         File.WriteAllText(Path.Join(root, ".atlas", "records", "storage.md.lock"), "");
-        Assert.Equal(2, changes.Reconcile(true).Count);
+        Assert.Equal(2, new Query(root).Verify().Count);
         Assert.All(new Store(root).ReadAll(), x => Assert.Equal("accepted", x.Status));
         var brief = new Query(root).Context("", 1024);
         Assert.Contains("conflict", brief);

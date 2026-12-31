@@ -2,21 +2,25 @@
 
 ATLAS keeps decisions, procedures and the evidence behind them available to the next person or AI. A specialist can cover a business process, a design practice, a product or a codebase.
 
-## Start with a folder
+## Start with files and Git
 
-In [Desktop or the browser](#install), choose **Open folder** and select a trusted folder or its `.atlas` directory. If the store is missing, review the prompt and choose **Initialize .atlas**. From a terminal, [install the CLI](docs/portable.md#install-the-cli) and run `atlas init` in the folder instead.
+ATLAS is a convention for keeping expertise in Markdown. A project’s ordinary Git commits are its timeline. An assistant with file access can read and propose changes without running Desktop, installing the CLI or connecting a service.
 
-ATLAS uses one Git-backed `.atlas/` store for every subject. It reuses the containing Git working tree. If there is none, it creates a local repository and makes an initial commit of store metadata. Existing branches, staged changes and unrelated files stay untouched.
+1. Create `.atlas/` at the root of the project. Copy the [guide](.atlas/README.md), [manifest](.atlas/atlas.json) and [ignore rules](.atlas/.gitignore) into it. Leave this project’s own records behind.
+2. Add the [short discovery block](AGENTS.md) to your project’s existing agent instructions, such as `AGENTS.md`. Keep the rest of the file intact. This is how an assistant that reads those instructions finds the guide.
+3. Use your existing Git repository. For a standalone folder with no containing repository, run `git init` once at the project root. Keep `.atlas/` an ordinary directory. Review and commit the files with your work.
 
-By default, initialization adds a short pointer to `AGENTS.md` and an existing root `CLAUDE.md`. Use `--no-guide` to leave host files alone. Review and commit the guides with the store. A compatible assistant can then discover it on an ordinary task, investigate relevant history when empty and leave short proposals as decisions change. The working AI does this work. Initialization runs no model, captures no chats and grants no new permissions.
+To prepare a clean starter from a checkout of this branch, run the following in ATLAS and extract the ZIP **outside** the destination project first. Merge existing agent instructions by hand.
 
-Use `atlas history` for the store timeline, `atlas history ID` for a single lesson or `atlas context --at REV` for a committed snapshot. People and AIs can read and edit the Markdown files directly without Desktop or the CLI. Review and commit lesson changes with Git.
+```sh
+git archive --format=zip -o ../Atlas-Starter.zip HEAD -- AGENTS.md .atlas/README.md .atlas/atlas.json .atlas/.gitignore
+```
 
-For software work, `atlas git context` optionally checks linked source files. Hooks and TRX test imports are also opt-in. None of them is needed for the store's own history.
+Look at [an example decision](.atlas/records/conflicts-before-ranking.md). Follow changes with `git log -p -- .atlas/records/conflicts-before-ranking.md` or see the whole timeline with `git log -- .atlas`. Drafts remain ordinary edits until you commit them. ATLAS never needs an inner repository or a submodule.
 
-[Build the CLI and use adapters](docs/portable.md) · [Blind FRAME handoffs](scripts/project006/README.md) · [Chronological FRAME replay](scripts/project005/README.md)
+**Optional tools** can save some typing. [Desktop](docs/desktop.md) can initialize a folder, review proposals and compare commits. The [CLI](docs/portable.md) offers `atlas init`, `atlas verify` and dependency maintenance. Both initializers reuse a containing checkout and create a metadata commit only when starting a new repository. In existing checkouts both leave staging and committing to you.
 
-This repository uses the same [guide](.atlas/README.md) and [records](.atlas/records) you get by following that workflow. Try `atlas context --task "search conflicts"` here, or simply open [the retrieval lesson](.atlas/records/conflicts-before-ranking.md).
+[Blind FRAME handoffs](scripts/project006/README.md) · [Chronological FRAME replay](scripts/project005/README.md)
 
 ## Work with your AI
 
@@ -25,30 +29,33 @@ This repository uses the same [guide](.atlas/README.md) and [records](.atlas/rec
 3. **Refresh** to see external changes. Check the evidence and choose **Review**. Acceptance updates the Markdown file. Commit it with Git to add it to **Timeline**. Select an earlier commit and **Compare to current** to see what changed.
 4. Open another folder or use **Switch folder**. Forgetting a folder removes only its shortcut on this device.
 
-## Install
+## Install optional tools
 
-Download **v0.5.0-beta.1** for Windows or Linux. Both app packages include Git and the .NET runtime. Anyone who can read the files can use existing records without installing ATLAS.
+This branch is the **v0.6.0-preview.1 source**. [Build Desktop or the standalone host](docs/desktop.md#develop-from-source) or [build the CLI](docs/portable.md#build-the-cli). The [older releases](https://github.com/Unasserted-Labs/atlas/releases) predate this folder workflow.
 
-| Package | Windows x64 | Linux x64 |
-| --- | --- | --- |
-| **Desktop** · includes folder picker | [Download ZIP](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/AtlasDesktop-win-x64.zip) | [Download tar.gz](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/AtlasDesktop-linux-x64.tar.gz) |
-| **Standalone** · browser UI or direct MCP | [Download ZIP](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/Atlas-win-x64.zip) | [Download tar.gz](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/Atlas-linux-x64.tar.gz) |
+## Share a specialist
 
-[v0.5.0-beta.1 release notes](https://github.com/Unasserted-Labs/atlas/releases/tag/v0.5.0-beta.1) · [SHA-256 checksums](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/SHA256SUMS.txt) · [All releases](https://github.com/Unasserted-Labs/atlas/releases)
+Group lessons in **Specialists**. A lesson can belong to multiple groups. A linked correction keeps the original evidence discoverable. Use **Consult** to give ATLAS the facts that affect a recommendation. When two accepted choices disagree or a required fact is missing, check the warning before relying on either.
 
-Extract the whole archive and keep its files together.
+For another folder’s expertise, use **Pin dependency** or run these commands in a consumer folder after reviewing the publisher’s commit.
 
-- **Desktop** — Run `AtlasDesktop.exe` on Windows or `./AtlasDesktop-linux-x64/AtlasDesktop` on Linux. [Desktop requirements](docs/desktop.md) include WebView2 on Windows or GTK 3, WebKitGTK 4.1 and libnotify on Linux.
-- **Standalone** — Run `Atlas.exe` on Windows or `./Atlas` on Linux to open the browser UI. Keep the `atlas-git` folder beside the executable.
-- **Optional CLI** — [Download Atlas-CLI.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.5.0-beta.1/Atlas-CLI.zip) and [install one tool](docs/portable.md#install-the-cli) with the .NET 10 SDK. Keep the tool path separate from the standalone launcher.
+```sh
+atlas dependency add frame ../reviewed-frame HEAD
+atlas verify
+atlas dependency list
+```
 
-## Upgrading and private projects
+The copy in `.atlas/dependencies/frame.md` travels with Git and works offline. Updates are explicit. See [the FRAME walkthrough](specialists/frame/README.md) for a real example. Only share material you have permission to redistribute.
 
-Desktop now opens the files in your chosen folder. Existing private projects, attachments and Codex connections are available under **Legacy library**. Their checkpoints live in a separate private Git repository. They do not sync with the folder. ATLAS leaves private data and permissions in place. If you want to share a decision, review the evidence and copy only the intended information into a proposal.
+## Upgrading a preview
 
-- To use the private MCP tools, open **Legacy library** and follow the [Codex Desktop guide](docs/project-continuity.md) or use [direct MCP setup](docs/headless.md). Restart the client if you change the executable path.
-- To consult [FRAME](specialists/frame/README.md) or another trusted snapshot in the library, [attach expertise](docs/attachments.md) and [consult with known facts](docs/project-mcp.md#consulting-multiple-stores).
-- [Back up a private project](docs/portability.md) before removing it. **Remove project** deletes managed expertise. **Forget folder** only removes a bookmark.
+The assistant works within its existing file permissions. There is no ATLAS agent service, MCP server, managed Codex setup or hook installation. Disable legacy integrations in the old client before switching. The new build leaves your existing settings and hooks alone. See [upgrade and backup](docs/portability.md#upgrade-older-installations).
+
+Earlier preview users should [export local checkpoints](docs/checkpoint-export.md) before discarding a checkout. A normal clone omits those refs. Use [ordinary branches and worktrees](docs/worktrees.md) for parallel work.
+
+## Upgrading from v0.5
+
+Existing Markdown stores open directly. Use [the migration guide](docs/migration.md) for a private v0.5 library. Preview first, convert into a new private folder and review the migrated proposals. Originals are preserved.
 
 Git history can retain earlier text. Keep credentials and private details out of shared records. Your assistant may send the context it reads to its provider.
 
@@ -56,4 +63,4 @@ Git history can retain earlier text. Keep credentials and private details out of
 
 The [handoff benchmark](docs/benchmark.md) compares ATLAS with fresh coding sessions and maintained Markdown. The initial pilot is too small to establish time or token savings.
 
-[Build from source](docs/desktop.md) · [Hook events](docs/adapters.md) · [License and Commons Clause](LICENSE)
+[Build from source](docs/desktop.md) · [Backup and sharing](docs/portability.md) · [License and Commons Clause](LICENSE)

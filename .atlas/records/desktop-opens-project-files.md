@@ -4,8 +4,8 @@
   "id": "desktop-opens-project-files",
   "kind": "decision",
   "scope": "ATLAS Desktop",
-  "title": "Open the same lessons a fresh assistant sees",
-  "evidence": "5c09324 README.md described the former private default. tests/Atlas.Browser/folders.spec.ts exercises an external edit, stale review and history. tests/Atlas.Api.Tests/FolderOwnerTests.cs checks folder boundaries.",
+  "title": "People and assistants edit the same Git-backed folder",
+  "evidence": "717c002 is the v0.5 baseline. cd97570 removes the private writer after comparison. PR #40 retires connections. See tests/Atlas.Api.Tests/UnifiedFolderTests.cs, tests/Atlas.Api.Tests/CheckpointExportTests.cs and docs/portable.md.",
   "origin": "review",
   "status": "proposed",
   "key": "desktop-default",
@@ -13,4 +13,6 @@
 }
 ---
 
-A private default can hide useful decisions from the next person or assistant who opens the folder. Read and review the working .atlas files directly and use their Git history. Keep only private shortcuts for these folders. Forgetting a shortcut must preserve the files. Keep legacy checkpoints and MCP grants accessible separately because silently publishing private notes or permissions into a shared folder would violate the owner's expectations.
+A private library hid decisions from the next contributor. In v0.6 the earlier separation described in portable-git-history applies only to old installations. Desktop opens the working files directly. Assistants can read the guide and propose Markdown edits using the file access they already have. No separate service or provider configuration is needed. The optional CLI initializes and validates stores and maintains dependency pins. Review proposals before relying on them.
+
+Use ordinary Git commits as the only timeline. Private refs made reads write objects and left history behind on clone. Never stage work or create a second history on refresh. Preserve preview refs in place and offer export to a private archive. Convert v0.5 libraries only into a new private folder after preview. A prior grant for private notes is no authority to publish them.

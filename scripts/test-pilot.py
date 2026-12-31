@@ -24,8 +24,16 @@ class PilotTests(unittest.TestCase):
     def test_seeded_replay(self):
         root = self.fixture("--seeded")
         seed = json.loads((root / "seed.json").read_text())
-        for change in seed["changes"]:
-            self.assertIn(change["text"], (root / "markdown/LESSONS.md").read_text())
+        for lesson in seed:
+            path = root / "atlas/.atlas/records" / (lesson["id"] + ".md")
+            start, header, body = path.read_text(encoding="utf-8").split("---\n", 2)
+            self.assertEqual(start, "")
+            fields = json.loads(header)
+            self.assertEqual(fields.pop("status"), "proposed")
+            self.assertEqual(fields.pop("schema"), 1)
+            self.assertEqual(fields.pop("origin"), "fixture")
+            self.assertEqual({**fields, "body": body.strip()}, lesson)
+            self.assertIn(lesson["body"], (root / "markdown/LESSONS.md").read_text())
         self.assertFalse((root / "native/LESSONS.md").exists())
         self.assertEqual(report(root)["tasks"], list("BCDEU"))
         solver = root / "native/solver.py"
@@ -45,6 +53,11 @@ def step_many(left, req):
 
     def test_summary(self):
         root = self.fixture()
+        self.assertTrue((root / "atlas/AGENTS.md").is_file())
+        self.assertTrue((root / "atlas/.atlas/atlas.json").is_file())
+        self.assertFalse(list((root / "atlas/.atlas/records").iterdir()))
+        for condition in ("native", "markdown"):
+            self.assertFalse((root / condition / ".atlas").exists())
         blank = report(root)
         self.assertEqual(blank["tasks"], list("ABCDEU"))
         self.assertIsNone(blank["totals"]["native"]["input tokens"])

@@ -35,7 +35,7 @@
 .folder-list span {flex:1}
 .folder-list small {display:block;font-weight:400}
 .folder-toolbar {background:var(--soft);min-height:53px;flex-wrap:wrap}
-.folder-toolbar nav {margin-right:auto;gap:6px;align-self:stretch}
+.folder-toolbar nav {flex-wrap:wrap;margin-right:auto;gap:6px;align-self:stretch}
 .folder-toolbar nav button {border-bottom-width:2px;border-radius:0;color:var(--dim);align-self:stretch;font-size:14px}
 .folder-toolbar [aria-current] {border-bottom-color:var(--accent);color:var(--fg);font-weight:600}
 .folder-toolbar button.secondary,.record-paper button,.record-tools button.primary {padding:6px 10px}
@@ -128,4 +128,16 @@
   .record-change {grid-template-columns:minmax(0,1fr)}
   .record-paper .sp-actions small {margin-right:0}
   .folder-start.paper {margin-top:10px}
+}
+
+.folder-history h1 + p,.folder-history .section-heading + p {margin:14px 0 24px}
+.catalog-row {border-top:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:16px 0;gap:20px}
+.catalog-row h2 {font:500 23px/1.25 var(--serif)}
+.catalog-row p {white-space:pre-wrap;margin:7px 0}
+.specialist-options {max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:6px}
+.specialist-options label {padding:5px 0}
+.proposal details .proposal-pair {margin-bottom:12px}
+.folder-history section {max-width:100%}
+@media(max-width:920px) {
+  .folder-toolbar>small:not(.folder-at) {display:none}
 }

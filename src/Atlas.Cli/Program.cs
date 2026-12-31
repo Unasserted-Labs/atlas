@@ -10,149 +10,76 @@ var json = new JsonSerializerOptions(JsonSerializerDefaults.Strict)
     PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
     DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull
 };
+void Print(object data) => Console.WriteLine(JsonSerializer.Serialize(data, json));
+
 try
 {
-    return Run(args);
-}
-catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
-    or ArgumentException or InvalidOperationException or JsonException or NotSupportedException)
-{
-    Console.Error.WriteLine(error is JsonException ? "Invalid JSON. Check the fields, casing and types." : error.Message);
-    return 2;
-}
-
-int Run(string[] argv)
-{
-    if (argv is ["--version"])
+    if (args is ["--version"])
     {
         var version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>();
         Console.WriteLine(version!.InformationalVersion.Split('+')[0]);
         return 0;
     }
     var root = Directory.GetCurrentDirectory();
-    if (argv is ["--root", var path, .. var rest])
+    if (args is ["--root", var path, .. var rest])
     {
         root = Path.GetFullPath(path);
-        argv = rest;
+        args = rest;
     }
-    var adapters = Adapters.Select(root, ref argv, Print);
-    if (adapters == null) return 0;
-    var changes = new Contributions(root, sources: adapters.Sources);
-    var query = new Query(root, sources: adapters.Sources);
-    var events = new Events(root);
-    T Input<T>() where T : class
+    var store = new Store(root);
+    switch (args)
     {
-        var data = new char[65537];
-        var length = Console.In.ReadBlock(data, 0, data.Length);
-        if (length == data.Length) throw new InvalidDataException("Input exceeds 64 Ki characters.");
-        return JsonSerializer.Deserialize<T>(data.AsSpan(0, length), json)
-            ?? throw new InvalidDataException("Provide a JSON object on stdin.");
-    }
-    void Print(object data) => Console.WriteLine(JsonSerializer.Serialize(data, json));
-    void Receipt(Lesson l) => Print(new { lesson = l, version = Store.Version(l) });
-    if (argv is [] or ["--help"] or ["help"])
-    {
-        Console.WriteLine("""
-            atlas [--root DIRECTORY] COMMAND          (current directory by default)
-            init [--guide AGENTS.md|CLAUDE.md | --no-guide]
-                Create .atlas and create or reuse local Git history. By default, add instructions
-                to AGENTS.md and an existing CLAUDE.md. Select one guide or skip both.
-            agent                                    one normalized host event on stdin
-            context [--task TEXT] [--budget BYTES]
-            search TERM | inspect ID | history [ID]
-            Add --at REV last to context, search, inspect, audit or verify for a committed snapshot.
-            contribute [--accept]                    read a JSON proposal from stdin
-            amend VERSION [--accept]                 replace by ID from stdin
-            review ID STATUS VERSION                 explicitly set a new state
-            verify | audit | reconcile [--apply]
-            observe KIND ID | pending | checkpoint | ack ID
-            Use a trusted folder. Only a new repository gets an initial metadata commit.
-            Review and commit subsequent edits with Git. Changes stay local.
-            """);
-        Adapters.Help();
-        return 0;
-    }
-    switch (argv)
-    {
-        case ["init"] or ["init", "--no-guide"] or ["init", "--guide", "AGENTS.md" or "CLAUDE.md"]:
-            var guide = argv.Length == 3 ? argv[2] : null;
-            string[] guides = guide != null ? [guide] : argv.Length == 1 ? Guidance.DefaultGuides(root) : [];
-            var state = Guidance.Initialize(root, guides, guide == null);
-            Print(new { schema = 1, state.History, state.InitialCommit, state.Warning, guide, guides });
+        case [] or ["--help"] or ["help"]:
+            Console.WriteLine("""
+                atlas [--root DIRECTORY] COMMAND          (current directory by default)
+                init [--no-guide]
+                    Create .atlas and add discovery instructions to AGENTS.md unless skipped.
+                    Reuse a containing checkout or start Git history with a metadata-only commit.
+                verify [--at REV]
+                    Validate the store and report findings as JSON. Check evidence by hand.
+                dependency list [--at REV]
+                dependency add ALIAS DIRECTORY REV [SPECIALIST_ID]
+                dependency update ALIAS DIRECTORY REV [SPECIALIST_ID] [--expect DIGEST]
+                dependency remove ALIAS [--expect DIGEST]
+                    Copy reviewed lessons from a local Git checkout. Without a specialist ID,
+                    add copies all specialists and update keeps the current selection.
+                    Review the Markdown and commit changes with Git.
+                """);
             return 0;
-        case ["agent"]:
-            Print(Input<AgentEvent>().Handle(query, changes, events));
+        case ["init"] or ["init", "--no-guide"]:
+            var includeGuide = args.Length == 1;
+            var state = Guidance.Initialize(root, includeGuide);
+            string[] guides = includeGuide ? ["AGENTS.md"] : [];
+            Print(new { schema = 1, state.History, state.InitialCommit, state.Warning, guides });
             return 0;
-        case ["observe", var kind, var key]:
-            Print(events.Observe(kind, key));
-            return 0;
-        case ["pending"]:
-            Print(events.Pending());
-            return 0;
-        case ["checkpoint"]:
-            var pending = events.Pending();
-            Print(new { pending, instruction = pending.Count > 0 ? Guidance.Checkpoint : null });
-            return 0;
-        case ["ack", var signal]:
-            events.Acknowledge(signal);
-            return 0;
-        case ["contribute"] or ["contribute", "--accept"] or ["amend", _] or ["amend", _, "--accept"]:
-            var input = Input<Lesson>();
-            Receipt(changes.Contribute(input, argv[0] == "amend" ? argv[1] : null,
-                argv.Length == (argv[0] == "amend" ? 3 : 2)));
-            return 0;
-        case ["review", var id, var status, var version]:
-            Receipt(changes.Review(id, status, version));
-            return 0;
-        case ["history"]:
-            Console.Write(new GitHistory(root).StoreHistory());
-            return 0;
-        case ["history", var topic]:
-            Console.Write(query.History(topic));
-            return 0;
-        case ["reconcile"] or ["reconcile", "--apply"]:
-            var findings = changes.Reconcile(argv.Length == 2);
-            Print(findings);
-            return 0;
-    }
-
-    string? at = null;
-    if (argv is [.. var command, "--at", var rev])
-    {
-        at = rev;
-        argv = command;
-    }
-    switch (argv)
-    {
-        case ["context", .. var flags]:
-            string? task = null;
-            int? budget = null;
-            while (flags is [var flag, var value, .. var tail])
-            {
-                if (flag == "--task" && task == null) task = value;
-                else if (flag == "--budget" && budget == null && int.TryParse(value, out var size) && size >= 0) budget = size;
-                else return Usage();
-                flags = tail;
-            }
-            if (flags.Length != 0) return Usage();
-            Console.Write(query.Context(task ?? "", budget ?? 4096, at));
-            return 0;
-        case ["inspect", var name]:
-            Receipt(query.All(at).SingleOrDefault(l => l.Id == name) ?? throw new InvalidDataException("Unknown record."));
-            return 0;
-        case ["search", var term]:
-            Print(query.Search(term, at));
-            return 0;
-        case ["verify"] or ["audit"]:
-            var issues = argv[0] == "verify" ? query.Verify(at) : query.Audit(at);
+        case ["verify"] or ["verify", "--at", _]:
+            var issues = new Query(root).Verify(args.Length == 3 ? args[2] : null);
             Print(issues);
-            return argv[0] == "verify" && issues.Count > 0 ? 1 : 0;
-        default: return Usage();
+            return issues.Count == 0 ? 0 : 1;
+        case ["dependency", "list"] or ["dependency", "list", "--at", _]:
+            Print(new Query(root).Dependencies(args.Length == 4 ? args[3] : null));
+            return 0;
+        case ["dependency", "add" or "update" or "remove", var alias, .. var options]:
+            string? expected = null;
+            if (args[1] != "add" && options is [.. var prefix, "--expect", var digest])
+            {
+                options = prefix;
+                expected = digest;
+            }
+            if (args[1] == "remove" && options.Length == 0)
+                store.RemoveDependency(alias, expected);
+            else if (args[1] != "remove" && options.Length is 2 or 3)
+                Print(store.AddDependency(alias, options[0], options[1],
+                    options.Length == 3 ? options[2] : null, args[1] == "update", expected));
+            else break;
+            return 0;
     }
-}
-
-static int Usage()
-{
     Console.Error.WriteLine("Unknown command or options. Run atlas --help.");
+    return 2;
+}
+catch (Exception error) when (error is IOException or UnauthorizedAccessException or InvalidDataException
+    or ArgumentException or InvalidOperationException or JsonException or NotSupportedException)
+{
+    Console.Error.WriteLine(error is JsonException ? "Invalid JSON. Check the fields, casing and types." : error.Message);
     return 2;
 }

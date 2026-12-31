@@ -1,13 +1,30 @@
-# Back up and share a managed ATLAS library
+# Back up and share a Git-backed ATLAS folder
 
-This guide covers **Legacy library**. For the default folder workspace see [using .atlas files](desktop.md#working-with-project-knowledge).
+A copy of `.atlas/` carries the current expertise. A Git clone carries the committed timeline too. Desktop, assistants and ordinary editors read the same working files.
 
-For a project’s own `.atlas/` folder, [commit the Markdown and clone the project](portable.md#save-and-revisit-a-decision). The steps below cover the independent library used by registered clients.
+## Choose what to share
 
-The managed bare Git repository contains readable `specialists/<id>.json`, `lessons/<id>.json` and `checkpoint.json` files. Each substantive checkpoint advances one branch by one commit. If the selected folder is a Git checkout root, the checkpoint can also record its source revision. An ATLAS pin refers to an **expertise commit**, which may describe a different code revision from your current checkout. Working tree cleanliness is unknown. Recheck conditions, source changes and missing evidence.
+| Material | Where it lives | What a normal project clone receives |
+| --- | --- | --- |
+| Records and specialist definitions | `.atlas/records/*.md` and `.atlas/specialists/*.json` | The committed versions, including any committed drafts |
+| Pinned dependencies | `.atlas/dependencies/*.md` | The committed read-only copies with their source commits and digests |
+| Store metadata and instructions | `.atlas/atlas.json`, the store guide and ignore rules, and project instruction files | Tracked versions |
+| Folder bookmarks | Private local ATLAS data | Each recipient opens their own folder |
 
-1. Copy the repository path under **Project settings**. For a full local copy with every branch, use a local Git CLI to run `git clone --bare --no-local "<repository path>" my-expertise.git`.
-2. Choose **Add project** for a different project folder and supply the absolute path to your trusted copy. ATLAS copies local branches into an independent repository and issues a fresh token. A regular clone supplies its local branches only. Import requires a nonempty main branch.
-3. Review the findings before reuse. The clone carries references to source files, not their contents. It does not establish a sync relationship. Use ATLAS for writes. Arbitrary edits and Git merges can invalidate lesson relationships.
+## Share the working folder
 
-Credentials, host state, grant permissions and retry receipts stay outside history. The search index rebuilds from the pinned Git tree. Review all revisions before sharing. A correction leaves earlier text in Git. Removing a project deletes its managed data. Back it up first.
+1. Review `.atlas/` and any changes to `AGENTS.md`. Check proposals and pinned copies even if context withholds their advice. Keep secrets, personal paths, transcripts, logs and machine-specific settings private.
+2. Use `git status --short` to find new files alongside `git diff -- .atlas` and `git diff --cached -- .atlas`. Commit intended changes with your normal Git workflow. Review corrections together with their source records, specialist memberships and evidence. Saving or accepting a lesson leaves it in the working tree until you commit it.
+3. In a fresh clone, inspect `.atlas/README.md` and check `git log -- .atlas`. In Desktop, **Timeline** shows commits and **Records** shows working files. Recheck linked evidence against this checkout.
+
+To work on an independent copy, clone the project or [add a worktree](worktrees.md). To share one reviewed specialist, publish a dedicated checkout or [pin a dependency](portable.md#pin-a-dependency). Pinning copies readable material into the receiving project. Removing a dependency leaves previous commits in history.
+
+## Back up local work
+
+Preserve uncommitted files separately from Git history. Include the common repository when backing up linked worktrees. **Forget folder** removes a local shortcut and leaves every working file and commit in place.
+
+## Upgrade older installations
+
+1. Back up private data and uncommitted work. Use your earlier build to remove any ATLAS-managed Codex setup. Check old client settings, project configuration and manually installed hooks. Remove only entries you recognize as belonging to ATLAS. Stop earlier services.
+2. Preserve [preview checkpoints](checkpoint-export.md) from each original checkout. For a private v0.5 library, [preview conversion](migration.md) before publishing a new private copy.
+3. Open the folder directly. Current tools leave legacy credentials, local settings and existing hooks untouched. Check local and nested configuration files before staging, particularly when creating Git history in an existing directory. Use explicit paths and inspect `git diff --cached` before committing.

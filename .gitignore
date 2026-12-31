@@ -37,6 +37,7 @@
 **/connections.json
 **/atlas-specialists*.json
 
-# Per-checkout credentials, private receipts and the managed expertise repositories
+# Per-folder credentials, private receipts and old private exports
 **/expertise/projects/
 **/expertise/host.lock
+**/expertise/connections/
