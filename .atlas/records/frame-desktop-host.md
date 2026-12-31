@@ -7,7 +7,7 @@
   "title": "Use FRAME to host the same web interface on the desktop",
   "evidence": "Owner discussion of UI reuse and Electron overhead, December 2026. PRs #35 and #38. Compare 5a22457 with 94aca99 in docs/measurements/README.md. See 07221f3 src/Atlas.Desktop/Atlas.Desktop.csproj and scripts/smoke-desktop.py.",
   "origin": "review",
-  "status": "proposed",
+  "status": "accepted",
   "key": "desktop-host",
   "choice": "Host the shared web UI in FRAME",
   "limitations": "Two launches per shell on one Linux runner, before the current tray implementation. No universal startup or CPU claim."

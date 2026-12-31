@@ -7,7 +7,7 @@
   "title": "Keep the CLI optional and limited to maintenance",
   "evidence": "Owner CLI scope in PR #40. cc6a67f previously split adapters. a05f11a removed both adapter packages and the second CLI variant. See 07221f3 src/Atlas.Cli/Program.cs and tests/Atlas.Portable.Tests/cli_smoke.py.",
   "origin": "review",
-  "status": "proposed",
+  "status": "accepted",
   "key": "cli-scope",
   "choice": "Initialization, validation and dependency maintenance only"
 }

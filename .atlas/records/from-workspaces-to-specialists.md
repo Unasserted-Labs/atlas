@@ -7,7 +7,7 @@
   "title": "Why work moved out of the research workspace",
   "evidence": "Owner discussions on reusing expertise with different models and passing on project judgment. 920c94e and c06b065 show research campaigns. PRs #24 (9ed43c9) and #28 (91d472e) narrowed the work. Projects 005 and 006 moved the handoff into ordinary files.",
   "origin": "interview",
-  "status": "proposed"
+  "status": "accepted"
 }
 ---
 

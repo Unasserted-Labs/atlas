@@ -7,7 +7,7 @@
   "title": "Why MCP, Codex setup, agent connections and hooks were removed",
   "evidence": "Owner simplification request in PR #40. d7a5b7d introduced headless tools, 4153d7b installed callbacks and 484b850 protected settings. a05f11a removed the agent listener and integrations. See 07221f3 AGENTS.md and docs/portability.md.",
   "origin": "review",
-  "status": "proposed",
+  "status": "accepted",
   "key": "assistant-access",
   "choice": "Use the existing file permissions of the working assistant"
 }

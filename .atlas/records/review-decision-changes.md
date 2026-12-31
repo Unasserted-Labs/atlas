@@ -7,7 +7,7 @@
   "title": "Review the decision behind a change while its reason is available",
   "evidence": "Project 007 audit of 07221f3. 40cb329 created three approved lessons. b2bc7e3 and 75445f8 added two drafts. e14fd9b, f78a8bf and a05f11a kept editing those drafts. Compare .atlas/README.md with src/Atlas.Portable/Query.cs.",
   "origin": "review",
-  "status": "proposed",
+  "status": "accepted",
   "check": "Hand the files to a new reader. Can they explain the tradeoff, spot the exception and tell a proposal from approved guidance?"
 }
 ---

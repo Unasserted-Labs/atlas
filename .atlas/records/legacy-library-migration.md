@@ -7,7 +7,7 @@
   "title": "Convert a private v0.5 library without publishing its history",
   "evidence": "Owner required migration and parity before removal. 04bf339 introduced preview, cd97570 retired the writer and e14fd9b preserved translated pins. See 07221f3 docs/migration.md and docs/portability.md.",
   "origin": "review",
-  "status": "proposed"
+  "status": "accepted"
 }
 ---
 

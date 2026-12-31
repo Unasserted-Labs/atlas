@@ -7,7 +7,7 @@
   "title": "Ship the starter without the publisher’s expertise",
   "evidence": "v0.6.0-beta.1 release review, scripts/release-beta.sh and README.md. A local trial with a tracked sample record produced only the four intended files.",
   "origin": "review",
-  "status": "proposed",
+  "status": "accepted",
   "check": "List the non-directory ZIP entries and compare each with its Git blob at the release tag. Try setup in a project with existing agent instructions."
 }
 ---

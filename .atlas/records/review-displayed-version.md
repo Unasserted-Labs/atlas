@@ -7,7 +7,7 @@
   "title": "Approval belongs to the version a person read",
   "evidence": "Project 007 independent handoff exposed missing review guidance. See 07221f3 docs/desktop.md, src/Atlas.Portable/Contributions.cs, src/Atlas.Portable/Store.cs and tests/Atlas.Api.Tests/FolderOwnerTests.cs.",
   "origin": "review",
-  "status": "proposed",
+  "status": "accepted",
   "check": "Edit one of two open proposals externally. The edited version needs fresh review while the unchanged one can still be reviewed. Check the timeline before and after commit."
 }
 ---

@@ -7,7 +7,7 @@
   "title": "Pin a reviewed specialist for offline use and update it deliberately",
   "evidence": "7d4b94e introduced composition. 04bf339 and cd97570 moved sharing to folders. See 07221f3 src/Atlas.Portable/Dependencies.cs and tests/Atlas.Api.Tests/UnifiedFolderTests.cs.",
   "origin": "review",
-  "status": "proposed",
+  "status": "accepted",
   "key": "specialist-distribution",
   "choice": "Local revision-pinned copies with explicit updates",
   "check": "Disconnect the source, consult the copy and verify that a stale digest cannot overwrite a newer pin."

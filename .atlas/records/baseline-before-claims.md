@@ -7,7 +7,7 @@
   "title": "Compare with the strongest simple alternative",
   "evidence": "Project 001 CPU inference report, independent rerun. ATLAS FRAME specialist benchmark in 7d4b94e and 07221f3 docs/frame-benchmark.md, Results and controls.",
   "origin": "history",
-  "status": "proposed"
+  "status": "accepted"
 }
 ---
 

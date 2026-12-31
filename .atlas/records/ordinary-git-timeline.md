@@ -7,7 +7,7 @@
   "title": "Use ordinary commits and preserve old checkpoint forks",
   "evidence": "Owner request to preserve checkpoints and avoid nested Git histories. Compare e14fd9b and f78a8bf. See 07221f3 docs/checkpoint-export.md, docs/worktrees.md and tests/Atlas.Api.Tests/CheckpointExportTests.cs.",
   "origin": "review",
-  "status": "proposed",
+  "status": "accepted",
   "key": "history-writes",
   "choice": "Only normal Git commits advance the timeline",
   "check": "Test staged and unstaged work, a detached worktree and a read-only source. Check that the archive survives taking the source offline."

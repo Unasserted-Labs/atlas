@@ -7,7 +7,7 @@
   "title": "Separate noticing a decision, saving it and using it",
   "evidence": "915b19e and 07255b5. See 07221f3 scripts/project005/README.md and scripts/project006/README.md for the chronological FRAME replay, hidden assignments and shareable follow-up.",
   "origin": "history",
-  "status": "proposed",
+  "status": "accepted",
   "limitations": "Small FRAME studies with one model family. Draft use in these studies did not measure accepted-only consultation."
 }
 ---
