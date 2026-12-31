@@ -27,10 +27,10 @@ public sealed class InitializationTests : IDisposable
         Assert.Empty(Git("remote"));
         Assert.False(File.Exists(Path.Join(root, ".git", "hooks", "post-commit")));
 
-        File.WriteAllText(Path.Join(Atlas, "records", "draft.md.lock"), "");
+        File.WriteAllText(Path.Join(Atlas, "records", "lesson.md.lock"), "");
         File.WriteAllText(Path.Join(Atlas, "atlas.json.tmp"), "");
         Directory.CreateDirectory(Path.Join(Atlas, ".pending"));
-        File.WriteAllText(Path.Join(Atlas, ".pending", "draft.json"), """{"id":"draft","kind":"meeting"}""");
+        File.WriteAllText(Path.Join(Atlas, ".pending", "private.json"), """{"id":"private","kind":"meeting"}""");
         store.Save(Sample);
         var again = store.Init();
         Assert.Equal("reused", again.History);

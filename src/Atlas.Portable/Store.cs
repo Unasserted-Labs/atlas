@@ -120,7 +120,13 @@ public sealed partial class Store
         var path = Path.Join(Records, lesson.Id + ".md");
         using var graph = GraphLease();
         var catalog = LocalCatalog();
-        ValidateGraph([.. catalog.Lessons.Where(x => x.Id != lesson.Id), lesson], catalog.Specialists);
+        Lesson[] rows = [.. catalog.Lessons.Where(x => x.Id != lesson.Id), lesson];
+        ValidateGraph(rows, catalog.Specialists);
+        // Only compare current lessons. A reversal may restore an earlier decision verbatim.
+        var replaced = rows.Select(x => x.Supersedes).OfType<string>().ToHashSet();
+        if (!replaced.Contains(lesson.Id) && rows.Any(x => x.Id != lesson.Id && !replaced.Contains(x.Id) &&
+            x.Scope == lesson.Scope && x.Body.Trim() == lesson.Body.Trim() && SameConditions(x, lesson)))
+            throw new InvalidDataException("That guidance already exists in this scope.");
         // Honor record leases and check for hand edits just before publishing.
         using var lease = new FileStream(path + ".lock", FileMode.CreateNew, FileAccess.Write,
             FileShare.None, 1, FileOptions.DeleteOnClose);

@@ -20,7 +20,7 @@ public sealed partial class FolderOwnerTests
         Assert.Throws<ArgumentException>(() => LocalLaunchOptions.Parse([option]));
 
     [Fact]
-    public async Task Copied_folder_can_review_corrections_and_specialists_without_git()
+    public async Task Copied_folder_uses_corrections_and_specialists_immediately_without_git()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
@@ -30,17 +30,17 @@ public sealed partial class FolderOwnerTests
         await KnowledgeCall(owner, route + "/specialist", new { specialist = new Specialist("room", "Room", "", [], []) });
         var catalog = await KnowledgeCall(owner, route + "/catalog", new { });
         Assert.Equal("room", Assert.Single(catalog.GetProperty("specialists").EnumerateArray()).GetProperty("id").GetString());
-        var original = Seating with { Status = "accepted", Specialists = ["room"] };
+        var original = Seating with { Specialists = ["room"] };
         store.Save(original);
-        var fix = original with { Id = "updated", Status = "proposed", Kind = "correction",
+        var fix = original with { Id = "updated", Kind = "correction",
             Body = "Check the fire code.", Supersedes = original.Id };
         async Task<string> Consult() => (await KnowledgeCall(owner, route + "/consult",
             new { task = "quoting", specialist = "room" })).GetProperty("context").GetString()!;
         Assert.Contains(original.Body, await Consult());
-        await KnowledgeCall(owner, route + "/propose", new { lesson = fix });
-        Assert.DoesNotContain(fix.Body, await Consult());
-        var draft = store.ReadAll().Single(l => l.Id == fix.Id);
-        await KnowledgeCall(owner, route + "/review", new { draft.Id, version = Store.Version(draft), status = "accepted" });
+        await KnowledgeCall(owner, route + "/save", new { lesson = fix });
+        var result = await KnowledgeCall(owner, route + "/open", new { id = original.Id, search = "quoting" });
+        var previous = Assert.Single(result.GetProperty("records").EnumerateArray());
+        Assert.Equal(fix.Id, previous.GetProperty("replacedBy").GetString());
         var updated = await Consult();
         Assert.Contains(fix.Body, updated);
         Assert.DoesNotContain(original.Body, updated);
@@ -59,7 +59,7 @@ public sealed partial class FolderOwnerTests
         var source = Directory.CreateDirectory(Path.Join(directory, "publisher")).FullName;
         var store = new Store(source);
         store.Init();
-        store.Save(Seating with { Status = "accepted", When = new() { ["venue"] = ["hall"] } });
+        store.Save(Seating with { When = new() { ["venue"] = ["hall"] } });
         ExpertiseGit(source, "add", ".atlas");
         ExpertiseGit(source, "commit", "-m", "Publish");
         var revision = ExpertiseGit(source, "rev-parse", "HEAD");
@@ -81,7 +81,7 @@ public sealed partial class FolderOwnerTests
     [Theory]
     [InlineData("sha1")]
     [InlineData("sha256")]
-    public async Task Open_consult_and_review_follow_a_detached_worktree_and_preserve_git_and_local_settings(string format)
+    public async Task Open_consult_and_save_follow_a_detached_worktree_and_preserve_git_and_local_settings(string format)
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
@@ -105,13 +105,14 @@ public sealed partial class FolderOwnerTests
         var route = await SelectFolder(owner, root);
         var timeline = await KnowledgeCall(owner, route + "/history", new { });
         Assert.Equal(head, Assert.Single(timeline.GetProperty("commits").EnumerateArray()).GetProperty("revision").GetString());
-        await KnowledgeCall(owner, route + "/review", new { Seating.Id, status = "accepted", version = Store.Version(Seating) });
-        Assert.Contains(Seating.Body, (await KnowledgeCall(owner, route + "/consult", new { task = "quoting" })).GetRawText());
+        var edit = Seating with { Body = "Check the worktree seating plan." };
+        await KnowledgeCall(owner, route + "/save", new { lesson = edit, version = Store.Version(Seating) });
+        Assert.Contains(edit.Body, (await KnowledgeCall(owner, route + "/consult", new { task = "seating" })).GetRawText());
         var previous = await KnowledgeCall(owner, route + "/open", new { at = head });
-        Assert.Equal("proposed", Assert.Single(previous.GetProperty("records").EnumerateArray())
-            .GetProperty("lesson").GetProperty("status").GetString());
-        Assert.Equal("proposed", Assert.Single(new Store(repo).ReadAll()).Status);
-        Assert.Equal("accepted", Assert.Single(new Store(root).ReadAll()).Status);
+        Assert.Equal(Seating.Body, Assert.Single(previous.GetProperty("records").EnumerateArray())
+            .GetProperty("lesson").GetProperty("body").GetString());
+        Assert.Equal(Seating, Assert.Single(new Store(repo).ReadAll()));
+        Assert.Equal(edit, Assert.Single(new Store(root).ReadAll()));
         Assert.Equal(index, Git("ls-files", "--stage"));
         Assert.Equal(refs, Git("show-ref", "--head"));
         Assert.Equal("staged then edited", File.ReadAllText(Path.Join(root, "unrelated")));

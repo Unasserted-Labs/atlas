@@ -7,7 +7,6 @@
   "title": "Preserve the judgment a successor needs",
   "evidence": "920c94e README.md shows the research workspace. 9ed43c9 and 91d472e narrow the product to reusable expertise. 07255b5 scripts/project006/README.md reports the FRAME handoff and the Markdown tie in the shareable case.",
   "origin": "history",
-  "status": "accepted",
   "key": "product-goal",
   "choice": "Transfer judgment across handoffs"
 }

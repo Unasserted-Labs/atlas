@@ -3,48 +3,42 @@ namespace Atlas.Portable.Tests;
 public sealed class ContributionTests : IDisposable
 {
     private readonly string root = Directory.CreateTempSubdirectory().FullName;
-    private readonly Contributions changes;
+    private readonly Store store;
     private static readonly Lesson sample = new("storage", "decision", "data", "Lifetime",
         "Keep temporary data in memory.", "Design meeting", "maintainer", EventId: "meeting-1");
 
     public ContributionTests()
     {
-        new Store(root).Init();
-        changes = new Contributions(root);
+        store = new Store(root);
+        store.Init();
     }
 
     [Fact]
-    public void Drafts_require_a_version_to_update_and_review_preserves_legacy_metadata()
+    public void Direct_edits_are_immediately_visible_and_require_the_current_version()
     {
-        var proposal = changes.Contribute(sample);
-        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample));
+        var query = new Query(root);
+        store.Save(sample);
+        Assert.Contains(sample.Body, query.Context("", 1000));
+        Assert.Throws<InvalidDataException>(() => store.Save(sample));
         var update = sample with { Body = "Only when offline." };
-        var amended = changes.Contribute(update, Store.Version(proposal));
+        store.Save(update, Store.Version(sample));
+        var amended = Assert.Single(query.All());
         Assert.Equal(sample.EventId, amended.EventId);
-        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample, Store.Version(proposal)));
-        Assert.Throws<InvalidDataException>(() => changes.Review("storage", "accepted", Store.Version(proposal)));
-        Assert.Empty(new Query(root).Context("", 1000));
-        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample with { Status = "accepted" }));
-        var accepted = changes.Review("storage", "accepted", Store.Version(amended));
-        Assert.Contains(update.Body, new Query(root).Context("", 1000));
-        Assert.Equal(sample.EventId, accepted.EventId);
-        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample, Store.Version(accepted)));
-        Assert.Throws<InvalidDataException>(() => changes.Review("storage", "challenged", Store.Version(amended)));
-        var retired = changes.Review("storage", "superseded", Store.Version(accepted));
-        Assert.Throws<InvalidDataException>(() => changes.Review("storage", "accepted", Store.Version(retired)));
-        Assert.Equal("archived", changes.Review("storage", "archived", Store.Version(retired)).Status);
+        Assert.Throws<InvalidDataException>(() => store.Save(sample, Store.Version(sample)));
+        Assert.Contains(update.Body, query.Context("", 1000));
+        Assert.DoesNotContain(sample.Body, query.Context("", 1000));
+        Assert.Equal(update, Assert.Single(query.All()));
+        Assert.Empty(query.All("HEAD"));
     }
 
     [Fact]
-    public void Conflicts_stay_blocked_until_explicit_review_even_if_one_file_is_locked()
+    public void Conflicting_choices_are_withheld_even_if_one_file_is_locked()
     {
         var one = sample with { Key = "disk", Choice = "no" };
-        var store = new Store(root);
-        store.Save(one with { Status = "accepted" });
-        store.Save(one with { Id = "backup", Choice = "yes", Body = "Persist.", Status = "accepted" });
+        store.Save(one);
+        store.Save(one with { Id = "backup", Choice = "yes", Body = "Persist." });
         File.WriteAllText(Path.Join(root, ".atlas", "records", "storage.md.lock"), "");
         Assert.Equal(2, new Query(root).Verify().Count);
-        Assert.All(new Store(root).ReadAll(), x => Assert.Equal("accepted", x.Status));
         var brief = new Query(root).Context("", 1024);
         Assert.Contains("conflict", brief);
         Assert.DoesNotContain("Persist.", brief);
@@ -52,12 +46,25 @@ public sealed class ContributionTests : IDisposable
     }
 
     [Fact]
-    public void Duplicate_proposals_and_amendments_to_unknown_ids_are_rejected()
+    public void Duplicate_lessons_and_edits_to_unknown_ids_are_rejected()
     {
-        changes.Contribute(sample);
-        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample with { Id = "other" }));
-        Assert.Throws<InvalidDataException>(() => changes.Contribute(sample with { Id = "new" }, "missing"));
-        Assert.Throws<InvalidDataException>(() => changes.Review("storage", "archived", Store.Version(sample)));
+        store.Save(sample);
+        Assert.Throws<InvalidDataException>(() => store.Save(sample with { Id = "other" }));
+        Assert.Throws<InvalidDataException>(() => store.Save(sample with { Id = "new", Body = "Missing" }, "missing"));
+    }
+
+    [Fact]
+    public void Reversing_a_change_can_restore_the_original_wording()
+    {
+        store.Save(sample);
+        var second = sample with { Id = "disk", Body = "Save it to disk.", Supersedes = sample.Id };
+        store.Save(second);
+        store.Save(sample with { Id = "back", Supersedes = second.Id });
+        store.Save(sample with { Evidence = "Original meeting notes" }, Store.Version(sample));
+        Assert.Throws<InvalidDataException>(() => store.Save(sample with { Id = "copy" }));
+        var query = new Query(root);
+        Assert.Empty(query.Verify());
+        Assert.Contains("[back]", query.Context("disk", 1024));
     }
 
     public void Dispose() => Directory.Delete(root, true);

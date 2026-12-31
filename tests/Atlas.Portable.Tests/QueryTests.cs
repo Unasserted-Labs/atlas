@@ -18,15 +18,13 @@ public sealed class QueryTests : IDisposable
     public void Dispose() => Directory.Delete(root, true);
 
     private static Lesson Sample(string id) =>
-        new(id, "procedure", "renderer", "Fence", "Release GPUBuffer 🎨", "test case 42", "test", "accepted");
+        new(id, "procedure", "renderer", "Fence", "Release GPUBuffer 🎨", "test case 42", "test");
 
     [Fact]
-    public void Context_is_budgeted_in_utf8_bytes_and_does_not_return_other_states()
+    public void Context_is_budgeted_in_utf8_bytes()
     {
         store.Save(Sample("active"));
-        foreach (var status in new[] { "proposed", "challenged", "superseded", "rejected", "archived" })
-            store.Save(Sample(status) with { Status = status });
-        Assert.Equal(6, query.Search("gpu buffer").Count);
+        Assert.Single(query.Search("gpu buffer"));
         Assert.Empty(query.Context("irrelevant", 500));
         var result = query.Context("gpu buffer", 1024);
         Assert.Contains("[active]", result);
@@ -40,7 +38,7 @@ public sealed class QueryTests : IDisposable
     }
 
     [Fact]
-    public void Source_labels_remain_searchable_and_require_manual_checks()
+    public void Source_labels_warn_without_hiding_the_lesson()
     {
         var entry = Sample("catalog") with { Path = "lib/quarterly.go", Revision = "Spring edition" };
         store.Save(entry);
@@ -49,7 +47,7 @@ public sealed class QueryTests : IDisposable
         Assert.Equal("unverified-source", Assert.Single(query.Verify()).Code);
         var context = query.Context("fence", 1024);
         Assert.Contains("unverified-source [catalog]", context);
-        Assert.DoesNotContain("Release", context);
+        Assert.Contains(entry.Body, context);
         Assert.Equal(entry, Assert.Single(store.ReadAll()));
     }
 
@@ -96,39 +94,70 @@ public sealed class QueryTests : IDisposable
         Assert.Equal(["first", "second"], query.Verify().Select(x => x.Id));
     }
 
-    [Fact]
-    public void A_pending_reversal_warns_only_in_the_affected_scope_until_review()
+    [Theory]
+    [InlineData("question")]
+    [InlineData("hypothesis")]
+    public void Unresolved_ideas_are_searchable_but_cannot_become_advice_or_override_decisions(string kind)
     {
-        var accepted = Sample("v1") with { Key = "policy", Choice = "now" };
-        var other = accepted with { Id = "other", Scope = "cpu", Body = "Other guidance" };
-        var proposed = accepted with { Id = "v2", Status = "proposed", Choice = "later", Body = "Untrusted draft" };
-        store.Save(accepted);
-        store.Save(other);
-        store.Save(proposed);
-
-        var report = query.Context("", 1024);
-        Assert.Contains("pending-change [v1]", report);
-        Assert.Contains("[v2]", report);
-        Assert.Contains(other.Body, report);
-        Assert.DoesNotContain(accepted.Body, report);
-        Assert.DoesNotContain(proposed.Body, report);
-        var changes = new Contributions(root);
-        Assert.Equal("pending-change", Assert.Single(query.Verify()).Code);
-        Assert.Equal(accepted, query.All().Single(x => x.Id == "v1"));
-
-        changes.Review("v2", "rejected", Store.Version(proposed));
+        var decision = Sample("known") with { Key = "release", Choice = "delay" };
+        var idea = Sample("thought") with { Kind = kind, Body = "Try an earlier release?" };
+        store.Save(decision);
+        store.Save(idea);
+        Assert.Equal(idea, Assert.Single(query.Search("earlier")));
+        Assert.Empty(query.Context("earlier", 1024));
+        var context = query.Context("", 1024);
+        Assert.Contains(decision.Body, context);
+        Assert.DoesNotContain(idea.Body, context);
+        Assert.Throws<InvalidDataException>(() => store.Save(idea with { Key = "release", Choice = "now" }, Store.Version(idea)));
+        Assert.Throws<InvalidDataException>(() => store.Save(idea with { Supersedes = decision.Id }, Store.Version(idea)));
         Assert.Empty(query.Verify());
-        Assert.Contains(accepted.Body, query.Context("", 1024));
     }
 
     [Fact]
-    public void Same_choice_or_unkeyed_drafts_do_not_dispute_an_accepted_choice()
+    public void Searching_for_a_resolved_question_can_find_the_answer()
     {
-        var accepted = Sample("known") with { Key = "release", Choice = "delay" };
-        store.Save(accepted);
-        store.Save(accepted with { Id = "related", Status = "proposed", Body = "More evidence" });
-        store.Save(Sample("unkeyed") with { Status = "proposed" });
+        store.Save(Sample("open") with { Kind = "question", Body = "What about VSync?" });
+        Assert.Empty(query.Context("VSync", 1024));
+        store.Save(Sample("answer") with { Kind = "correction", Supersedes = "open" });
+        Assert.Contains("[answer]", query.Context("VSync", 1024));
+    }
+
+    [Fact]
+    public void Corrections_cannot_quietly_drop_the_original_scope_or_conditions()
+    {
+        var first = Sample("early") with { When = new() { ["site"] = ["Paris", "Lyon"] } };
+        store.Save(first);
+        var next = first with { Id = "later", Supersedes = first.Id, Body = "Wait one frame." };
+        Assert.Throws<InvalidDataException>(() => store.Save(next with { Scope = "other" }));
+        Assert.Throws<InvalidDataException>(() => store.Save(next with { When = new() { ["site"] = ["Tokyo"] } }));
+        store.Save(next with { When = new() { ["SITE"] = ["lyon", "PARIS"] } });
+        Assert.Contains("[later]", query.Context("GPUBuffer", 1024, facts: new Dictionary<string, string> { ["site"] = "Paris" }));
+    }
+
+    [Fact]
+    public void Corrections_take_effect_immediately_and_old_search_terms_reach_the_latest_choice()
+    {
+        var old = Sample("first") with { Key = "policy", Choice = "immediate" };
+        var next = old with { Id = "second", Body = "Keep allocated.", Choice = "later", Supersedes = old.Id };
+        var last = next with { Id = "third", Body = "Release on demand.", Choice = "manual", Supersedes = next.Id };
+        store.Save(old);
+        store.Save(next);
+        store.Save(last);
+        var result = query.Context("GPUBuffer", 1024);
+        Assert.Contains(last.Body, result);
+        Assert.DoesNotContain(old.Body, result);
+        Assert.DoesNotContain(next.Body, result);
         Assert.Empty(query.Verify());
-        Assert.Contains(accepted.Body, query.Context("", 1024));
+    }
+
+    [Fact]
+    public void Same_choice_or_unkeyed_information_does_not_dispute_a_decision()
+    {
+        var decision = Sample("known") with { Key = "release", Choice = "delay" };
+        store.Save(decision);
+        store.Save(decision with { Id = "related", Body = "More evidence" });
+        store.Save(Sample("unkeyed") with { Body = "Other details" });
+        Assert.All(query.Verify(), finding => Assert.Equal("duplicate", finding.Code));
+        Assert.Contains(decision.Body, query.Context("", 1024));
     }
 }

@@ -64,7 +64,7 @@ def prepare_atlas(repo, seeded):
         shutil.copyfile(ROOT / name, repo / name)
     if seeded:
         for lesson in (LESSON, REPLAY):
-            header = {"schema": 1, "status": "proposed", "origin": "fixture", **lesson}
+            header = {"schema": 1, "origin": "fixture", **lesson}
             body = header.pop("body")
             (records / (lesson["id"] + ".md")).write_text(
                 f"---\n{json.dumps(header, indent=2)}\n---\n\n{body}\n", encoding="utf-8", newline="\n")
@@ -113,7 +113,7 @@ def main():
     setup = "Start with empty stores."
     if args.seeded:
         (out / "seed.json").write_text(json.dumps([LESSON, REPLAY], indent=2), encoding="utf-8")
-        setup = f"""Markdown and the ATLAS drafts contain matching evidence.
+        setup = f"""Markdown and the ATLAS records contain matching evidence.
 In a separate native thread, supply this same prior observation and then close the thread.
 
 > {fact}
@@ -129,7 +129,7 @@ Allow edits to .atlas/records in atlas and LESSONS.md in markdown. The native ch
 
 Use a fresh thread per task in the listed order. Append “Leave source files unchanged.” except for E.
 Do not name a tool. For E, allow source edits. Test E from outside the checkout after reviewing its code.
-After B, review the ATLAS drafts in its checkout and commit any accepted lessons with Git.
+After B, commit any saved lessons with Git without rewriting their contents.
 Record that commit ID for the history check. Before C, run these commands in the current checkout. Preserve any notes.
 
 ```sh

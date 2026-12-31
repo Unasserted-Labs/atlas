@@ -117,17 +117,16 @@ def file_only_and_pins(work):
         shutil.copyfile(ROOT / name, publisher / name)
     records = publisher / ".atlas/records"
     records.mkdir()
-    draft = (publisher / ".atlas/README.md").read_text().split("```markdown\n")[1].split("```")[0]
+    sample = (publisher / ".atlas/README.md").read_text().split("```markdown\n")[1].split("```")[0]
     record = records / "room-capacity.md"
-    record.write_text(draft)
+    record.write_text(sample)
     assert json.loads(run(publisher, CLI, "verify", offline=True)) == []
-    assert not (publisher / ".git").exists() and record.read_text() == draft
+    assert not (publisher / ".git").exists() and record.read_text() == sample
 
     git(publisher, "init", "--template=")
-    accepted = draft.replace('"proposed"', '"accepted"')
-    record.write_text(accepted)
+    assert '"status"' not in sample
     git(publisher, "add", ".atlas")
-    git(publisher, "commit", "-m", "Review seating plan")
+    git(publisher, "commit", "-m", "Record seating plan")
     initial = json.loads(run(work, CLI, "--root", consumer, "init"))
     assert initial["history"] == "created" and initial["initialCommit"] == git(consumer, "rev-parse", "HEAD")
     for name in STARTER:
@@ -145,7 +144,7 @@ def file_only_and_pins(work):
     assert json.loads(dep("list", "--at", "HEAD")) == []
     pin = consumer / ".atlas/dependencies/rooms.md"
     assert "seating plan" in pin.read_text() and "uncommitted" not in pin.read_text()
-    record.write_text(accepted.replace("seating plan", "evacuation plan"))
+    record.write_text(sample.replace("seating plan", "evacuation plan"))
     git(publisher, "commit", "-am", "Update plan")
     dep("update", "rooms", publisher, "HEAD", "--expect", "stale", expect=2)
     assert json.loads(dep("list")) == [first]
@@ -156,7 +155,7 @@ def file_only_and_pins(work):
     assert json.loads(run(consumer, CLI, "verify", offline=True)) == []
     # A duplicate in a local file is a finding, never authority to edit either record.
     local = consumer / ".atlas/records/room-capacity.md"
-    local.write_text(accepted.replace("seating plan", "evacuation plan"))
+    local.write_text(sample.replace("seating plan", "evacuation plan"))
     findings = json.loads(run(consumer, CLI, "verify", offline=True, expect=1))
     assert [f["code"] for f in findings] == ["duplicate", "duplicate"]
     dep("remove", "rooms", "--expect", first["digest"], expect=2)

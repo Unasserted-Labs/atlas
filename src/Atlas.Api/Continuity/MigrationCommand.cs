@@ -14,8 +14,8 @@ internal static class MigrationCommand
         """;
 
     internal const string MapFile = "atlas-migration.json";
-    internal sealed record Branch(string Previous, string? Current, int Specialists, int Records, int Proposed,
-        int Superseded, int Shared, int Conditional);
+    internal sealed record Branch(string Previous, string? Current, int Specialists, int Records,
+        int Corrections, int Shared, int Conditional);
     internal sealed record Attachment(string Alias, string Pin, string StoreId);
     internal sealed record Binding(string Id, string Branch, string? Pin, Attachment[] Attachments);
     internal sealed record Report(string Mode, bool SnapshotOnly, int Checkpoints, Dictionary<string, Branch> Branches,
@@ -131,7 +131,7 @@ internal static class MigrationCommand
                 pins.Add(pin, next ?? "");
                 foreach (var name in names[pin])
                     branches.Add(name, new(pin, next, tree.Specialists.Length, tree.Lessons.Length,
-                        tree.Lessons.Count(x => x.Status == "proposed"), tree.Lessons.Count(x => x.Status == "superseded"),
+                        tree.Lessons.Count(x => x.Supersedes != null),
                         tree.Lessons.Count(x => x.Specialists?.Length > 1), tree.Lessons.Count(x => x.When != null)));
             }
             if (branches.Count != heads.Count || !heads.SequenceEqual(Branches(git)) ||
@@ -141,7 +141,7 @@ internal static class MigrationCommand
                 x.Pin is not (null or "empty") && !pins.ContainsKey(x.Pin)))
                 throw new InvalidDataException("A v0.5 binding refers to a missing branch or checkpoint.");
             var report = new Report(apply ? "applied" : "preview", shallow, pins.Count, branches, bindings,
-                apply ? pins : null, "Review proposals before acceptance. Credentials, permissions, receipts and attachments remain in v0.5. " +
+                apply ? pins : null, "Check private content before sharing. Credentials, permissions, receipts and attachments remain in v0.5. " +
                 "Convert attachments separately. Keep the original data for rollback.");
             if (apply)
             {

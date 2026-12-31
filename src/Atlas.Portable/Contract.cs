@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 namespace Atlas.Portable;
 
 public sealed record Lesson(string Id, string Kind, string Scope, string Title,
-    string Body, string Evidence, string Origin, string Status = "proposed",
+    string Body, string Evidence, string Origin,
     string? Key = null, string? Choice = null, string? Path = null,
     string? Revision = null, string? EventId = null,
     string[]? Specialists = null, string? Supersedes = null, Dictionary<string, string[]>? When = null,

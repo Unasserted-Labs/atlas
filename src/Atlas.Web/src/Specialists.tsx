@@ -23,7 +23,7 @@ export function Specialists({base, desktop, refresh, reload}: Props & {refresh: 
         <h1>Specialists</h1>
         <button className="button secondary" onClick={() => edit({type:'specialist'})}><Plus size={15}/>New specialist</button>
       </div>
-      <p>Organize related records under a shared name. Link a proposal to one or more specialists when editing it.</p>
+      <p>Organize related records under a shared name. Each record can belong to several specialists.</p>
       {data.specialists.map(s => <article className="catalog-row" key={s.id}>
         <div>
           <h2>{s.name}</h2>
@@ -99,7 +99,7 @@ function Editor({base, desktop, action, specialists, close, reload}: Props & {
     }}>
       {action.type === 'specialist' ? <>
         <label>Name<input name="name" data-autofocus required maxLength={100} defaultValue={specialist?.name}/></label>
-        <div className="proposal-pair">
+        <div className="field-pair">
           <label>Specialist ID<input name="id" required readOnly={!!specialist} defaultValue={specialist?.id} maxLength={80}
             placeholder="stable-id" spellCheck={false}/></label>
           <label>Parent specialist<select name="parentId" defaultValue={specialist?.parentId || ''}>

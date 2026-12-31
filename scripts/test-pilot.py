@@ -29,7 +29,7 @@ class PilotTests(unittest.TestCase):
             start, header, body = path.read_text(encoding="utf-8").split("---\n", 2)
             self.assertEqual(start, "")
             fields = json.loads(header)
-            self.assertEqual(fields.pop("status"), "proposed")
+            self.assertNotIn("status", fields)
             self.assertEqual(fields.pop("schema"), 1)
             self.assertEqual(fields.pop("origin"), "fixture")
             self.assertEqual({**fields, "body": body.strip()}, lesson)

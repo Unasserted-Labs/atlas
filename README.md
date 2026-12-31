@@ -1,43 +1,36 @@
 # ATLAS
 
-ATLAS keeps decisions, procedures and the evidence behind them available to the next person or AI. A specialist can cover a business process, a design practice, a product or a codebase.
+ATLAS keeps the reasons behind a project's decisions in ordinary Markdown files. Any person or AI with access to the folder can learn from them and contribute. The project can be a codebase, a handbook, a research effort or any other subject.
 
 ## Start with files and Git
 
-ATLAS is a convention for keeping expertise in Markdown. A project’s ordinary Git commits are its timeline. An assistant with file access can read and propose changes without running Desktop, installing the CLI or connecting a service.
+1. Copy the [guide](.atlas/README.md), [manifest](.atlas/atlas.json) and [ignore rules](.atlas/.gitignore) into a new `.atlas/` folder. Leave this project's records behind.
+2. Merge the short [discovery block](AGENTS.md) into your project's agent instructions. An assistant that reads those instructions can find the knowledge and keep it current as it works. If your assistant uses another instruction file, put the same block there.
+3. Use the existing Git checkout. For a standalone folder, run `git init` once at its root. Commit the files with your work. Git provides the timeline.
 
-[Download Atlas-Starter.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.6.0-beta.1/Atlas-Starter.zip) and extract it **outside** your project. It contains four files and no project records.
-
-1. For a new store, copy the hidden `.atlas/` folder to the project root, including its `.gitignore`. If a store already exists, keep it and review any differences before copying files.
-2. Add the [short discovery block](AGENTS.md) to your project’s existing agent instructions, such as `AGENTS.md`. Keep the rest of the file intact. This is how an assistant that reads those instructions finds the guide.
-3. Use your existing Git repository. For a standalone folder with no containing repository, run `git init` once at the project root. Keep `.atlas/` an ordinary directory. Review and commit the files with your work.
-
-To build the same starter from an ATLAS checkout, run this command at the repository root.
+You can also make the four-file starter from this checkout. Extract it outside your project to avoid overwriting an existing store or instruction file.
 
 ```sh
 git archive --format=zip -o ../Atlas-Starter.zip HEAD -- AGENTS.md .atlas/README.md .atlas/atlas.json .atlas/.gitignore
 ```
 
-Look at [an example decision](.atlas/records/conflicts-before-ranking.md). Follow changes with `git log -p -- .atlas/records/conflicts-before-ranking.md` or see the whole timeline with `git log -- .atlas`. Drafts remain ordinary edits until you commit them. ATLAS never needs an inner repository or a submodule.
-
-**Optional tools** can save some typing. [Desktop](docs/desktop.md) can initialize a folder, review proposals and compare commits. The [CLI](docs/portable.md) offers `atlas init`, `atlas verify` and dependency maintenance. Both initializers reuse a containing checkout and create a metadata commit only when starting a new repository. In existing checkouts both leave staging and committing to you.
-
-[ATLAS handoff study](scripts/project007/README.md) · [Blind FRAME handoffs](scripts/project006/README.md) · [Chronological FRAME replay](scripts/project005/README.md)
-
 ## Work with your AI
 
-1. Ask your assistant to read `.atlas/README.md`, find relevant accepted guidance and check it against the current work. It can do that with ordinary file access, even with Desktop closed.
-2. When a decision changes, ask for a proposal with the reason, evidence and limits. You can also choose **New proposal** in [Desktop](docs/desktop.md).
-3. **Refresh** to see external changes. Check the evidence and choose **Review**. Acceptance updates the Markdown file. Commit it with Git to add it to **Timeline**. Select an earlier commit and **Compare to current** to see what changed.
-4. Open another folder or use **Switch folder**. Forgetting a folder removes only its shortcut on this device.
+Give the assistant an ordinary task. When project edits are allowed, it can save a decision, its reason, the evidence and any exceptions directly in `.atlas/records/`. For example, a later assistant can learn [why ATLAS uses FRAME](.atlas/records/frame-desktop-host.md) even if the code only tells it which packages to install.
+
+Refine a lesson in place. Link a changed decision to the one it replaces with `supersedes`. Questions and hypotheses are searchable, and stay out of **Consult** recommendations. Skip routine changes and keep private details out of tracked files.
+
+Nothing watches conversations or commits. The working assistant has to follow the instructions and write the lesson. Saved changes are immediately available in that folder. Use `git status` to see new files, `git diff -- .atlas` for edits and `git log -p -- .atlas` for history.
 
 ## Install optional tools
 
-[ATLAS v0.6.0-beta.1](https://github.com/Unasserted-Labs/atlas/releases/tag/v0.6.0-beta.1) includes Desktop and standalone browser builds for Windows and Linux x64, plus the optional CLI. See the [Desktop setup guide](docs/desktop.md) or [CLI installation instructions](docs/portable.md#install-the-cli).
+[Desktop](docs/desktop.md) opens and edits the same files, organizes specialists and compares Git revisions. The [CLI](docs/portable.md) handles initialization, validation and dependency maintenance. Both reuse an existing checkout or initialize Git at the subject root. Neither is required to read or write lessons.
+
+This source tree uses direct saves. The [v0.6.0-beta.1 release](https://github.com/Unasserted-Labs/atlas/releases/tag/v0.6.0-beta.1) predates the change. Use the starter and tools from the same revision. See [existing folders](docs/portability.md#existing-folders) before switching.
 
 ## Share a specialist
 
-Group lessons in **Specialists**. A lesson can belong to multiple groups. A linked correction keeps the original evidence discoverable. Use **Consult** to give ATLAS the facts that affect a recommendation. When two accepted choices disagree or a required fact is missing, check the warning before relying on either.
+Group lessons in **Specialists**. A lesson can belong to multiple groups. A linked correction keeps the original evidence discoverable. Use **Consult** to give ATLAS the facts that affect a recommendation. When two applicable choices disagree or a required fact is missing, check the warning before relying on either.
 
 For another folder’s expertise, use **Pin dependency** or run these commands in a consumer folder after reviewing the publisher’s commit.
 
@@ -49,20 +42,14 @@ atlas dependency list
 
 The copy in `.atlas/dependencies/frame.md` travels with Git and works offline. Updates are explicit. See [the FRAME walkthrough](specialists/frame/README.md) for a real example. Only share material you have permission to redistribute.
 
-## Upgrading a preview
+## Existing projects
 
-The assistant works within its existing file permissions. There is no ATLAS agent service, MCP server, managed Codex setup or hook installation. Disable legacy integrations in the old client before switching. The new build leaves your existing settings and hooks alone. See [upgrade and backup](docs/portability.md#upgrade-older-installations).
-
-Earlier preview users should [export local checkpoints](docs/checkpoint-export.md) before discarding a checkout. A normal clone omits those refs. Use [ordinary branches and worktrees](docs/worktrees.md) for parallel work.
-
-## Upgrading from v0.5
-
-Existing Markdown stores open directly. Use [the migration guide](docs/migration.md) for a private v0.5 library. Preview first, convert into a new private folder and review the migrated proposals. Originals are preserved.
-
-Git history can retain earlier text. Keep credentials and private details out of shared records. Your assistant may send the context it reads to its provider.
+See [existing folders and private backups](docs/portability.md#existing-folders) and [parallel work with Git](docs/worktrees.md). The assistant works with its existing permissions. Git can retain earlier text and the assistant's provider may receive the context it reads.
 
 ## Evaluate
 
 The [handoff benchmark](docs/benchmark.md) compares ATLAS with fresh coding sessions and maintained Markdown. The initial pilot is too small to establish time or token savings.
+
+[ATLAS handoff study](scripts/project007/README.md) · [Blind FRAME handoffs](scripts/project006/README.md) · [Chronological FRAME replay](scripts/project005/README.md)
 
 [Build from source](docs/desktop.md) · [Backup and sharing](docs/portability.md) · [License and Commons Clause](LICENSE)

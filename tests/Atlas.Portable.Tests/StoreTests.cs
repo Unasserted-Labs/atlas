@@ -37,6 +37,7 @@ public sealed class StoreTests : IDisposable
         var original = Example with { Title = "Résumé & <layout>" };
         var text = Store.Render(original);
         Assert.Contains(original.Body, text);
+        Assert.DoesNotContain("\"status\"", text);
         var edited = text.Replace("\n", "\r\n").Replace("  \"id\": ", "\"id\":");
         var parsed = Store.Parse(edited, original.Id);
         Assert.Equal(original, parsed);
@@ -44,13 +45,13 @@ public sealed class StoreTests : IDisposable
     }
 
     [Fact]
-    public void Earlier_schema_one_records_keep_their_versions()
+    public void Record_versions_remain_stable_for_the_same_canonical_content()
     {
         var lesson = new Lesson("test.run", "procedure", "Testing", "Run tests",
             "Run the suite.\n\n---\n\nVerify the output.", "ParserTests passed", "test",
             Key: "suite", Choice: "parser", Path: "tests/Parser.cs", Revision: new string('a', 40), EventId: "run-1");
         var parsed = Store.Parse(Store.Render(lesson), lesson.Id);
-        Assert.Equal("49cfa8be06f412b9a978df776052cd87e16bd251c3476129cc5c6b2b5044c564", Store.Version(parsed));
+        Assert.Equal("02c2900ff8d3be3617c65594702b12e5c32526ee9109c9759cb0c41a742d07f8", Store.Version(parsed));
     }
 
     [Theory]
@@ -75,7 +76,7 @@ public sealed class StoreTests : IDisposable
         Assert.Throws<InvalidDataException>(() => store.Save(Example, "gone"));
         store.Save(Example);
         Assert.Throws<InvalidDataException>(() => store.Save(Example));
-        var amended = Example with { Status = "accepted" };
+        var amended = Example with { Evidence = "Facilities handbook 2026" };
         store.Save(amended, Store.Version(Example));
         Assert.Equal(amended, Assert.Single(store.ReadAll()));
         var path = Assert.Single(Directory.GetFiles(Records));
@@ -113,7 +114,7 @@ public sealed class StoreTests : IDisposable
     {
         var text = Store.Render(Example);
         Assert.Throws<InvalidDataException>(() => Store.Parse(text, "other"));
-        foreach (var replacement in new[] { "2", "1, \"schema\": 1", "1, \"logs\": []", "1, \"password\": \"x\"" })
+        foreach (var replacement in new[] { "2", "1, \"schema\": 1", "1, \"logs\": []", "1, \"status\": \"accepted\"", "1, \"password\": \"x\"" })
             Assert.Throws<InvalidDataException>(() => Store.Parse(text.Replace("\"schema\": 1", "\"schema\": " + replacement), Example.Id));
         var store = new Store(project);
         store.Init();

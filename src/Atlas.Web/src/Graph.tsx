@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from 'react';
 import { ArrowUpRight, FileText, Folder, Maximize, Minus, Plus } from 'lucide-react';
 import { useQuery } from './api';
 import type { Catalog, Specialist } from './Specialists';
-import type { Lesson, VersionedLesson } from './Proposal';
+import type { Lesson, VersionedLesson } from './RecordEditor';
 import './graph.css';
 
 const clip = (s: string, n = 42) => s.length > n ? s.slice(0,n).trimEnd() + '…' : s;
@@ -18,7 +18,7 @@ function network(specialists: Specialist[], records: VersionedLesson[]) {
   }
   for (const s of specialists) nodes.set(topic(s.id),{key:topic(s.id),label:s.name,neighbors:new Set()});
   for (const s of specialists) if (s.parentId) join(topic(s.id),topic(s.parentId));
-  for (const {lesson} of records) if (lesson.status === 'accepted') {
+  for (const {lesson} of records) {
     nodes.set(lesson.id,{key:lesson.id,label:lesson.title,lesson,neighbors:new Set()});
     for (const id of lesson.specialists ?? []) join(lesson.id,topic(id));
   }
@@ -59,7 +59,7 @@ export function Graph({base, refresh, records, selected, open, page, pages, filt
   if (error) return <p className="sp-page" role="alert">{error}</p>;
   if (!data) return <p className="sp-page" role="status">Reading specialists…</p>;
   if (!node) return <main className="empty-knowledge"><h2>No connections yet</h2>
-    <p>Link a proposal to a specialist. After review, accepted records on the current page appear here.</p>
+    <p>Link a record to a specialist to see the connection here.</p>
   </main>;
   const extentX = Math.max(280,...points.map(p => Math.abs(p.x)+140));
   const extentY = Math.max(210,...points.map(p => Math.abs(p.y)+40));
@@ -75,7 +75,7 @@ export function Graph({base, refresh, records, selected, open, page, pages, filt
           <option value={1}>1 hop</option><option value={2}>2 hops</option><option value={3}>3 hops</option>
         </select>
       </div>
-      <p>Folder specialists and accepted records from {filtered ? 'filtered results' : 'Records'}
+      <p>Folder specialists and {filtered ? 'filtered results' : 'records on this page'}
         {pages > 1 && ' · Page ' + page + ' of ' + pages}</p>
       <div className="canvas" onPointerDown={e => {
         if ((e.target as Element).closest('[role=button]')) return;

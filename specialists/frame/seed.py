@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Convert FRAME.md into plain, unapproved proposals."""
+"""Convert FRAME.md into standalone Markdown lessons."""
 import argparse
 import json
 from pathlib import Path
@@ -11,7 +11,7 @@ ROOT = HERE.parents[1]
 REVISION = "05ca10535f15da28b92edec408625d7ffe95df85"
 
 
-def proposals():
+def lessons():
     header, *parts = (HERE / "FRAME.md").read_text(encoding="utf-8").split("\n## ")
     if REVISION not in header or len(parts) != 24:
         raise ValueError("Check the source revision and number of FRAME decisions")
@@ -27,7 +27,7 @@ def proposals():
             raise ValueError(f"Malformed or duplicate condition in {title}")
         cite = source.removeprefix("- Source ")
         record = dict(schema=1, id="frame-" + outcome, kind="decision", scope="FRAME",
-                      specialists=["frame"], origin="documentation", status="proposed", title=title,
+                      specialists=["frame"], origin="documentation", title=title,
                       key="frame." + decision.lower().replace(" ", "-"), choice=outcome,
                       when={key: values.split("|") for key, values in conditions},
                       appliesWhen=scope.removeprefix("- When ").replace("`", ""),
@@ -37,8 +37,9 @@ def proposals():
 
 
 def write(folder):
-    records = list(proposals())
+    records = list(lessons())
     folder.mkdir()
+    shutil.copyfile(ROOT / "AGENTS.md", folder / "AGENTS.md")
     store = folder / ".atlas"
     store.mkdir()
     for name in ("README.md", ".gitignore", "atlas.json"):
@@ -54,5 +55,5 @@ def write(folder):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--output", type=Path, required=True, help="New review folder")
+    parser.add_argument("--output", type=Path, required=True, help="New folder")
     write(parser.parse_args().output)

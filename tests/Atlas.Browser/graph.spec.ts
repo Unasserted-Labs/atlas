@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { initialize, test } from './folder';
 
-test('graph follows the current page and returns to the selected accepted record with filters intact', async ({page}) => {
+test('graph follows the current page and returns to the selected record with filters intact', async ({page}) => {
   const root = mkdtempSync(join(tmpdir(), 'atlas-graph-'));
   const button = (name: string) => page.getByRole('button', {name, exact:true});
   const graph = page.getByLabel('Specialists and records');
@@ -17,7 +17,7 @@ test('graph follows the current page and returns to the selected accepted record
     for (let i=0; i<53; i++) {
       const id = 'r' + String(i).padStart(2,'0');
       const lesson = {schema:1, id, title:'Capacity '+i, scope:'Venues', kind:'fact',
-        evidence:'Seating plan '+i, origin:'fixture', status:i === 52 ? 'proposed' : 'accepted',
+        evidence:'Seating plan '+i, origin:'fixture',
         specialists:i === 51 ? ['rooms','safety'] : ['rooms']};
       writeFileSync(join(root,'.atlas','records',id+'.md'), '---\n' + JSON.stringify(lesson) + '\n---\n\nLimit '+i+' seats.\n');
     }
@@ -28,7 +28,7 @@ test('graph follows the current page and returns to the selected accepted record
     await button('Graph').click();
     await expect(page.getByText(/filtered results · Page 2 of 2/)).toBeVisible();
     await expect(graph.getByRole('button',{name:'Events'})).toBeVisible();
-    await expect(page.getByLabel('Center graph on').getByRole('option')).toHaveCount(5);
+    await expect(page.getByLabel('Center graph on').getByRole('option')).toHaveCount(6);
     await page.getByLabel('Graph depth').selectOption('1');
     await expect(graph.getByRole('button',{name:'Events'})).toHaveCount(0);
     await graph.getByRole('button',{name:'Rooms'}).press('Enter');
@@ -68,7 +68,7 @@ test('a dense ring of specialists remains distinct from the records linked to it
       const id = 'record-' + i;
       save('room-' + i, 'venues');
       const lesson = {schema:1,id,title:'Seating '+i,scope:'Venues',kind:'fact',
-        evidence:'Plan '+i,origin:'fixture',status:'accepted',specialists:['room-'+i]};
+        evidence:'Plan '+i,origin:'fixture',specialists:['room-'+i]};
       writeFileSync(join(root,'.atlas','records',id+'.md'), '---\n'+JSON.stringify(lesson)+'\n---\n\nTable '+i+'\n');
     }
     await page.reload();

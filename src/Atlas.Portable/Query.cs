@@ -26,7 +26,7 @@ public sealed class Query(string root)
         var ranked = Rank(catalog, term);
         if (string.IsNullOrWhiteSpace(term)) return ranked;
         // Keep both the original evidence and its latest correction discoverable.
-        var replacements = Replacements(catalog.Lessons, proposals: true);
+        var replacements = Replacements(catalog.Lessons);
         var matches = new List<Lesson>();
         var visited = new HashSet<string>();
         foreach (var hit in ranked)
@@ -39,7 +39,7 @@ public sealed class Query(string root)
         return matches;
     }
 
-    // Raw inspection may show historical records and drafts. Only Context is a recommendation.
+    // Raw inspection includes old evidence, questions and hypotheses. Only Context is a recommendation.
     public (IReadOnlyList<Lesson> Records, IReadOnlyList<Finding> Findings) Inspect(string term, string? at = null,
         IReadOnlyDictionary<string, string>? facts = null, string? specialist = null)
     {
@@ -113,11 +113,8 @@ public sealed class Query(string root)
     private static IEnumerable<string> Missing(Lesson lesson, Dictionary<string, string> facts) =>
         lesson.When?.Keys.Where(k => !facts.ContainsKey(k)) ?? [];
 
-    private static Dictionary<string, Lesson> Replacements(IEnumerable<Lesson> rows, bool proposals = false) =>
-        rows.Where(r => r.Supersedes != null && (r.Status is "accepted" or "superseded" or "challenged" or "archived" ||
-            proposals && r.Status == "proposed"))
-            .GroupBy(r => r.Supersedes!)
-            .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Status == "archived").First());
+    private static Dictionary<string, Lesson> Replacements(IEnumerable<Lesson> rows) =>
+        rows.Where(r => r.Supersedes != null).ToDictionary(r => r.Supersedes!);
 
     private static string Context(PortableCatalog catalog, string task, int budget,
         Dictionary<string, string> facts, string? specialist)
@@ -131,9 +128,8 @@ public sealed class Query(string root)
         }
         // A predecessor can supply the search words, never the answer. Apply
         // conditions and scope to the final correction, including shared links.
-        var candidates = catalog with { Lessons = rows.Where(x => x.Status is "accepted" or "superseded").ToArray() };
-        var hits = Rank(candidates, task).Select(Follow)
-            .Where(x => x.Status == "accepted" && Possible(x, facts)).DistinctBy(x => x.Id).ToArray();
+        var hits = Rank(catalog, task).Select(Follow).Where(IsGuidance)
+            .Where(x => Possible(x, facts)).DistinctBy(x => x.Id).ToArray();
         var ranked = Filter(catalog, hits, specialist);
         if (ranked.Count == 0) return "";
         var issues = Inspect(rows, ranked, facts).ToLookup(x => x.Id);
@@ -156,7 +152,7 @@ public sealed class Query(string root)
                 var warning = $"! {issue.Code} [{issue.Id}]";
                 if (!Append($"{warning} {issue.Detail}")) Append(warning);
             }
-            if (findings.Any(x => x.Code != "duplicate")) continue;
+            if (findings.Any(x => x.Code is "conflict" or "needs-facts")) continue;
             var path = record.Path == null ? "" : $" ({record.Path})";
             var choice = record.Key == null ? "" : $" {record.Key}={record.Choice}.";
             var body = Flatten(record.Body);
@@ -173,14 +169,9 @@ public sealed class Query(string root)
 
     public IReadOnlyList<Finding> Verify(string? at = null) => Check(Catalog(at).Lessons, null);
 
-    private static IReadOnlyList<Finding> Check(IReadOnlyList<Lesson> rows, Dictionary<string, string>? facts)
-    {
-        var replacements = Replacements(rows);
-        var accepted = rows.Where(x => x.Status == "accepted" && !replacements.ContainsKey(x.Id) &&
-            (facts == null || Possible(x, facts))).ToArray();
-        return Inspect(rows, accepted, facts).OrderBy(x => x.Id, StringComparer.Ordinal)
+    internal static IReadOnlyList<Finding> Check(IReadOnlyList<Lesson> rows, Dictionary<string, string>? facts) =>
+        Inspect(rows, null, facts).OrderBy(x => x.Id, StringComparer.Ordinal)
             .ThenBy(x => x.Code, StringComparer.Ordinal).ToArray();
-    }
 
     // Older hosts stamped the current checkout on lessons imported from conversations.
     // That timestamp-like provenance alone makes no claim about a file or commit.
@@ -192,26 +183,19 @@ public sealed class Query(string root)
     private static bool Overlap(Lesson a, Lesson b) => a.When == null || b.When == null ||
         !a.When.Any(x => b.When.Any(y => Names.Equals(x.Key, y.Key) && !x.Value.Intersect(y.Value, Names).Any()));
 
-    private static IEnumerable<Finding> Inspect(IReadOnlyList<Lesson> rows, IReadOnlyList<Lesson> selected,
+    private static IEnumerable<Finding> Inspect(IReadOnlyList<Lesson> rows, IReadOnlyList<Lesson>? selected,
         Dictionary<string, string>? facts)
     {
         static (string, string?) Decision(Lesson l) => (l.Scope.ToUpperInvariant(), l.Key?.ToUpperInvariant());
         var replacements = Replacements(rows);
-        var all = rows.Where(x => x.Status == "accepted" && !replacements.ContainsKey(x.Id) &&
+        var all = rows.Where(x => IsGuidance(x) && !replacements.ContainsKey(x.Id) &&
             (facts == null || Possible(x, facts))).ToArray();
-        var proposals = rows.Where(x => x.Status == "proposed").ToArray();
-        var drafts = proposals.Where(x => x.Key != null).ToLookup(Decision);
-        var corrections = proposals.Where(x => x.Supersedes != null).ToLookup(x => x.Supersedes!);
+        selected ??= all;
         var decisions = all.Where(x => x.Key != null).ToLookup(Decision);
         var duplicates = all.ToLookup(x => (x.Scope, x.Body));
         foreach (var record in selected)
         {
-            var decision = Decision(record);
-            var change = corrections[record.Id].FirstOrDefault() ?? drafts[decision].FirstOrDefault(x =>
-                !Names.Equals(x.Choice, record.Choice) && (facts == null ? Overlap(x, record) : Possible(x, facts)));
-            if (change != null)
-                yield return new(record.Id, "pending-change", $"Review proposed alternative [{change.Id}] before use.");
-            var peers = decisions[decision];
+            var peers = decisions[Decision(record)];
             var alternatives = peers.Where(x => !Names.Equals(x.Choice, record.Choice) &&
                 (facts != null || Overlap(record, x))).ToArray();
             var conflict = alternatives.FirstOrDefault(x => facts == null ||

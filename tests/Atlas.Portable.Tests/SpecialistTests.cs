@@ -10,7 +10,7 @@ public sealed class SpecialistTests : IDisposable
     private static readonly Specialist Rooms = new("rooms", "Rooms", "Buildings", ["Venues"], ["sites/locations"]);
     private static readonly Specialist Seats = new("seats", "Seats", "", [], [], "rooms");
     private static readonly Lesson Policy = new("aisles", "requirement", "Bookings", "Early exit",
-        "Check exit capacity.", "Handbook", "policy", "accepted", "plan", "early", Specialists: ["rooms", "seats"]);
+        "Check exit capacity.", "Handbook", "policy", "plan", "early", Specialists: ["rooms", "seats"]);
 
     public SpecialistTests()
     {
@@ -88,16 +88,16 @@ public sealed class SpecialistTests : IDisposable
         var revised = Policy with
         {
             Id = "revised", Kind = "correction", Supersedes = Policy.Id, Choice = "delayed",
-            Body = "Keep the route clear.", Title = "Contingency", Status = "proposed"
+            Body = "Keep the route clear.", Title = "Contingency"
         };
         Assert.Throws<InvalidDataException>(() => store.Save(revised with { Specialists = ["rooms"] }));
+        Assert.Throws<InvalidDataException>(() => store.Save(revised with { Scope = "Unrelated" }));
+        Assert.Throws<InvalidDataException>(() => store.Save(revised with { Key = "other" }));
         store.Save(revised);
-        Assert.Contains(query.Inspect("capacity").Records, x => x.Id == revised.Id && x.Status == "proposed");
-        var pending = query.Context("capacity", 4096);
-        Assert.Contains("pending-change", pending);
-        Assert.DoesNotContain(Policy.Body, pending);
-        Assert.DoesNotContain(revised.Body, pending);
-        new Contributions(root).Review(revised.Id, "accepted", Store.Version(revised));
+        Assert.Contains(query.Inspect("capacity").Records, x => x.Id == revised.Id);
+        var currentFiles = query.Context("capacity", 4096);
+        Assert.Contains(revised.Body, currentFiles);
+        Assert.DoesNotContain(Policy.Body, currentFiles);
         Commit(root, "corrected");
         Assert.Equal([revised.Id, Policy.Id], query.Search("capacity").Select(l => l.Id));
         foreach (var topic in new[] { "seats", "Venues" })
@@ -136,7 +136,7 @@ public sealed class SpecialistTests : IDisposable
     }
 
     [Fact]
-    public void Dependency_pins_are_offline_reviewed_scoped_and_guarded_against_stale_edits()
+    public void Dependency_pins_are_offline_scoped_and_guarded_against_stale_edits()
     {
         store.Save(Policy);
         var source = Directory.CreateDirectory(Path.Join(root, "publisher")).FullName;
@@ -147,8 +147,7 @@ public sealed class SpecialistTests : IDisposable
         var alternative = Policy with { Title = "Late booking", Body = "Use a second hall.", Choice = "late",
             When = new() { ["layout"] = ["closed"] }, Specialists = ["seats"] };
         remote.Save(alternative);
-        remote.Save(Policy with { Id = "other", Specialists = ["rooms"], Body = "Restricted unrelated note." });
-        remote.Save(Policy with { Id = "draft", Body = "Draft-only note.", Status = "proposed", Key = null, Choice = null });
+        remote.Save(Policy with { Id = "other", Scope = "Other", Specialists = ["rooms"], Body = "Restricted unrelated note." });
         Commit(source, "published");
         var pin = store.AddDependency("team", source, "HEAD", "seats");
         Commit(root, "pin");
@@ -157,7 +156,7 @@ public sealed class SpecialistTests : IDisposable
         var markdown = File.ReadAllText(copy);
         Assert.Contains(alternative.Body, markdown);
         Assert.DoesNotContain("Restricted", markdown);
-        Assert.DoesNotContain("Draft-only", markdown);
+        Assert.DoesNotContain("\"status\"", markdown);
         Assert.DoesNotContain(source, markdown);
         Assert.Single(store.ReadAll());
         Assert.Equal(2, query.All().Count);
@@ -194,6 +193,29 @@ public sealed class SpecialistTests : IDisposable
         store.RemoveDependency("team", update.Digest);
         Assert.Empty(query.Dependencies());
         Assert.Single(query.Dependencies("HEAD"));
+    }
+
+    [Fact]
+    public void Narrowing_a_pin_cannot_hide_an_unresolved_decision_but_disjoint_conditions_are_safe()
+    {
+        var source = Directory.CreateDirectory(Path.Join(root, "publisher")).FullName;
+        var remote = new Store(source);
+        remote.Init();
+        remote.SaveSpecialist(Rooms);
+        remote.SaveSpecialist(Seats);
+        remote.Save(Policy with { Specialists = ["seats"], When = new() { ["layout"] = ["open"] } });
+        Commit(source, "initial");
+        var original = store.AddDependency("team", source, "HEAD", "seats");
+        var other = Policy with { Id = "other", Choice = "late", Specialists = ["rooms"], Body = "Wait until closing." };
+        remote.Save(other);
+        Commit(source, "conflict outside selection");
+        Assert.Throws<InvalidDataException>(() => store.AddDependency("team", source, "HEAD", update: true));
+        Assert.Equal(original, Assert.Single(query.Dependencies()));
+        remote.Save(other with { When = new() { ["layout"] = ["closed"] } }, Store.Version(other));
+        Commit(source, "clarified exception");
+        var updated = store.AddDependency("team", source, "HEAD", update: true);
+        Assert.NotEqual(original, updated);
+        Assert.DoesNotContain(other.Body, File.ReadAllText(Path.Join(root, ".atlas", "dependencies", "team.md")));
     }
 
     [Fact]

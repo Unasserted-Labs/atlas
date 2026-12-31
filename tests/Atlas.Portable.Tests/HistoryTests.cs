@@ -8,7 +8,7 @@ public sealed class HistoryTests : IDisposable
     private readonly Store store;
     private readonly Query query;
     private static readonly Lesson Policy = new("seating", "procedure", "Bookings", "Layout",
-        "Allow space for aisles.", "Facilities handbook", "policy", "accepted");
+        "Allow space for aisles.", "Facilities handbook", "policy");
 
     public HistoryTests()
     {
@@ -79,11 +79,11 @@ public sealed class HistoryTests : IDisposable
         var edited = Policy with { Body = "Leave two aisles." };
         store.Save(edited, Store.Version(Policy));
         Commit(root, "edit seating");
-        var staged = edited with { Body = "Draft for review." };
+        var staged = edited with { Body = "Staged edit." };
         store.Save(staged, Store.Version(edited));
         GitFixture.Run(root, "add", ".atlas");
-        var draft = staged with { Body = "Work in progress." };
-        store.Save(draft, Store.Version(staged));
+        var unstaged = staged with { Body = "Work in progress." };
+        store.Save(unstaged, Store.Version(staged));
 
         Assert.Equal([other, Policy], query.All(before));
         Assert.Contains(Policy.Body, query.Context("layout", 1024, "HEAD~1"));
@@ -92,7 +92,7 @@ public sealed class HistoryTests : IDisposable
         Assert.Contains(before, log);
         Assert.Contains("edit seating", log);
         Assert.DoesNotContain("edit seating", query.History(other.Id));
-        Assert.Contains(draft, store.ReadAll());
+        Assert.Contains(unstaged, store.ReadAll());
         Assert.Contains(staged.Body, GitFixture.Run(root, "show", ":.atlas/records/seating.md"));
     }
 

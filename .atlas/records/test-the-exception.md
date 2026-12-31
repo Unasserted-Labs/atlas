@@ -6,8 +6,7 @@
   "scope": "ATLAS evaluation",
   "title": "Test the exception before turning history into a rule",
   "evidence": "Project 002 FRAME maintainer departure report, C1 and primary results. Project 003 Click history report, matched tasks and expertise audit. Owner clarification before Project 004 on judging project philosophy.",
-  "origin": "history",
-  "status": "accepted"
+  "origin": "history"
 }
 ---
 
