@@ -10,22 +10,24 @@ With Git on PATH, the CLI can initialize a store and read committed history. Any
 
 ## Install the CLI
 
-This preview is built from source. Follow the build steps below or extract an ATLAS CLI artifact from the same branch. With the .NET 10 SDK installed, run this in the directory containing the preview packages. Use `dotnet tool update` for an existing installation.
+Extract [Atlas-CLI.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.6.0-beta.1/Atlas-CLI.zip). With the .NET 10 SDK installed, run these commands in the directory containing the extracted `.nupkg` file. Use `dotnet tool update` in place of `dotnet tool install` for an existing installation.
 
 ```sh
-dotnet tool install --global --source . UnassertedLabs.Atlas.Cli --version 0.6.0-preview.1
+dotnet tool install --global --source . UnassertedLabs.Atlas.Cli --version 0.6.0-beta.1
 atlas --version
 ```
+
+If you installed the v0.6 source preview, NuGet sorts `beta.1` before `preview.1`. For that specific upgrade, run `dotnet tool update --global --source . UnassertedLabs.Atlas.Cli --version 0.6.0-beta.1 --allow-downgrade`.
 
 Keep Git on PATH for initialization, historical checks and pinning.
 
 ## Build the CLI
 
-From the ATLAS source root with the .NET 10 SDK, build and install the local preview.
+From the ATLAS source root with the .NET 10 SDK, build and install the local package.
 
 ```sh
 dotnet pack src/Atlas.Cli -c Release -o artifacts/cli
-dotnet tool install --global --source ./artifacts/cli UnassertedLabs.Atlas.Cli --version 0.6.0-preview.1
+dotnet tool install --global --source ./artifacts/cli UnassertedLabs.Atlas.Cli --version 0.6.0-beta.1
 ```
 
 ## Initialize and validate
