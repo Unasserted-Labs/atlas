@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
-version=0.6.0-beta.1
+version=0.6.0-beta.2
 python3 scripts/project006/score.py
 dotnet restore tests/Atlas.Portable.Tests --locked-mode
 dotnet test tests/Atlas.Portable.Tests --no-restore -c Release

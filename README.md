@@ -4,11 +4,13 @@ ATLAS keeps the reasons behind a project's decisions in ordinary Markdown files.
 
 ## Start with files and Git
 
-1. Copy the [guide](.atlas/README.md), [manifest](.atlas/atlas.json) and [ignore rules](.atlas/.gitignore) into a new `.atlas/` folder. Leave this project's records behind.
-2. Merge the short [discovery block](AGENTS.md) into your project's agent instructions. An assistant that reads those instructions can find the knowledge and keep it current as it works. If your assistant uses another instruction file, put the same block there.
+[Download Atlas-Starter.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.6.0-beta.2/Atlas-Starter.zip) and extract it **outside your project**. No ATLAS installation is required.
+
+1. For a new store, copy the hidden `.atlas/` folder to your project root, including its `.gitignore`. If the project already has a store, follow the [upgrade instructions](docs/portability.md#existing-folders) before switching.
+2. Copy `AGENTS.md` or merge its [ATLAS section](AGENTS.md) into the project's existing instructions. An assistant that reads those instructions can find the knowledge and keep it current as it works. If your assistant uses another instruction file, put the same block there.
 3. Use the existing Git checkout. For a standalone folder, run `git init` once at its root. Commit the files with your work. Git provides the timeline.
 
-You can also make the four-file starter from this checkout. Extract it outside your project to avoid overwriting an existing store or instruction file.
+To build the same four-file starter from an ATLAS checkout, run this at the repository root.
 
 ```sh
 git archive --format=zip -o ../Atlas-Starter.zip HEAD -- AGENTS.md .atlas/README.md .atlas/atlas.json .atlas/.gitignore
@@ -26,7 +28,7 @@ Nothing watches conversations or commits. The working assistant has to follow th
 
 [Desktop](docs/desktop.md) opens and edits the same files, organizes specialists and compares Git revisions. The [CLI](docs/portable.md) handles initialization, validation and dependency maintenance. Both reuse an existing checkout or initialize Git at the subject root. Neither is required to read or write lessons.
 
-This source tree uses direct saves. The [v0.6.0-beta.1 release](https://github.com/Unasserted-Labs/atlas/releases/tag/v0.6.0-beta.1) predates the change. Use the starter and tools from the same revision. See [existing folders](docs/portability.md#existing-folders) before switching.
+[ATLAS v0.6.0-beta.2](https://github.com/Unasserted-Labs/atlas/releases/tag/v0.6.0-beta.2) includes Desktop and standalone browser builds for Windows and Linux x64, plus the optional CLI. Use the starter and tools from the same release. **Upgrading from beta.1?** Earlier record headers with a `status` field need [updating](docs/portability.md#existing-folders).
 
 ## Share a specialist
 
