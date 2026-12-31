@@ -4,21 +4,22 @@ Every subject uses the same Git-backed `.atlas/` folder. Git supplies the timeli
 
 **No installation required.** Open an existing folder, read `.atlas/README.md` and inspect relevant files in `.atlas/records/`. An assistant following the starter instructions writes useful lessons during authorized work. A person can edit the same files. Commit them with the project. Git records the decision with the work it explains.
 
-To start manually, use the four files listed in the [starter instructions](../README.md#start-with-files-and-git). Merge the discovery section with any existing project instructions. Leave ATLAS's own records and pins behind. Inside an existing Git checkout, use the same repository. In a standalone folder, run `git init` once. Desktop and the optional CLI can perform this setup for you.
+To start manually, use the four files listed in the [starter instructions](https://github.com/Unasserted-Labs/atlas/blob/v0.6.0-beta.3/README.md#start-with-files-and-git). Merge the discovery section with any existing project instructions. Leave ATLAS's own records and pins behind. Inside an existing Git checkout, use the same repository. In a standalone folder, run `git init` once. Desktop and the optional CLI can perform this setup for you.
 
 With Git on PATH, the CLI can initialize a store and read committed history. Anyone with file access can read or edit the current Markdown without installing ATLAS or Git. The CLI works locally without a model, account, Desktop process or server.
 
 ## Install the CLI
 
-For Project 008 build the CLI from this checkout using the .NET 10 SDK. The published beta.2 tools predate versioned specialists and will reject the new fields. Use a fresh tool path and package cache when testing a development build with the same version number.
+Download and extract [Atlas-CLI.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.6.0-beta.3/Atlas-CLI.zip). With the .NET 10 SDK installed, run these commands in the directory containing the extracted `.nupkg` file.
 
 ```sh
-dotnet pack src/Atlas.Cli -c Release -o artifacts/cli
-NUGET_PACKAGES="$PWD/artifacts/cli-cache" dotnet tool install --tool-path artifacts/tools --source artifacts/cli UnassertedLabs.Atlas.Cli --version 0.6.0-beta.2
-./artifacts/tools/atlas --version
+dotnet tool install --global --source . UnassertedLabs.Atlas.Cli --version 0.6.0-beta.3
+atlas --version
 ```
 
-Use the installed executable in place of `atlas` in the examples below. For the existing public packages see the [beta.2 instructions](https://github.com/Unasserted-Labs/atlas/blob/v0.6.0-beta.2/docs/portable.md).
+For an existing installation, use `dotnet tool update` in place of `dotnet tool install`. Keep Git on PATH for initialization, historical checks and pinning. Beta.2 tools reject release-specific specialists and pins. If you used beta.1, follow the [existing folder instructions](https://github.com/Unasserted-Labs/atlas/blob/v0.6.0-beta.3/docs/portability.md#existing-folders) before opening earlier records.
+
+To build the package yourself, run `dotnet pack src/Atlas.Cli -c Release -o artifacts/cli` at the repository root and use `--source ./artifacts/cli`.
 
 ## Initialize and validate
 
@@ -34,7 +35,7 @@ A containing Git checkout keeps its index, branches and existing changes. Review
 
 Check the current files with `atlas verify`. Historical checks take a Git revision and only see committed files. Exit code 0 means no findings, 1 indicates review findings and 2 indicates an invalid command, invalid data or an operation failure. Check sources, rationale and scope yourself. Validation cannot establish whether a decision is true.
 
-Use the [record guide](../.atlas/README.md) to add a lesson or refine it in place. A reversed decision gets a linked correction. [Desktop](desktop.md) offers search, editing, consultation and timeline views. Use `git log -p -- .atlas` and `git diff -- .atlas` directly at any time.
+Use the [record guide](https://github.com/Unasserted-Labs/atlas/blob/v0.6.0-beta.3/.atlas/README.md) to add a lesson or refine it in place. A reversed decision gets a linked correction. [Desktop](https://github.com/Unasserted-Labs/atlas/blob/v0.6.0-beta.3/docs/desktop.md) offers search, editing, consultation and timeline views. Use `git log -p -- .atlas` and `git diff -- .atlas` directly at any time.
 
 ## Pin a dependency
 
@@ -91,6 +92,6 @@ atlas dependency remove venue --expect CURRENT_DIGEST
 
 Updates preserve the source, specialist and target. Supply `--target 2026.2` to change to another supported edition. Changing publisher or specialist requires a deliberate replacement. Check the new file before replacing an existing copy. The digest detects changes to the packaged text. It does not prove who wrote it.
 
-**Consult** uses the pin's target as the default `ALIAS.version` fact. Give the actual edition, for example `venue.version=2026.2`, to withhold an outdated copy. Use the published alias when lessons refer to that fact. FRAME's dev.6 lesson uses `frame.version`. The generic reader never inspects a project's package manager, so always check the effective release yourself. The [Project 008 test](../scripts/project008/README.md) checks FRAME's project files separately.
+**Consult** uses the pin's target as the default `ALIAS.version` fact. Give the actual edition, for example `venue.version=2026.2`, to withhold an outdated copy. Use the published alias when lessons refer to that fact. FRAME's dev.6 lesson uses `frame.version`. The generic reader never inspects a project's package manager, so always check the effective release yourself. The [Project 008 test](https://github.com/Unasserted-Labs/atlas/blob/v0.6.0-beta.3/scripts/project008/README.md) checks FRAME's project files separately.
 
 For an ordinary unversioned publisher, omit `--target`. Without a specialist ID, add copies its local catalog. A subsequent update keeps the previous selection.

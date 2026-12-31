@@ -1,15 +1,19 @@
 # Project 008 · Share the right FRAME expertise
 
-The same framework has two different bridges in these applications. An unqualified copy of current FRAME guidance recommended features unavailable in DISPATCH. We tested a smaller publication for each actual release.
+ATLAS and [DISPATCH after its FRAME upgrade](https://github.com/Unasserted-Labs/dispatch/pull/10) both use `0.1.0-preview.1` and the same seven lessons from the `integration` specialist.
+
+## Original experiment
+
+At the start of Project 008, the applications used different FRAME bridges. An unqualified copy of current FRAME guidance recommended features unavailable in DISPATCH. We tested a smaller publication for each actual release.
 
 | Consumer at the start of the experiment | FRAME code | Specialist | Lessons |
 | --- | --- | --- | ---: |
 | ATLAS `60cd58d` | `0.1.0-preview.1` at `05ca105` | `integration` | 7 |
 | DISPATCH `9dea38f` | `0.1.0-dev.6` at `227ab53` | `integration-dev6` | 2 |
 
-Both copies use the alias `frame`. The [publisher's expertise commit](https://github.com/Unasserted-Labs/frame/tree/db541671b9e5e570156b296756ecd10106f3503d/.atlas/specialists) came after both releases. The [export commit](https://github.com/Unasserted-Labs/frame/tree/8a70ce3c22e89be14e6eb5bf0be8260e023005b4/.atlas/exports) packages the selected lessons as Markdown. The editable originals stay in FRAME. The consumer's copy travels with its own Git history. See [the ATLAS pin](../../.atlas/dependencies/frame.md) and [the DISPATCH pin](https://github.com/Unasserted-Labs/dispatch/blob/f91bc9cd08f68462784903b3ccc594eecace0e62/.atlas/dependencies/frame.md).
+Both copies use the alias `frame`. The [publisher's expertise commit](https://github.com/Unasserted-Labs/frame/tree/db541671b9e5e570156b296756ecd10106f3503d/.atlas/specialists) came after both releases. The [export commit](https://github.com/Unasserted-Labs/frame/tree/8a70ce3c22e89be14e6eb5bf0be8260e023005b4/.atlas/exports) packages the selected lessons as Markdown. The editable originals stay in FRAME. The consumer's copy travels with its own Git history. See [the ATLAS pin](../../.atlas/dependencies/frame.md) and [the original DISPATCH dev.6 pin](https://github.com/Unasserted-Labs/dispatch/blob/f91bc9cd08f68462784903b3ccc594eecace0e62/.atlas/dependencies/frame.md).
 
-## Fresh reader checks
+### Fresh reader checks
 
 Four separate agents worked on disposable copies without inherited conversation context. The task prompts named the dependency and, where available, the trusted local source. They did not tell the agents to use the expertise store. No project software was installed for the tasks.
 
@@ -24,14 +28,16 @@ All three written copies matched the expected publisher files byte for byte. The
 
 ## Repeat the checks
 
-Run these from the ATLAS root. The first check uses only Python's standard library and the tracked files. It runs during the existing portable test suite. Add local checkouts of the [FRAME publisher](https://github.com/Unasserted-Labs/frame/pull/3) and [DISPATCH consumer](https://github.com/Unasserted-Labs/dispatch/pull/11) for the second command.
+Run these from the ATLAS root. The first check uses only Python's standard library and the tracked files. It runs during the existing portable test suite. For the second command, use local checkouts of the [FRAME publisher](https://github.com/Unasserted-Labs/frame/pull/3) and [DISPATCH with the preview.1 upgrade](https://github.com/Unasserted-Labs/dispatch/pull/10). Both applications should report seven lessons for preview.1. To reproduce the original two-version comparison, use a separate DISPATCH checkout at [`f91bc9c`](https://github.com/Unasserted-Labs/dispatch/commit/f91bc9cd08f68462784903b3ccc594eecace0e62) instead.
 
 ```sh
 python3 scripts/project008/check.py
 python3 scripts/project008/check.py --frame ../frame --dispatch ../dispatch
 ```
 
-To regenerate and compare both pins without editing any of the three checkouts, add `--cli /path/to/atlas` with a CLI built from this branch. FRAME's local history must contain the expertise commit. For an intentional negative check, replace the dev.6 pin with preview.1 **in a disposable DISPATCH copy**. The check must fail, even though the replacement is a valid file. This test reads the default FrameVersion in each desktop project. Confirm any build overrides independently.
+To regenerate and compare both pins without editing any of the three checkouts, add `--cli /path/to/atlas` using the [beta.3 CLI](../../docs/portable.md#install-the-cli). FRAME's local history must contain the expertise commit.
+
+For an intentional negative check, **in a disposable DISPATCH checkout on preview.1**, replace `.atlas/dependencies/frame.md` with FRAME's `.atlas/exports/0.1.0-dev.6/frame.md`. Rerun the second command. It must reject the dev.6 copy even though the file itself is valid. This test reads the default `FrameVersion` in each desktop project. Confirm any build overrides independently.
 
 Run `bash scripts/verify-portable.sh` for offline reads, incompatible releases, source changes, stale writes, corrections at the same target and non-transitive imports. The query tests cover local conflicts and an explicit version that invalidates the copy. In Desktop, enter `frame.version=0.1.0-dev.6` in this ATLAS checkout to see the mismatch warning. Delete the fact to return to the pinned default.
 
