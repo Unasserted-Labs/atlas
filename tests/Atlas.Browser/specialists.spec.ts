@@ -17,12 +17,17 @@ test('folder specialists, conditional advice and evidence survive an ordinary re
     for (const [name,value] of Object.entries({Name:'Events', 'Specialist ID':'venue', Description:'Room preparation',
       'Aliases, one per line':'Bookings', 'Paths, one per line':'venue/rooms.md'}))
       await dialog.getByLabel(name, {exact:true}).fill(value);
+    await dialog.getByText('Release compatibility').click();
+    await dialog.getByLabel('Source URL').fill('https://example.org/venue');
+    await dialog.getByLabel('Compatible releases, one per line').fill('east\nwest');
     await button('Save specialist').click();
     await expect(page.getByRole('article')).toContainText('Bookings');
     await button('Edit Events').click();
     await dialog.getByLabel('Description').fill('Event preparation');
     await button('Save specialist').click();
     await expect(page.getByRole('article')).toContainText('Event preparation');
+    await expect(page.getByRole('article')).toContainText('https://example.org/venue');
+    await expect(page.getByRole('article')).toContainText('east, west');
     await button('Records').click();
     await button('New record').click();
     await dialog.getByText('Specialists and conditions').click();
@@ -77,10 +82,15 @@ test('portable dependencies pin, update and remove a Git revision', async ({page
     await initialize(page, root);
     const result = await request.post('/api/folders', {data:{root:source, initialize:true}});
     expect(result.ok()).toBeTruthy();
+    const folder = (await result.json()).folder;
+    expect((await request.post('/api/folders/' + folder.id + '/specialist', {data:{specialist:{
+      id:'layout', name:'Layout', description:'', aliases:[], paths:[],
+      source:'https://example.org/shell', compatibleWith:['2.1'],
+    }}})).ok()).toBeTruthy();
     const store = join(source,'.atlas');
     const publish = (choice:string) => {
       writeFileSync(join(store,'records','tray.md'), '---\n' + JSON.stringify({schema:1, id:'tray',
-        kind:'decision', scope:'Tray', title:'Tray layout', evidence:'Measurements', origin:'fixture'}) +
+        kind:'decision', scope:'Tray', title:'Tray layout', evidence:'Measurements', origin:'fixture', specialists:['layout']}) +
         '\n---\n\n' + choice + '\n');
       git('add','.atlas');
       git('-c','user.name=Fixture','-c','user.email=fixture@example.org','commit','-qm',choice);
@@ -91,19 +101,34 @@ test('portable dependencies pin, update and remove a Git revision', async ({page
     await button('Specialists').click();
     await button('Pin dependency').click();
     await dialog.getByLabel('Alias').fill('shell');
+    await dialog.getByLabel('Specialist ID').fill('layout');
+    await dialog.getByLabel('Target release').fill('2.0');
+    await dialog.getByLabel('Source folder').fill(source);
+    await dialog.getByLabel('Git revision').fill(first);
+    await dialog.getByRole('button',{name:'Pin dependency'}).click();
+    await expect(dialog.getByRole('alert')).toContainText('target');
+    await dialog.getByLabel('Target release').fill('2.1');
     async function save(pin: string, label:string) {
       await dialog.getByLabel('Source folder').fill(source);
       await dialog.getByLabel('Git revision').fill(pin);
       await dialog.getByRole('button',{name:label}).click();
       await expect(page.getByRole('article')).toContainText(pin);
+      await expect(page.getByRole('article')).toContainText('https://example.org/shell');
+      await expect(page.getByRole('article')).toContainText('Target 2.1');
     }
     await save(first,'Pin dependency');
     await button('Consult').click();
+    await page.getByRole('combobox', {name:'Specialist', exact:true}).selectOption({label:'shell · Layout'});
     await page.getByLabel('Task').fill('tray');
     await button('Get guidance').click();
     const resultPanel = page.getByRole('region',{name:'Consultation results'});
     await expect(resultPanel).toContainText('shell@' + first + '#tray');
     await expect(resultPanel).toContainText('Show icons.');
+    await expect(page.getByText(/Pinned versions/)).toContainText('shell.version=2.1');
+    await page.getByLabel('Known facts, one per line').fill('shell.version=2.0');
+    await button('Get guidance').click();
+    await expect(resultPanel).toContainText('target-mismatch');
+    await expect(resultPanel).not.toContainText('Show icons.');
     await button('Specialists').click();
     // Another tab updating the pin must invalidate a pending removal.
     const other = await page.context().newPage();
@@ -111,6 +136,8 @@ test('portable dependencies pin, update and remove a Git revision', async ({page
     await other.getByRole('button',{name:'Specialists',exact:true}).click();
     await other.getByRole('button',{name:'Remove shell'}).click();
     await button('Update shell').click();
+    await expect(dialog.getByLabel('Target release')).toHaveValue('2.1');
+    await expect(dialog.getByLabel('Specialist ID')).not.toBeEditable();
     await save(second, 'Update dependency');
     await other.getByRole('button',{name:'Remove dependency'}).click();
     await expect(other.getByRole('dialog').getByRole('alert')).toContainText('Dependency changed');

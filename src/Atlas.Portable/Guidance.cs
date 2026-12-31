@@ -33,7 +33,7 @@ internal static class Guidance
 
     internal static string? PreviousGuide(string path)
     {
-        if (!Store.IsFile(path) || new FileInfo(path).Length is < 1900 or > 5000) return null;
+        if (!Store.IsFile(path) || new FileInfo(path).Length is < 1900 or > 8192) return null;
         string text;
         try { text = Utf8.GetString(File.ReadAllBytes(path)); }
         catch (DecoderFallbackException) { return null; }
@@ -42,7 +42,8 @@ internal static class Guidance
             "5fc1b1dbcce819ca494cccdbe85359cfd3233d67339bcefa14644619549fa6a4" or
             "5c91aafabc4a5adefa03e926d6ae4b33cda0ab5691b1a39d066e584542db79ba" or
             "ee8864f368efa3d616978fba79bb52109a8efccaca5a96a264e7804adefd362f" or
-            "2027f5503c4a64bea9c34bc001be33495329855e131e4567969f41a7bdb89083"))
+            "2027f5503c4a64bea9c34bc001be33495329855e131e4567969f41a7bdb89083" or
+            "4e1df72b7efa26dbaf484a84e8e2afaf18462157e5b7e1da952cf52d3e2ccc8c"))
             return null;
         if (File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly))
             throw new InvalidDataException("Cannot upgrade a read-only .atlas/README.md.");
@@ -82,7 +83,8 @@ internal static class Guidance
                     (384, 8, "34b69b62e077eadc912c7efd1cfd99fccd36ad544b32190841746a00d308bd74"),
                     (873, 13, "46b3d73e8e1628be2f1ccfeed5ca5e4d1486a96a290d2acefbcfea255be0485a"),
                     (889, 13, "2776a96f36f4e712982c32690b6282d364a07be6b07dec15be2a7dd6dd97cdb3"),
-                    (900, 13, "e31cc56f569582552559fe9735e7cb96b11f0c1fd72434bff005d4e9626ec220")
+                    (900, 13, "e31cc56f569582552559fe9735e7cb96b11f0c1fd72434bff005d4e9626ec220"),
+                    (566, 10, "57ccd8d4100daba5171a58d85213208873771952625a508d048ed2bef91a5575")
                 })
                 {
                     int end = start + size + (ending.Length - 1) * lines;

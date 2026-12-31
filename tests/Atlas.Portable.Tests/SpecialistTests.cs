@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Atlas.Tests;
 
 namespace Atlas.Portable.Tests;
@@ -9,6 +11,10 @@ public sealed class SpecialistTests : IDisposable
     private readonly Query query;
     private static readonly Specialist Rooms = new("rooms", "Rooms", "Buildings", ["Venues"], ["sites/locations"]);
     private static readonly Specialist Seats = new("seats", "Seats", "", [], [], "rooms");
+    private static readonly Specialist Published = Seats with
+    {
+        Source = "https://example.org/venue/handbook", CompatibleWith = ["Hall-A", "Hall-B+2"]
+    };
     private static readonly Lesson Policy = new("aisles", "requirement", "Bookings", "Early exit",
         "Check exit capacity.", "Handbook", "policy", "plan", "early", Specialists: ["rooms", "seats"]);
 
@@ -27,6 +33,142 @@ public sealed class SpecialistTests : IDisposable
     {
         GitFixture.Run(path, "add", "--", ".atlas");
         GitFixture.Run(path, "commit", "-m", subject);
+    }
+
+    private string Publish()
+    {
+        var path = Directory.CreateDirectory(Path.Join(root, "publisher")).FullName;
+        GitFixture.Run(path, "init");
+        var publisher = new Store(path);
+        publisher.Init();
+        publisher.SaveSpecialist(Rooms);
+        publisher.SaveSpecialist(Published);
+        publisher.Save(Policy);
+        publisher.Save(Policy with { Id = "desk", Body = "Internal only.", Scope = "Staff", Specialists = ["rooms"] });
+        Commit(path, "venue handbook");
+        return path;
+    }
+
+    [Fact]
+    public void Publication_requires_a_shareable_source_and_exact_labels()
+    {
+        Store.Validate(Published);
+        Assert.Throws<InvalidDataException>(() => Store.Validate(Published with { CompatibleWith = null }));
+        foreach (var source in new string?[] { null, "", "../books", "file:///private", "http://example.org/books",
+            "https://owner:password@example.org/books", "https://@example.org/books", "https://example.org/books?key=anything",
+            "https://example.org/books#branch", "https://example.org/books/", "https://example.org/a/../books",
+            "https://example.org/a/%2e%2e/books", "https://example.org/a%2fb", "https://localhost/books" })
+            Assert.Throws<InvalidDataException>(() => Store.Validate(Published with { Source = source }));
+        foreach (var labels in new string[][] { [], ["A", "A"], [""], ["*"], ["0.1.*"], [">=1"], [" A"],
+            ["a/b"], ["password=secret"], [new string('x', 81)], Enumerable.Range(1, 65).Select(i => $"v{i}").ToArray() })
+            Assert.Throws<InvalidDataException>(() => Store.Validate(Published with { CompatibleWith = labels }));
+    }
+
+    [Fact]
+    public void Published_groups_only_allow_explicit_compatible_imports()
+    {
+        var source = Publish();
+        foreach (var id in new string?[] { null, "rooms" })
+        {
+            Assert.Throws<InvalidDataException>(() => store.AddDependency("venue", source, "HEAD", id));
+            Assert.Throws<InvalidDataException>(() => store.AddDependency("venue", source, "HEAD", id, target: "Hall-A"));
+        }
+        foreach (var target in new string?[] { null, "", "hall-a", "Hall", "Hall-A ", "Hall-*" })
+            Assert.Throws<InvalidDataException>(() => store.AddDependency("venue", source, "HEAD", "seats", target: target));
+        Assert.Empty(query.Dependencies());
+        var pin = store.AddDependency("venue", source, "HEAD", "seats", target: "Hall-A");
+        Assert.Equal(Published.Source, pin.Source);
+        Assert.Equal("Hall-A", pin.Target);
+        Assert.Equal(GitFixture.Run(source, "rev-parse", "HEAD"), pin.Revision);
+        Assert.Equal(Policy.Body, Assert.Single(query.All()).Body);
+
+        // An independent consumer cannot pick up the first consumer's own imports.
+        Commit(root, "pin handbook");
+        var thirdPath = Directory.CreateDirectory(Path.Join(root, "third")).FullName;
+        var third = new Store(thirdPath);
+        third.Init();
+        Assert.Throws<InvalidDataException>(() => third.AddDependency("team", root, "HEAD", "seats", target: "Hall-A"));
+        third.AddDependency("team", root, "HEAD");
+        Assert.Empty(new Query(thirdPath).All());
+    }
+
+    [Fact]
+    public void A_correction_refreshes_offline_advice_independently_of_the_target()
+    {
+        var source = Publish();
+        var publisher = new Store(source);
+        var first = store.AddDependency("venue", source, "HEAD", "seats", target: "Hall-A");
+        Commit(root, "pin handbook");
+        var change = Policy with { Id = "revised", Kind = "correction", Supersedes = Policy.Id,
+            Body = "Wait for the steward.", Choice = "late" };
+        publisher.Save(change);
+        Assert.Equal(first, store.AddDependency("venue", source, "HEAD", update: true));
+        Commit(source, "new evidence");
+        Assert.Contains(Policy.Body, query.Context("capacity", 4096));
+        var next = store.AddDependency("venue", source, "HEAD", update: true, expected: first.Digest);
+        Assert.NotEqual(first.Revision, next.Revision);
+        Assert.Equal(first.Target, next.Target);
+        Assert.Equal(first.Source, next.Source);
+        Assert.Throws<InvalidDataException>(() => store.AddDependency("venue", source, "HEAD", update: true, expected: first.Digest));
+        var moved = store.AddDependency("venue", source, "HEAD", update: true, expected: next.Digest, target: "Hall-B+2");
+        Assert.Equal(next.Revision, moved.Revision);
+        Assert.Equal("Hall-B+2", moved.Target);
+        Assert.NotEqual(next.Digest, moved.Digest);
+        Directory.Delete(source, true);
+        Assert.Equal(first, Assert.Single(query.Dependencies("HEAD")));
+        Assert.Equal(moved, Assert.Single(query.Dependencies()));
+        Assert.Contains(change.Body, query.Context("capacity", 4096));
+        Assert.DoesNotContain(Policy.Body, query.Context("capacity", 4096));
+        Assert.Contains(Policy.Body, query.Context("capacity", 4096, "HEAD"));
+    }
+
+    [Fact]
+    public void A_refresh_cannot_redirect_or_downgrade_a_published_pin()
+    {
+        var source = Publish();
+        var publisher = new Store(source);
+        var first = store.AddDependency("venue", source, "HEAD", "seats", target: "Hall-A");
+        var other = Published with { Id = "also", Name = "Other" };
+        publisher.SaveSpecialist(other);
+        publisher.Save(Policy with { Id = "another", Scope = "East", Specialists = [other.Id] });
+        Commit(source, "second topic");
+        Assert.Throws<InvalidDataException>(() => store.AddDependency("venue", source, "HEAD", other.Id, update: true));
+        Assert.Throws<InvalidDataException>(() => store.AddDependency("venue", source, "HEAD", update: true, target: "Hall-C"));
+        File.Delete(Path.Join(source, ".atlas", "records", "another.md"));
+        File.Delete(Path.Join(source, ".atlas", "specialists", "also.json"));
+        var prior = Published;
+        foreach (var topic in new[] { Published with { Source = "https://example.org/other" },
+            Published with { CompatibleWith = ["Hall-B+2"] }, Seats, Published })
+        {
+            publisher.SaveSpecialist(topic, Store.Version(prior));
+            if (topic == Published) File.Delete(Path.Join(source, ".atlas", "records", "aisles.md"));
+            Commit(source, "changed publication");
+            Assert.Throws<InvalidDataException>(() => store.AddDependency("venue", source, "HEAD", update: true));
+            Assert.Equal(first, Assert.Single(query.Dependencies()));
+            prior = topic;
+        }
+    }
+
+    [Fact]
+    public void Offline_reads_recheck_publication_even_when_the_digest_matches()
+    {
+        var source = Publish();
+        var pin = store.AddDependency("venue", source, "HEAD", "seats", target: "Hall-A");
+        var path = Path.Join(root, ".atlas", "dependencies", "venue.md");
+        var markdown = File.ReadAllText(path);
+        Directory.Delete(source, true);
+        foreach (var (from, to) in new[] { ("Hall-A", "Hall-C"), (pin.Source!, "https://example.org/other") })
+        {
+            // Simulate a writer with a valid checksum but an incorrect pin declaration.
+            var offset = markdown.IndexOf(from, StringComparison.Ordinal);
+            var changed = markdown.Remove(offset, from.Length).Insert(offset, to).Replace(pin.Digest, "");
+            var end = changed.IndexOf("\n---\n", StringComparison.Ordinal);
+            var payload = changed[4..end] + "\n" + changed[(end + 5)..];
+            var digest = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(payload)));
+            File.WriteAllText(path, changed.Replace("\"digest\": \"\"", $"\"digest\": \"{digest}\""));
+            var error = Assert.Throws<InvalidDataException>(() => query.Verify());
+            Assert.DoesNotContain("Restore its reviewed copy", error.Message);
+        }
     }
 
     [Fact]

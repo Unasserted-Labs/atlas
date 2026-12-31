@@ -5,6 +5,7 @@ scratch="$(mktemp -d)"
 trap 'rm -rf "$scratch"' EXIT
 version=0.6.0-beta.2
 python3 scripts/project006/score.py
+python3 scripts/project008/check.py
 dotnet restore tests/Atlas.Portable.Tests --locked-mode
 dotnet test tests/Atlas.Portable.Tests --no-restore -c Release
 dotnet restore src/Atlas.Cli --locked-mode

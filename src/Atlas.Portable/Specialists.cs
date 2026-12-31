@@ -19,6 +19,27 @@ public sealed partial class Store
         foreach (var alias in specialist.Aliases) CheckText(alias, "alias", 100);
         References(specialist.Paths, 32, 300);
         if (specialist.ParentId != null) ValidateId(specialist.ParentId);
+
+        if (specialist.Source == null && specialist.CompatibleWith == null) return;
+        if (specialist.Source is not { } source || specialist.CompatibleWith is not { Length: > 0 and <= 64 } targets)
+            throw new InvalidDataException("Publish a specialist with a source and 1–64 exact compatibility labels.");
+
+        // A stable label for comparison and inspection. Never fetch it or persist a local checkout path.
+        CheckText(source, "publisher source", 512);
+        if (!Uri.TryCreate(source, UriKind.Absolute, out var uri) || uri.Scheme != Uri.UriSchemeHttps ||
+            source != uri.AbsoluteUri || uri.HostNameType != UriHostNameType.Dns || uri.IsLoopback ||
+            source.Contains('@') || uri.Query != "" || uri.Fragment != "" ||
+            uri.AbsolutePath.Split('/').Skip(1).Any(part => part is "" or "." or ".." ||
+                part.Any(c => !char.IsAsciiLetterOrDigit(c) && !"-._~".Contains(c))))
+            throw new InvalidDataException("Use a canonical HTTPS repository URL without credentials, query, fragment or trailing slash.");
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var target in targets)
+        {
+            CheckText(target, "compatibility label", 80);
+            if (!char.IsAsciiLetterOrDigit(target[0]) ||
+                target.Any(c => !char.IsAsciiLetterOrDigit(c) && !"-._+".Contains(c)) || !seen.Add(target))
+                throw new InvalidDataException("Use distinct labels starting with an ASCII letter or digit, followed by letters, digits, dots, underscores, hyphens or plus signs.");
+        }
     }
 
     public static string Render(Specialist specialist)
@@ -84,7 +105,8 @@ public sealed partial class Store
 
     private static bool SameConditions(Lesson a, Lesson b) =>
         a.When?.Count == b.When?.Count && (a.When == null || a.When.All(left =>
-            b.When!.Any(right => Names.Equals(left.Key, right.Key) && left.Value.ToHashSet(Names).SetEquals(right.Value))));
+            b.When!.Any(right => Names.Equals(left.Key, right.Key) &&
+                left.Value.ToHashSet(FactValues(left.Key)).SetEquals(right.Value))));
 
     private static void ValidateLinks(Dictionary<string, string?> links, string name)
     {

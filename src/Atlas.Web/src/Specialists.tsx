@@ -6,9 +6,13 @@ import type { Desktop } from './Desktop';
 
 export type Specialist = {
   id: string; name: string; description: string; aliases: string[]; paths: string[]; parentId?: string;
+  source?: string; compatibleWith?: string[];
 };
-type Dependency = {alias: string; revision: string; specialistId?: string; digest: string};
-export type Catalog = {specialists: Specialist[]; versions: Record<string, string>; dependencies: Dependency[]};
+type Dependency = {alias: string; revision: string; specialistId?: string; digest: string; source?: string; target?: string};
+export type Catalog = {
+  specialists: Specialist[]; versions: Record<string, string>; dependencies: Dependency[];
+  pinnedSpecialists: Pick<Specialist, 'id' | 'name'>[];
+};
 type Action = {type: 'specialist'; current?: Specialist; version?: string}
   | {type: 'dependency'; current?: Dependency} | {type: 'remove'; current: Dependency};
 type Props = {base: string; desktop?: Desktop; reload: (message: string) => void};
@@ -31,6 +35,7 @@ export function Specialists({base, desktop, refresh, reload}: Props & {refresh: 
           {s.description && <p>{s.description}</p>}
           {!!s.aliases.length && <div>Aliases · {s.aliases.join(', ')}</div>}
           {!!s.paths.length && <div>Paths · <code>{s.paths.join(', ')}</code></div>}
+          {s.source && <div>Source · <code>{s.source}</code><br/>Compatible with · {s.compatibleWith?.join(', ')}</div>}
         </div>
         <button className="sp-chip" aria-label={'Edit ' + s.name}
           onClick={() => edit({type:'specialist', current:s, version:data.versions[s.id]})}>Edit</button>
@@ -42,7 +47,11 @@ export function Specialists({base, desktop, refresh, reload}: Props & {refresh: 
         </div>
         <p>Consult read-only guidance from another folder at an exact Git revision. Pinned files travel with this folder.</p>
         {data.dependencies.map(d => <article key={d.alias} className="catalog-row">
-          <div><strong>{d.alias}</strong> · {d.specialistId || 'All specialists'}<br/><code>{d.revision}</code></div>
+          <div><strong>{d.alias}</strong> · {d.specialistId || 'All specialists'}
+            {d.target && <span> · Target <code>{d.target}</code></span>}
+            {d.source && <div>Source · <code>{d.source}</code></div>}
+            <div>Revision · <code>{d.revision}</code></div>
+          </div>
           <div className="sp-actions">
             <button className="sp-chip" aria-label={'Update ' + d.alias}
               onClick={() => edit({type:'dependency', current:d})}>Update</button>
@@ -76,9 +85,11 @@ function Editor({base, desktop, action, specialists, close, reload}: Props & {
     const value = (key: string) => String(form.get(key) ?? '');
     const lines = (key: string) => value(key).split('\n').map(s => s.trim()).filter(Boolean);
     if (action.type === 'specialist') {
+      const compatibleWith = lines('compatibleWith');
       await post(base + '/specialist', {specialist: {
         id: specialist?.id ?? value('id'), name: value('name'), description: value('description'),
         aliases: lines('aliases'), paths: lines('paths'), parentId: value('parentId') || undefined,
+        source: value('publisher').trim() || undefined, compatibleWith: compatibleWith.length ? compatibleWith : undefined,
       }, version: action.version});
       reload('Saved specialist ' + value('name') + '.');
     } else if (action.type === 'remove') {
@@ -87,7 +98,7 @@ function Editor({base, desktop, action, specialists, close, reload}: Props & {
     } else {
       const alias = pin?.alias ?? value('alias');
       await post(base + '/dependency', {alias, source, revision: value('revision'), specialistId: value('specialistId') || undefined,
-        update: !!pin, expected: pin?.digest});
+        update: !!pin, expected: pin?.digest, target: value('target').trim() || undefined});
       reload('Pinned ' + alias + ' at ' + value('revision') + '.');
     }
   }
@@ -110,8 +121,20 @@ function Editor({base, desktop, action, specialists, close, reload}: Props & {
         <label>Description<textarea name="description" maxLength={1000} defaultValue={specialist?.description}/></label>
         <label>Aliases, one per line<textarea name="aliases" defaultValue={specialist?.aliases.join('\n')}/></label>
         <label>Paths, one per line<textarea name="paths" defaultValue={specialist?.paths.join('\n')}/></label>
+        <details open={!!specialist?.source}>
+          <summary>Release compatibility</summary>
+          <div className="form-fields">
+            <p>For a published specialist, supply both fields. Saving writes local files only.</p>
+            <label>Source URL<input type="url" name="publisher" defaultValue={specialist?.source}
+              autoComplete="off" placeholder="https://example.org/handbook" spellCheck={false}/></label>
+            <label>Compatible releases, one per line<textarea name="compatibleWith" spellCheck={false}
+              defaultValue={specialist?.compatibleWith?.join('\n')} placeholder="2026.1"/></label>
+          </div>
+        </details>
       </> : <>
-        {pin && <p className="sp-original">{pin.alias} · <code>{pin.revision}</code></p>}
+        {pin && <p className="sp-original">{pin.alias} · <code>{pin.revision}</code>
+          {pin.source && <><br/><code>{pin.source}</code> · Target {pin.target}</>}
+        </p>}
         {action.type === 'remove' ? <p>This removes the pinned copy from this folder. The source stays in place.</p> : <>
           <p>Review the source first. Everyone with access to this folder can read the pinned files.</p>
           {!pin && <label>Alias<input name="alias" data-autofocus required autoComplete="off" placeholder="handbook"/></label>}
@@ -128,7 +151,12 @@ function Editor({base, desktop, action, specialists, close, reload}: Props & {
             </div>
           </div>
           <label>Git revision<input name="revision" required placeholder="Full commit ID" spellCheck={false}/></label>
-          <label>Specialist ID<input name="specialistId" defaultValue={pin?.specialistId} placeholder="Leave blank for all"/></label>
+          <div className="field-pair">
+            <label>Specialist ID<input name="specialistId" defaultValue={pin?.specialistId} readOnly={!!pin?.source}
+              placeholder="Required for releases"/></label>
+            <label>Target release<input name="target" defaultValue={pin?.target} required={!!pin?.target}
+              placeholder="Exact version, if published" autoComplete="off" spellCheck={false}/></label>
+          </div>
         </>}
       </>}
       {error && <p role="alert">{error}</p>}

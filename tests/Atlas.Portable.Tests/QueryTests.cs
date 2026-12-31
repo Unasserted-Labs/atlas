@@ -1,4 +1,5 @@
 using System.Text;
+using Atlas.Tests;
 
 namespace Atlas.Portable.Tests;
 
@@ -19,6 +20,65 @@ public sealed class QueryTests : IDisposable
 
     private static Lesson Sample(string id) =>
         new(id, "procedure", "renderer", "Fence", "Release GPUBuffer 🎨", "test case 42", "test");
+
+    [Fact]
+    public void Offline_target_facts_follow_the_pin_but_a_mismatch_excludes_the_whole_import()
+    {
+        var folder = Directory.CreateDirectory(Path.Join(root, "publisher")).FullName;
+        var publisher = new Store(folder);
+        publisher.Init();
+        publisher.SaveSpecialist(new("operations", "Hall operations", "", [], [],
+            Source: "https://example.org/hall", CompatibleWith: ["E1", "E2"]));
+        var lesson = new Lesson("access", "decision", "Doors", "North door", "Use the north entrance.",
+            "Facilities", "policy", Key: "entrance", Choice: "north", Specialists: ["operations"]);
+        publisher.Save(lesson);
+        publisher.Save(lesson with { Id = "lifts", Key = null, Choice = null, Title = "Lifts",
+            Body = "Check the service lift.", When = new() { ["hall.version"] = ["E1"] } });
+        GitFixture.Run(folder, "add", ".atlas");
+        GitFixture.Run(folder, "commit", "-m", "Hall instructions");
+        var pin = store.AddDependency("hall", folder, "HEAD", "operations", target: "E1");
+        GitFixture.Run(root, "add", ".atlas");
+        GitFixture.Run(root, "commit", "-m", "Install the E1 copy");
+        Directory.Delete(folder, true);
+
+        Assert.Contains("service lift", query.Context("lifts", 2048));
+        Assert.Contains("service lift", query.Context("lifts", 2048, "HEAD"));
+        var other = new Dictionary<string, string> { ["HALL.version"] = "E2" };
+        var filtered = query.Inspect("entrance", facts: other);
+        Assert.Empty(filtered.Records);
+        Assert.Equal("target-mismatch", Assert.Single(filtered.Findings).Code);
+        var warning = query.Context("entrance", 2048, "HEAD", other, $"hall@{pin.Revision}#operations");
+        Assert.Contains("target-mismatch", warning);
+        Assert.DoesNotContain("north", warning);
+        Assert.DoesNotContain("north", query.Context("", 2048,
+            facts: new Dictionary<string, string> { ["hall.version"] = "e1" }));
+
+        store.Save(lesson with { Specialists = null, Title = "South gate", Choice = "south", Body = "Use the south gate." });
+        var conflict = query.Context("south", 2048);
+        Assert.Contains("conflict", conflict);
+        Assert.DoesNotContain("south gate", conflict);
+        var current = query.Context("south", 2048, facts: other);
+        Assert.Contains("south gate", current);
+        Assert.DoesNotContain("conflict", current);
+        Assert.True(Encoding.UTF8.GetByteCount(query.Context("south", 24, facts: other)) <= 24);
+    }
+
+    [Fact]
+    public void Edition_labels_are_exact_for_selection_overlap_corrections_and_duplicates()
+    {
+        var upper = Sample("upper") with { Key = "policy", Choice = "first", When = new() { ["hall.version"] = ["E1"] } };
+        var lower = upper with { Id = "lower", Body = "Keep allocated.", Choice = "second",
+            When = new() { ["HALL.VERSION"] = ["e1"] } };
+        store.Save(upper);
+        store.Save(lower);
+        Assert.Empty(query.Verify());
+        var result = query.Context("fence", 1024, facts: new Dictionary<string, string> { ["hall.version"] = "e1" });
+        Assert.Contains(lower.Body, result);
+        Assert.DoesNotContain(upper.Body, result);
+        Assert.Throws<InvalidDataException>(() => store.Save(lower with { Id = "fix", Supersedes = upper.Id }));
+        Store.Validate(upper with { When = new() { ["hall.version"] = ["E1", "e1"] } });
+        Assert.Throws<InvalidDataException>(() => Store.Validate(upper with { When = new() { ["hall"] = ["E1", "e1"] } }));
+    }
 
     [Fact]
     public void Context_is_budgeted_in_utf8_bytes()

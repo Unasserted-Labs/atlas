@@ -4,7 +4,7 @@ ATLAS keeps the reasons behind a project's decisions in ordinary Markdown files.
 
 ## Start with files and Git
 
-[Download Atlas-Starter.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.6.0-beta.2/Atlas-Starter.zip) and extract it **outside your project**. No ATLAS installation is required.
+For the current starter take only [AGENTS.md](AGENTS.md), [.atlas/README.md](.atlas/README.md), [.atlas/atlas.json](.atlas/atlas.json) and [.atlas/.gitignore](.atlas/.gitignore). Use the archive command below to collect them. The [beta.2 ZIP](https://github.com/Unasserted-Labs/atlas/releases/download/v0.6.0-beta.2/Atlas-Starter.zip) predates release-specific sharing. Extract starters **outside your project**. No ATLAS installation is required.
 
 1. For a new store, copy the hidden `.atlas/` folder to your project root, including its `.gitignore`. If the project already has a store, follow the [upgrade instructions](docs/portability.md#existing-folders) before switching.
 2. Copy `AGENTS.md` or merge its [ATLAS section](AGENTS.md) into the project's existing instructions. An assistant that reads those instructions can find the knowledge and keep it current as it works. If your assistant uses another instruction file, put the same block there.
@@ -34,15 +34,17 @@ Nothing watches conversations or commits. The working assistant has to follow th
 
 Group lessons in **Specialists**. A lesson can belong to multiple groups. A linked correction keeps the original evidence discoverable. Use **Consult** to give ATLAS the facts that affect a recommendation. When two applicable choices disagree or a required fact is missing, check the warning before relying on either.
 
-For another folder’s expertise, use **Pin dependency** or run these commands in a consumer folder after reviewing the publisher’s commit.
+FRAME publishes different lessons for different releases. ATLAS uses the [preview.1 copy](.atlas/dependencies/frame.md). DISPATCH on dev.6 needs different bridge advice. When you work on a dependency, check its actual version and look for a matching file in the trusted publisher's `.atlas/exports/`. Copy that file unchanged into `.atlas/dependencies/` and commit it alongside the work. It works offline.
+
+Alternatively, use **Pin dependency** or build the optional CLI from this checkout. This example uses a local copy of [the FRAME publisher](https://github.com/Unasserted-Labs/frame/tree/db541671b9e5e570156b296756ecd10106f3503d).
 
 ```sh
-atlas dependency add frame ../reviewed-frame HEAD
+atlas dependency add frame ../frame db541671b9e5e570156b296756ecd10106f3503d integration --target 0.1.0-preview.1
 atlas verify
 atlas dependency list
 ```
 
-The copy in `.atlas/dependencies/frame.md` travels with Git and works offline. Updates are explicit. See [the FRAME walkthrough](specialists/frame/README.md) for a real example. Only share material you have permission to redistribute.
+See [publishing and refreshing copies](docs/portable.md#pin-a-dependency) and [Project 008 checks](scripts/project008/README.md). The [earlier FRAME benchmark](specialists/frame/README.md) is a separate research example.
 
 ## Existing projects
 

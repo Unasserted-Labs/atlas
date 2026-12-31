@@ -166,6 +166,53 @@ def file_only_and_pins(work):
     assert not git(consumer, "diff", "--cached", "--name-only")
 
 
+def published_pins(work):
+    publisher, consumer = work / "hall", work / "event"
+    for folder in (publisher, consumer):
+        folder.mkdir()
+        run(folder, CLI, "init")
+    topic = publisher / ".atlas/specialists"
+    topic.mkdir(exist_ok=True)
+    url = "https://example.org/handbook"
+    (topic / "seating.json").write_text(json.dumps({
+        "id": "seating", "name": "Seating", "description": "", "aliases": [], "paths": [],
+        "source": url, "compatibleWith": ["2026.1", "2026.2"],
+    }))
+    record = publisher / ".atlas/records/layout.md"
+    header = dict(schema=1, id="layout", kind="procedure", scope="Hall", title="Seat layout",
+                  evidence="Floor plan", origin="policy", specialists=["seating"])
+
+    def publish(body):
+        record.write_text(f"---\n{json.dumps(header)}\n---\n\n{body}\n")
+        git(publisher, "add", ".atlas")
+        git(publisher, "commit", "-m", body)
+
+    def dep(*args, **kwargs):
+        return run(consumer, CLI, "dependency", *args, **kwargs)
+
+    publish("Allow forty seats.")
+    add = ("add", "hall", publisher, "HEAD", "seating")
+    dep(*add, expect=2)
+    dep(*add, "--target", "2026", expect=2)
+    dep(*add, "--target", "2026.1", "--target", "2026.2", expect=2)
+    assert json.loads(dep("list")) == []
+    first = json.loads(dep(*add, "--target", "2026.1"))
+    assert first["source"] == url and first["target"] == "2026.1"
+    publish("Allow thirty seats.")
+    update = ("update", "hall", publisher, "HEAD")
+    second = json.loads(dep(*update, "--expect", first["digest"]))
+    assert second["target"] == first["target"] and second["revision"] != first["revision"]
+    assert second["specialistId"] == "seating"
+    dep(*update, "--target", "2026.2", "--expect", first["digest"], expect=2)
+    dep(*update, "--expect", second["digest"], "--target", "2026.3", expect=2)
+    assert json.loads(dep("list")) == [second]
+    changed = json.loads(dep(*update, "--target", "2026.2", "--expect", second["digest"]))
+    assert changed["target"] == "2026.2" and changed["digest"] != second["digest"]
+    shutil.rmtree(publisher)
+    assert json.loads(dep("list", offline=True)) == [changed]
+    assert json.loads(run(consumer, CLI, "verify", offline=True)) == []
+
+
 if __name__ == "__main__":
     if not __debug__:
         raise SystemExit("Run with assertions enabled")
@@ -176,4 +223,5 @@ if __name__ == "__main__":
     with TemporaryDirectory() as temp:
         init_safety(Path(temp))
         file_only_and_pins(Path(temp))
+        published_pins(Path(temp))
     print("PASS single-package CLI, initialization safety, file-only lessons and offline dependencies")
