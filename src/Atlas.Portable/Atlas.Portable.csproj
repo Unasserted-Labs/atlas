@@ -3,7 +3,8 @@
     <TargetFramework>net10.0</TargetFramework>
   </PropertyGroup>
   <ItemGroup>
-    <InternalsVisibleTo Include="Atlas.Adapters.Git" />
+    <EmbeddedResource Include="../../.atlas/README.md" LogicalName="AtlasGuide" />
+    <EmbeddedResource Include="../../AGENTS.md" LogicalName="AtlasDiscovery" />
     <InternalsVisibleTo Include="atlas" />
   </ItemGroup>
 </Project>

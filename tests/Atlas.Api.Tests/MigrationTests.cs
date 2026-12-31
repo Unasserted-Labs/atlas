@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Net.Http.Json;
 using Atlas.Api.Continuity;
 using Atlas.Portable;
 
@@ -91,13 +92,28 @@ public sealed class MigrationTests : IDisposable
         {
             File.WriteAllText(Path.Join(Projects, "bindings.json"), JsonSerializer.Serialize(new[] { new
             {
-                Project = new { Id = Project, Branch = "main", Pin = first, Writable = true, AutoContinue = true },
+                Project = new { Id = Project, Name = "Venue", Root = "original", Branch = "main", Pin = first, Writable = true, AutoContinue = true },
                 Digest = "credential digest", CodexBlock = "managed settings",
                 Stores = new[] { new { Alias = "rules", Pin = first, StoreId = Booking } }
             } }));
             File.WriteAllText(Path.Join(Projects, Project, "receipt"), "private retry");
         }
         return (first, main, fork);
+    }
+
+    [Fact]
+    public async Task Discovery_exposes_only_the_path_and_display_fields_of_a_legacy_source()
+    {
+        Fixture();
+        using var host = new AtlasFactory(Path.Join(directory, "data"));
+        using var owner = host.CreateClient();
+        var response = await owner.GetFromJsonAsync<JsonElement>("/api/migrations");
+        var entry = Assert.Single(response.GetProperty("projects").EnumerateArray());
+        Assert.Equal(3, entry.EnumerateObject().Count());
+        Assert.Equal(Source, entry.GetProperty("source").GetString());
+        Assert.Equal("Venue", entry.GetProperty("name").GetString());
+        Assert.Equal("original", entry.GetProperty("root").GetString());
+        Assert.False(File.Exists(Path.Join(directory, "data", "expertise", "folders.json")));
     }
 
     [Fact]

@@ -46,9 +46,9 @@ Two independent graders received shuffled final answers with storage references 
 
 [Observations](observations.json) include transcribed final responses for each stage, selected reads, consumer-guide additions, maintenance changes, byte counts and both final ballots in rubric order. Updates are full changed records or the handbook body after the original scaffold. The final byte counts include all tracked guidance, metadata and records, excluding Git internals and FRAME product files. The original starters were 2,056 bytes for Markdown and 3,822 for ATLAS. Revised starters were 2,282 and 4,048 respectively. File bytes and line churn are storage and editing measures, not token use.
 
-Run `python3 scripts/project006/score.py` to check recorded data and recompute the tables without a model. This reuses the ballots. Run `bash scripts/verify-portable.sh` to exercise the installed packages including the non-software host handoff, version checks and review protection.
+Run `python3 scripts/project006/score.py` to check recorded data and recompute the tables without a model. This reuses the ballots. Run `bash scripts/verify-portable.sh` for the current starter, store and optional maintenance CLI.
 
-To run new trials on Linux, use Python 3.11+, Git, the full FRAME checkout, an installed CLI and DOTNET_ROOT pointing to its runtime. Use the initial commit above for the original conditions and this branch for the revised case.
+To run new trials on Linux, use Python 3.11+, Git, the full FRAME checkout, an installed CLI and DOTNET_ROOT pointing to its runtime. Use the initial commit above for the original conditions and the [archived preview](https://github.com/Unasserted-Labs/atlas/tree/f78a8bf0205ab658793a57f919553f1d77ccfd2c/scripts/project006) for the revised case. Running this branch measures the current CLI and starter.
 
 ```sh
 python3 scripts/project006/prepare.py /path/to/frame /tmp/fresh-job /path/to/atlas files

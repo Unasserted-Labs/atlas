@@ -18,16 +18,3 @@ export async function initialize(page: Page, root: string) {
   await page.getByRole('button', {name: 'Initialize .atlas'}).click();
   await expect(page.getByRole('button', {name:'Switch folder'})).toHaveAttribute('title', root);
 }
-
-export async function openTools(page: Page, root: string) {
-  const result = await page.request.post('/api/folders', {data:{root, initialize:true}});
-  expect(result.ok(), await result.text()).toBeTruthy();
-  await page.goto('/');
-  const current = page.getByRole('button', {name:'Switch folder'});
-  if (await current.getAttribute('title') !== root) {
-    await current.click();
-    await page.getByRole('navigation', {name:'Folders'}).getByRole('button').filter({hasText:root}).click();
-  }
-  await expect(current).toHaveAttribute('title', root);
-  await page.getByRole('button', {name:'Agent tools'}).click();
-}

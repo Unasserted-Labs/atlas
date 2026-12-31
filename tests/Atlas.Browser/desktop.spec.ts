@@ -46,7 +46,6 @@ test('a late desktop connection enables folder selection and preserves edits on 
   await page.route('**/api/folders', route => route.fulfill({json: {needsInit:true}}));
   await page.getByRole('button', {name:'Open folder'}).click();
   await expect(page.getByRole('button', {name:'Initialize .atlas'})).toBeVisible();
-  await expect(page.getByText('Start from an existing expertise repository')).toHaveCount(0);
   await page.getByRole('button', {name:'Back'}).click();
   await expect(root).toHaveValue('C:\\Fixtures\\Another');
   await browse.click();

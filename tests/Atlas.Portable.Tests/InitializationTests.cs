@@ -19,6 +19,7 @@ public sealed class InitializationTests : IDisposable
         var store = new Store(root);
         var state = store.Init();
         Assert.Equal("created", state.History);
+        Assert.Contains("private settings", state.Warning);
         Assert.Equal(Git("rev-parse", "HEAD"), state.InitialCommit);
         Assert.Equal("1", Git("rev-list", "--count", "HEAD"));
         Assert.Equal([".atlas/.gitignore", ".atlas/README.md", ".atlas/atlas.json"],
@@ -33,6 +34,7 @@ public sealed class InitializationTests : IDisposable
         store.Save(Sample);
         var again = store.Init();
         Assert.Equal("reused", again.History);
+        Assert.Null(again.Warning);
         Assert.Null(again.InitialCommit);
         Assert.Equal(state.InitialCommit, Git("rev-parse", "HEAD"));
         Assert.Empty(Git("diff", "--cached", "--name-only"));
@@ -137,7 +139,8 @@ public sealed class InitializationTests : IDisposable
         var rules = Path.Join(root, ".gitignore");
         File.WriteAllText(rules, ".atlas/\n");
         var result = new Store(root).Init();
-        Assert.Contains("ignore", result.Warning);
+        Assert.Contains("Git ignore rules", result.Warning);
+        Assert.Equal(!reuse, result.Warning!.Contains("private settings"));
         Assert.Equal(".atlas/\n", File.ReadAllText(rules));
         Assert.Empty(Git("diff", "--cached", "--name-only"));
     }
@@ -191,6 +194,8 @@ public sealed class InitializationTests : IDisposable
     [Theory]
     [InlineData(".atlas")]
     [InlineData(".atlas/records")]
+    [InlineData(".atlas/specialists")]
+    [InlineData(".atlas/dependencies")]
     public void A_separate_repository_inside_the_store_is_rejected_before_writing(string path)
     {
         Git("init", "--template=", path);

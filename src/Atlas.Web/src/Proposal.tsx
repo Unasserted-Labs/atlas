@@ -1,8 +1,20 @@
 import { useState } from 'react';
 import { errorMessage, post } from './api';
 import { Modal } from './Dialogs';
-import { kinds, requiredFacts } from './projectApi';
 import type { Specialist } from './Specialists';
+
+const kinds = ['decision', 'principle', 'experience', 'procedure', 'fact', 'preference', 'hypothesis',
+  'requirement', 'failure', 'measurement', 'question', 'discovery', 'correction'];
+
+function requiredFacts(value: string): Record<string, string[]> | undefined {
+  if (!value.trim()) return;
+  try {
+    const when = JSON.parse(value);
+    if (when && typeof when === 'object' && !Array.isArray(when) &&
+      Object.values(when).every(values => Array.isArray(values) && values.every(v => typeof v === 'string'))) return when;
+  } catch { /* Show one actionable error for malformed input or the wrong shape. */ }
+  throw new Error('Enter a JSON object mapping fact names to arrays of allowed strings.');
+}
 
 export type Lesson = {
   id: string; kind: string; scope: string; title: string; body: string; evidence: string;
@@ -82,7 +94,7 @@ export function Proposal({base, action, close, saved, warnings, specialists}: {
           </select>
         </label>
       </> : <>
-        <small>Keep credentials, personal paths and private notes out of shared files.</small>
+        <small>Keep secrets, personal paths and private notes out of shared files.</small>
         <label>Title<input data-autofocus name="title" required maxLength={256} defaultValue={initial?.title}/></label>
         <div className="proposal-pair">
           <label>Record ID<input name="id" required maxLength={80} readOnly={!!initial} defaultValue={initial?.id}

@@ -152,15 +152,14 @@ def exercise(executable, root, background):
 
     def healthy():
         try:
-            with http.open(f"http://127.0.0.1:{port}/health", timeout=1) as response:
+            with http.open(f"http://127.0.0.1:{port}/api/folders", timeout=1) as response:
                 return response.status == 200
         except (OSError, ValueError):
             return False
 
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith(
-        ("ATLAS_", "INTEGRATIONS__", "GIT_", "ASPNETCORE_", "WEBVIEW2_", "DOTNET_"))}
-    env.update(Integrations__AgentPort="0",
-               WEBVIEW2_USER_DATA_FOLDER=str(root / "webview"), DOTNET_ENVIRONMENT="Production")
+        ("ATLAS_", "GIT_", "ASPNETCORE_", "WEBVIEW2_", "DOTNET_"))}
+    env.update(WEBVIEW2_USER_DATA_FOLDER=str(root / "webview"), DOTNET_ENVIRONMENT="Production")
     launch = [str(executable), "--data-dir", str(root), "--port", str(port)]
     args = launch + (["--background"] if background else [])
     # Do not hide the window or pass CREATE_NO_WINDOW. Test the actual launcher.
@@ -203,7 +202,6 @@ def exercise(executable, root, background):
 
 directory = Path(sys.argv[1]).resolve(strict=True)
 desktop = directory / "AtlasDesktop.exe"
-require(subsystem(directory / "resources/Atlas.exe") == 3, "MCP must use the console subsystem")
 require(subsystem(desktop) == 2, "Desktop must use the GUI subsystem")
 for background in (False, True):
     if background and not user.FindWindowW("Shell_TrayWnd", None):

@@ -144,7 +144,7 @@ public sealed partial class Store
                 foreach (var value in values) ValidateFact(key, value);
             }
         }
-        // Source references are labels here. An adapter must validate them before resolving them.
+        // Source references are labels. Never open a path from a lesson.
         if (lesson.Path != null) CheckText(lesson.Path, "path", 512);
         if (lesson.Revision != null) CheckText(lesson.Revision, "revision", 256);
     }

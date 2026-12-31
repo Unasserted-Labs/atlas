@@ -40,18 +40,16 @@ public sealed class QueryTests : IDisposable
     }
 
     [Fact]
-    public void Source_labels_remain_searchable_without_a_source_adapter()
+    public void Source_labels_remain_searchable_and_require_manual_checks()
     {
         var entry = Sample("catalog") with { Path = "lib/quarterly.go", Revision = "Spring edition" };
         store.Save(entry);
         Assert.Equal(entry, Assert.Single(query.Search("lib")));
         Assert.Equal(entry, Assert.Single(query.Search("go")));
-        Assert.Equal("unverified-source", Assert.Single(query.Audit()).Code);
+        Assert.Equal("unverified-source", Assert.Single(query.Verify()).Code);
         var context = query.Context("fence", 1024);
         Assert.Contains("unverified-source [catalog]", context);
         Assert.DoesNotContain("Release", context);
-        var issues = new Contributions(root).Reconcile(apply: true);
-        Assert.Equal("unverified-source", Assert.Single(issues).Code);
         Assert.Equal(entry, Assert.Single(store.ReadAll()));
     }
 
@@ -64,7 +62,7 @@ public sealed class QueryTests : IDisposable
         Assert.Empty(query.Context("fence", 1024, "HEAD"));
         Assert.Throws<InvalidDataException>(() => query.All("unknown-revision"));
         Assert.Throws<InvalidDataException>(() => query.Context("fence", 1024, "unknown-revision"));
-        Assert.Throws<InvalidDataException>(() => query.Audit("unknown-revision"));
+        Assert.Throws<InvalidDataException>(() => query.Verify("unknown-revision"));
         Assert.Contains("[current]", query.Context("fence", 1024));
     }
 
@@ -78,7 +76,7 @@ public sealed class QueryTests : IDisposable
         var copy = new Query(root);
         Assert.Equal(lesson, Assert.Single(copy.Search("fence")));
         Assert.Contains("[current]", copy.Context("fence", 1024));
-        Assert.Empty(copy.Audit());
+        Assert.Empty(copy.Verify());
         Assert.Throws<InvalidDataException>(() => copy.All("HEAD"));
         Assert.False(Directory.Exists(git));
     }
@@ -95,7 +93,7 @@ public sealed class QueryTests : IDisposable
         Assert.Contains("[second]", context);
         Assert.Contains("[other]", context);
         Assert.Equal(1, context.Split("Dispose instantly.").Length - 1);
-        Assert.Equal(["first", "second"], query.Audit().Select(x => x.Id));
+        Assert.Equal(["first", "second"], query.Verify().Select(x => x.Id));
     }
 
     [Fact]
@@ -115,11 +113,11 @@ public sealed class QueryTests : IDisposable
         Assert.DoesNotContain(accepted.Body, report);
         Assert.DoesNotContain(proposed.Body, report);
         var changes = new Contributions(root);
-        Assert.Equal("pending-change", Assert.Single(changes.Reconcile(true)).Code);
+        Assert.Equal("pending-change", Assert.Single(query.Verify()).Code);
         Assert.Equal(accepted, query.All().Single(x => x.Id == "v1"));
 
         changes.Review("v2", "rejected", Store.Version(proposed));
-        Assert.Empty(query.Audit());
+        Assert.Empty(query.Verify());
         Assert.Contains(accepted.Body, query.Context("", 1024));
     }
 
@@ -130,7 +128,7 @@ public sealed class QueryTests : IDisposable
         store.Save(accepted);
         store.Save(accepted with { Id = "related", Status = "proposed", Body = "More evidence" });
         store.Save(Sample("unkeyed") with { Status = "proposed" });
-        Assert.Empty(query.Audit());
+        Assert.Empty(query.Verify());
         Assert.Contains(accepted.Body, query.Context("", 1024));
     }
 }

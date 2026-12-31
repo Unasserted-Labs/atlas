@@ -4,25 +4,16 @@ using static Atlas.Portable.Store;
 
 namespace Atlas.Portable;
 
-public sealed class Query(string root, IHistoryAdapter? history = null, ISourceAdapter? sources = null)
+public sealed class Query(string root)
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
-    private readonly Func<string, string, int, int, bool>? ignorePart =
-        sources is ISearchAdapter search ? search.IgnorePart : null;
+    private readonly GitHistory history = new(root);
 
-    private readonly IHistoryAdapter HistoryProvider = history ?? new GitHistory(root);
+    public string History(string id) => history.History(id);
 
-    public string History(string id)
-    {
-        ValidateId(id);
-        return HistoryProvider.History(id);
-    }
-
-    private PortableCatalog Read(string? revision) => revision == null ? new Store(root).Catalog()
-        : HistoryProvider is GitHistory git ? git.ReadCatalogAt(revision)
-        : new(HistoryProvider.ReadAt(revision), [], []);
-
-    public PortableCatalog Catalog(string? at = null) => Read(at == null ? null : HistoryProvider.Resolve(at));
+    public PortableCatalog Catalog(string? at = null) => at == null
+        ? new Store(root).Catalog()
+        : history.ReadCatalogAt(history.Resolve(at));
 
     public IReadOnlyList<Lesson> All(string? at = null) => Catalog(at).Lessons;
     public IReadOnlyList<Specialist> Specialists(string? at = null) => Catalog(at).Specialists;
@@ -30,7 +21,7 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
 
     public IReadOnlyList<Lesson> Search(string term, string? at = null) => Search(Catalog(at), term);
 
-    private IReadOnlyList<Lesson> Search(PortableCatalog catalog, string term)
+    private static IReadOnlyList<Lesson> Search(PortableCatalog catalog, string term)
     {
         var ranked = Rank(catalog, term);
         if (string.IsNullOrWhiteSpace(term)) return ranked;
@@ -52,10 +43,9 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
     public (IReadOnlyList<Lesson> Records, IReadOnlyList<Finding> Findings) Inspect(string term, string? at = null,
         IReadOnlyDictionary<string, string>? facts = null, string? specialist = null)
     {
-        var revision = at == null ? null : HistoryProvider.Resolve(at);
-        var catalog = Read(revision);
+        var catalog = Catalog(at);
         var rows = Filter(catalog, Search(catalog, term), specialist);
-        return (rows, Check(catalog.Lessons, revision, verifyDrafts: false, Facts(facts)));
+        return (rows, Check(catalog.Lessons, Facts(facts)));
     }
 
     private static IReadOnlyList<Lesson> Filter(PortableCatalog catalog, IReadOnlyList<Lesson> rows, string? specialist)
@@ -72,11 +62,11 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
         return rows.Where(l => l.Specialists?.Contains(topic.Id) == true).ToArray();
     }
 
-    private IReadOnlyList<Lesson> Rank(PortableCatalog catalog, string term)
+    private static IReadOnlyList<Lesson> Rank(PortableCatalog catalog, string term)
     {
         var records = catalog.Lessons.OrderBy(x => x.Id, StringComparer.Ordinal).ToArray();
         if (string.IsNullOrWhiteSpace(term)) return records;
-        var words = KeywordIndex.Terms(term, ignorePart);
+        var words = KeywordIndex.Terms(term);
         if (words.Length == 0) return [];
         var topics = catalog.Specialists.ToDictionary(s => s.Id, s =>
             $"{s.Name} {s.Description} {string.Join(' ', s.Aliases)} {string.Join(' ', s.Paths)}");
@@ -84,7 +74,7 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
             string.Join(' ', (l.Specialists ?? []).Select(id => topics.GetValueOrDefault(id)));
         var index = new KeywordIndex(records.ToDictionary(x => x.Id, x =>
                 $"{x.Body} {x.Evidence} {x.Limitations} {x.Check} {x.AppliesWhen} {string.Join(' ', x.Sources ?? [])}"),
-            records.ToDictionary(x => x.Id, Metadata), ignorePart);
+            records.ToDictionary(x => x.Id, Metadata));
         double Score(Lesson x)
         {
             var (body, topic) = index.Score(x.Id, x.Id, words);
@@ -95,19 +85,11 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
             .OrderByDescending(x => x.Score).Select(x => x.Record).ToArray();
     }
 
-    public (bool Bootstrap, string Context, string[] Drafts) Start(string task, IReadOnlyDictionary<string, string>? facts = null)
-    {
-        var catalog = Read(null);
-        var drafts = Search(catalog, task).Where(x => x.Status == "proposed").Take(5).Select(x => x.Id).ToArray();
-        return (catalog.Lessons.Count == 0, Context(catalog, task, 4096, null, Facts(facts), null), drafts);
-    }
-
     public string Context(string task, int budget, string? at = null, IReadOnlyDictionary<string, string>? facts = null,
         string? specialist = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(budget);
-        var revision = at == null ? null : HistoryProvider.Resolve(at);
-        return Context(Read(revision), task, budget, revision, Facts(facts), specialist);
+        return Context(Catalog(at), task, budget, Facts(facts), specialist);
     }
 
     private static Dictionary<string, string> Facts(IReadOnlyDictionary<string, string>? input)
@@ -137,7 +119,7 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
             .GroupBy(r => r.Supersedes!)
             .ToDictionary(g => g.Key, g => g.OrderBy(r => r.Status == "archived").First());
 
-    private string Context(PortableCatalog catalog, string task, int budget, string? revision,
+    private static string Context(PortableCatalog catalog, string task, int budget,
         Dictionary<string, string> facts, string? specialist)
     {
         var rows = catalog.Lessons;
@@ -154,7 +136,7 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
             .Where(x => x.Status == "accepted" && Possible(x, facts)).DistinctBy(x => x.Id).ToArray();
         var ranked = Filter(catalog, hits, specialist);
         if (ranked.Count == 0) return "";
-        var issues = Inspect(rows, ranked, revision, facts).ToLookup(x => x.Id);
+        var issues = Inspect(rows, ranked, facts).ToLookup(x => x.Id);
         var result = new StringBuilder();
         bool Append(string line)
         {
@@ -189,42 +171,28 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
         return result.ToString();
     }
 
-    public IReadOnlyList<Finding> Audit(string? at = null) => Check(at, verifyDrafts: false);
-    public IReadOnlyList<Finding> Verify(string? at = null) => Check(at, verifyDrafts: true);
+    public IReadOnlyList<Finding> Verify(string? at = null) => Check(Catalog(at).Lessons, null);
 
-    private IReadOnlyList<Finding> Check(string? at, bool verifyDrafts)
-    {
-        var revision = at == null ? null : HistoryProvider.Resolve(at);
-        return Check(Read(revision).Lessons, revision, verifyDrafts, null);
-    }
-
-    private IReadOnlyList<Finding> Check(IReadOnlyList<Lesson> rows, string? revision, bool verifyDrafts,
-        Dictionary<string, string>? facts)
+    private static IReadOnlyList<Finding> Check(IReadOnlyList<Lesson> rows, Dictionary<string, string>? facts)
     {
         var replacements = Replacements(rows);
         var accepted = rows.Where(x => x.Status == "accepted" && !replacements.ContainsKey(x.Id) &&
             (facts == null || Possible(x, facts))).ToArray();
-        var findings = Inspect(rows, accepted, revision, facts);
-        if (verifyDrafts && sources != null)
-        {
-            var drafts = rows.Where(x => x.Status == "proposed" && HasSource(x)).ToArray();
-            if (drafts.Length > 0) findings = findings.Concat(sources.CheckSources(drafts, revision));
-        }
-        return findings.OrderBy(x => x.Id, StringComparer.Ordinal)
+        return Inspect(rows, accepted, facts).OrderBy(x => x.Id, StringComparer.Ordinal)
             .ThenBy(x => x.Code, StringComparer.Ordinal).ToArray();
     }
 
-    // Desktop captures the current checkout even for a lesson based on a conversation.
+    // Older hosts stamped the current checkout on lessons imported from conversations.
     // That timestamp-like provenance alone makes no claim about a file or commit.
     private static bool HasSource(Lesson x) => x.Path != null || x.Revision != null &&
         !(x.Created != null && x.Author is "owner" or "agent" && x.Origin is "desktop" or "mcp" or "migration");
 
-    // An audit with no fact environment checks possible overlap, without
+    // Verification without facts checks possible overlap, without
     // labeling an otherwise valid conditional rule as broken.
     private static bool Overlap(Lesson a, Lesson b) => a.When == null || b.When == null ||
         !a.When.Any(x => b.When.Any(y => Names.Equals(x.Key, y.Key) && !x.Value.Intersect(y.Value, Names).Any()));
 
-    private IEnumerable<Finding> Inspect(IReadOnlyList<Lesson> rows, IReadOnlyList<Lesson> selected, string? revision,
+    private static IEnumerable<Finding> Inspect(IReadOnlyList<Lesson> rows, IReadOnlyList<Lesson> selected,
         Dictionary<string, string>? facts)
     {
         static (string, string?) Decision(Lesson l) => (l.Scope.ToUpperInvariant(), l.Key?.ToUpperInvariant());
@@ -263,18 +231,10 @@ public sealed class Query(string root, IHistoryAdapter? history = null, ISourceA
                 yield return new(record.Id, "duplicate", $"Check overlap with [{duplicate.Id}].");
         }
 
-        // Never resolve another store's source names against this checkout.
-        var linked = selected.Where(HasSource).ToArray();
-        var local = new List<Lesson>();
-        foreach (var lesson in linked)
-        {
-            if (lesson.Id.Contains('#'))
-                yield return new(lesson.Id, "unverified-source", "Check the evidence in the publisher's checkout.");
-            else if (sources == null)
-                yield return new(lesson.Id, "unverified-source", "Select a source adapter to check the evidence.");
-            else local.Add(lesson);
-        }
-        if (local.Count != 0)
-            foreach (var finding in sources!.CheckSources(local, revision)) yield return finding;
+        // Lesson source labels are data. Never resolve them against the working directory.
+        foreach (var lesson in selected.Where(HasSource))
+            yield return new(lesson.Id, "unverified-source", lesson.Id.Contains('#')
+                ? "Check the evidence in the publisher's checkout."
+                : "Check the evidence at the cited source.");
     }
 }

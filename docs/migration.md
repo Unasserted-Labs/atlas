@@ -41,7 +41,7 @@ Each reachable v0.5 checkpoint has a corresponding commit with the same parent o
 - Each historical tree contains `.atlas/checkpoint.json` with the old summary, role, time and source Git metadata. Its source revision can differ from the expertise pin. This file describes the imported checkpoint and is not updated as you edit the new folder.
 - **Active lessons become proposals.** Replaced lessons are superseded. Review the sources and conditions before accepting anything, then commit your reviews. Review old revisions too before sharing a repository. Git retains earlier wording.
 
-## Recover attachments and reconnect
+## Recover attachments
 
 An attachment belongs to its old binding. Conversion leaves it in the backup. Prefer converting its publisher's full repository separately and translating the old pin with that publisher's map. If only a private shallow copy remains, use the binding ID, store ID and full 40-character lowercase attachment pin from the preview.
 
@@ -52,7 +52,7 @@ Atlas migrate --from /private/backup/expertise/projects/BINDING_ID/attachments/S
 
 This option requires the one-checkpoint shallow copy at exactly that pin. It creates a single root commit. Missing ancestors cannot be reconstructed. Review and commit the intended lessons in the converted publisher, then add a [dependency](portable.md) at the reviewed revision. Importing proposals alone leaves nothing approved for reuse.
 
-[Set up optional connections](project-continuity.md) to the new folder explicitly and issue fresh credentials. Old grants, tokens, connection settings, retry keys and hooks stay private in the old setup. Disable old clients you no longer need. Conversion does not revoke their existing access.
+Open the converted folder in Desktop or your editor. Old settings, credentials and grants remain in the backup. Conversion does not revoke access in old clients. [Disable earlier integrations](portability.md#upgrade-older-installations) before switching.
 
 ## Roll back
 

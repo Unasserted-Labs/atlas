@@ -45,9 +45,8 @@ for name in AtlasDesktop-linux-x64 AtlasDesktop-win-x64 Atlas-linux-x64 Atlas-wi
     else
         unzip -Z1 "$work/input.zip" > "$work/list"
         if [[ "$name" == Atlas-CLI ]]; then
-            for package in Cli Cli.Core; do
-                grep -Fx "UnassertedLabs.Atlas.$package.${tag#v}.nupkg" "$work/list"
-            done
+            grep -Fx "UnassertedLabs.Atlas.Cli.${tag#v}.nupkg" "$work/list"
+            test "$(grep -c '\.nupkg$' "$work/list")" = 1
         else
             grep -Fx "${name%-win-x64}.exe" "$work/list"
         fi

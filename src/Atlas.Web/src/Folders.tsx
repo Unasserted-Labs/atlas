@@ -1,10 +1,9 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, BookOpen, Check, ChevronDown, Folder, FolderOpen, FolderPlus, Monitor, X } from 'lucide-react';
-import { errorMessage, post } from './api';
+import { errorMessage, post, useQuery } from './api';
 import { DesktopControls, type Desktop } from './Desktop';
 import { Modal } from './Dialogs';
 import { Records } from './Records';
-import { useQuery, type Project } from './projectApi';
 import { applyTheme, readTheme, type ThemeMode } from './theme';
 
 export type Folder = {id: string; name: string; root: string};
@@ -19,7 +18,7 @@ export function Folders({desktop, loaded}: {desktop?: Desktop; loaded: () => voi
   const [revision, refresh] = useState(0);
   const {data, error} = useQuery<{folders: Folder[]}>('/folders', undefined, revision);
   const [active, setActive] = useState(lastFolder);
-  const [dialog, show] = useState<'open' | 'switch' | 'access'>();
+  const [dialog, show] = useState<'open' | 'switch'>();
   const [warning, warn] = useState('');
   const folder = data?.folders.find(f => f.id === active) ?? data?.folders[0];
   useEffect(() => {
@@ -50,7 +49,6 @@ export function Folders({desktop, loaded}: {desktop?: Desktop; loaded: () => voi
         </button>
       </>}
       <div className="folder-tools">
-        {!folder && <button onClick={() => show('access')}>Manage agent access</button>}
         <MigrationNotice/>
         <div className="folder-theme"><Monitor size={16} aria-hidden="true"/>
           <select aria-label="Appearance" defaultValue={readTheme()} onChange={e => applyTheme(e.target.value as ThemeMode)}>
@@ -69,65 +67,28 @@ export function Folders({desktop, loaded}: {desktop?: Desktop; loaded: () => voi
         </div>}
         <Records key={folder.id} {...{folder, desktop}}/>
         {dialog === 'open' && open}
-        {dialog === 'switch' && <SwitchFolder folders={data.folders} current={folder} select={select} manage={() => show('access')}
+        {dialog === 'switch' && <SwitchFolder folders={data.folders} current={folder} select={select}
           close={() => show(undefined)} open={() => show('open')} removed={id => {
             select(id === folder.id ? data.folders.find(f => f.id !== id) : folder);
             refresh(n => n + 1);
           }}/>}
       </>}
-    {dialog === 'access' && <ManageAccess close={() => show(undefined)}
-      changed={() => {if (folder) refresh(n => n + 1);}}/>}
   </div>;
 }
 
-// Connections can outlive a bookmark or even the folder itself. Never open a store to revoke access.
-function ManageAccess({close, changed}: {close: () => void; changed: () => void}) {
-  const [revision, reload] = useState(0);
-  const {data, error} = useQuery<{projects: Project[]}>('/projects', undefined, revision);
-  const [selected, select] = useState<Project>();
-  const [busy, wait] = useState(false);
-  const [failure, fail] = useState('');
-  async function revoke(project: Project) {
-    wait(true); fail('');
-    try {
-      await post('/projects/' + project.id + '/delete');
-      select(undefined);
-    } catch (e) {fail(errorMessage(e));}
-    finally {wait(false); reload(n => n + 1); changed();}
-  }
-  return <Modal title={selected ? 'Disconnect project?' : 'Manage agent access'} onClose={() => {if (!busy) close();}}>
-    {selected ? <div className="form-fields">
-      <div className="sp-original"><strong>{selected.name}</strong><p>{selected.root}</p></div>
-      <p>This revokes agent access and removes unmodified ATLAS entries from untracked Codex settings.
-        Records and Git history stay in place.</p>
-      {failure && <p role="alert">{failure}</p>}
-      <div className="sp-actions">
-        <button className="button secondary" disabled={busy} onClick={() => {select(undefined); fail('');}}>Cancel</button>
-        <button className="button primary" disabled={busy} onClick={() => void revoke(selected)}>Revoke access</button>
-      </div>
-    </div> : error ? <p role="alert">{error}</p> : !data ? <p role="status">Checking agent access…</p> :
-      !data.projects.length ? <p>No agent connections on this device.</p> :
-      <div className="folder-list">{data.projects.map(p => <div key={p.id}>
-        <span><strong>{p.name}</strong><small>{p.root}</small>
-          <small>{p.paused ? 'Paused' : p.writable ? 'Agents can propose' : 'Agents read only'}</small></span>
-        <button className="sp-chip danger" aria-label={'Disconnect ' + p.name} onClick={() => select(p)}>Disconnect</button>
-      </div>)}</div>}
-  </Modal>;
-}
-
 function MigrationNotice() {
-  const {data} = useQuery<{projects: {name: string; root: string; source: string}[]}>('/migrations');
+  const {data} = useQuery<{projects: {name?: string; root?: string; source: string}[]}>('/migrations');
   const [open, show] = useState(false);
   if (!data?.projects.length) return null;
   return <>
     <button className="sp-chip" onClick={() => show(true)}>Review migration</button>
     {open && <Modal title="Migrate private checkpoints" onClose={() => show(false)}>
       <div className="form-fields">
-        <p>These connections use an earlier format. Preview each migration into a new private folder, then review
-          the plan before adding <code>--apply</code>. Open the result in ATLAS and set up any access you need.</p>
+        <p>These checkpoints use an earlier format. Use the standalone ATLAS package to preview each migration into a new private folder.
+          Review the plan before adding <code>--apply</code>, then open the new folder in ATLAS.</p>
         <pre>Atlas migrate --from SOURCE --to NEW_FOLDER</pre>
-        {data.projects.map(project => <div key={project.root} className="sp-original">
-          <strong>{project.name}</strong><p>{project.root}</p>Source · <code>{project.source}</code>
+        {data.projects.map(project => <div key={project.source} className="sp-original">
+          <strong>{project.name || 'Private checkpoints'}</strong><p>{project.root}</p>Source · <code>{project.source}</code>
         </div>)}
       </div>
     </Modal>}
@@ -160,8 +121,7 @@ function OpenFolder({desktop, opened, close}: {
     {confirm ? <>
       <p>ATLAS couldn’t find a store here.</p>
       <code className="sp-original">{confirm}</code>
-      <p>Initialization creates <code>.atlas/</code> and adds instructions to <code>AGENTS.md</code> and
-        any existing <code>CLAUDE.md</code>.</p>
+      <p>Initialization creates <code>.atlas/</code> and adds instructions to <code>AGENTS.md</code>.</p>
       <p>ATLAS reuses the containing Git repository or creates a local one with an initial commit of
         store metadata. Review the generated files before sharing them.</p>
       <div className="sp-actions">
@@ -198,12 +158,12 @@ function OpenFolder({desktop, opened, close}: {
       <h1>{title}</h1>
       {fields}
       <footer>Records live in Markdown files in <code>.atlas/records/</code>. Commit changes with Git to
-        keep a timeline. You can enable MCP and Codex later in Agent tools.</footer>
+        keep a timeline.</footer>
     </main>;
 }
 
-function SwitchFolder({folders, current, select, close, open, manage, removed}: {
-  folders: Folder[]; current: Folder; select: Opened; close: () => void; open: () => void; manage: () => void; removed: (id: string) => void;
+function SwitchFolder({folders, current, select, close, open, removed}: {
+  folders: Folder[]; current: Folder; select: Opened; close: () => void; open: () => void; removed: (id: string) => void;
 }) {
   const [target, forget] = useState<Folder>();
   const [busy, wait] = useState(false);
@@ -218,7 +178,7 @@ function SwitchFolder({folders, current, select, close, open, manage, removed}: 
   return <Modal title={target ? 'Forget this folder?' : 'Switch folder'} onClose={() => {if (!busy) close();}}>
     {target ? <div className="form-fields">
       <code className="sp-original">{target.root}</code>
-      <p>Remove this folder from the list on this device. All files and Git history stay on disk. Any agent access stays active until you revoke it under Manage agent access.</p>
+      <p>Remove this folder from the list on this device. All files and Git history stay on disk.</p>
       {error && <div role="alert">{error}</div>}
       <div className="sp-actions">
         <button className="button secondary" disabled={busy} onClick={() => {forget(undefined); fail('');}}>Cancel</button>
@@ -236,7 +196,6 @@ function SwitchFolder({folders, current, select, close, open, manage, removed}: 
       </nav>
       <div className="sp-actions">
         <button className="button secondary" onClick={open}><FolderPlus size={16}/>Open folder</button>
-        <button onClick={manage}>Manage agent access</button>
       </div>
     </>}
   </Modal>;

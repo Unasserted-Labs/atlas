@@ -1,6 +1,6 @@
 namespace Atlas.Api;
 
-/// <summary>Private state shared by local checkouts. Only one host may write the binding registry.</summary>
+/// <summary>Private state shared by local checkouts. Only one host may write the folder bookmarks.</summary>
 public sealed class AtlasData : IDisposable
 {
     private readonly FileStream lease;

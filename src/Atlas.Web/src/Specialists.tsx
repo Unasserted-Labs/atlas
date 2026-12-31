@@ -1,8 +1,7 @@
 import { useState } from 'react';
 import { FolderOpen, Plus } from 'lucide-react';
-import { errorMessage, post } from './api';
+import { errorMessage, post, useQuery } from './api';
 import { Modal } from './Dialogs';
-import { useQuery } from './projectApi';
 import type { Desktop } from './Desktop';
 
 export type Specialist = {

@@ -30,11 +30,10 @@
     <Error Condition="!Exists('../Atlas.Web/dist/index.html')" Text="Build src/Atlas.Web before publishing ATLAS." />
   </Target>
   <ItemGroup>
-    <PackageReference Include="ModelContextProtocol" Version="2.4.1" />
-    <PackageReference Include="Tomlyn" Version="2.11.2" />
+    <EmbeddedResource Include="../../.atlas/README.md" LogicalName="AtlasGuide" />
+    <EmbeddedResource Include="../../AGENTS.md" LogicalName="AtlasDiscovery" />
     <!-- Share the portable file implementation, including the packaged Git resolver. -->
     <Compile Include="../Atlas.Portable/*.cs" Link="Shared/%(Filename)%(Extension)" />
-    <Compile Include="../Atlas.Adapters.Git/RepositoryTerms.cs" Link="Shared/RepositoryTerms.cs" />
     <InternalsVisibleTo Include="Atlas.Api.Tests" />
   </ItemGroup>
 </Project>

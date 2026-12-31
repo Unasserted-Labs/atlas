@@ -52,9 +52,14 @@ public sealed class CheckpointExportTests : IDisposable
         File.WriteAllText(file, "unstaged edit");
         string[] Snapshot() => Directory.EnumerateFiles(Source, "*", SearchOption.AllDirectories).Order()
             .Select(f => f + Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(f)))).ToArray();
+        var packs = Path.Join(Source, ".git", "objects", "pack");
+        Directory.SetLastWriteTimeUtc(packs, new DateTime(2021, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+        var written = Directory.GetLastWriteTimeUtc(packs);
         var before = Snapshot();
         Assert.Equal(0, Export());
         Assert.Equal(before, Snapshot());
+        Assert.Equal(written, Directory.GetLastWriteTimeUtc(packs));
+        Assert.False(Path.Exists(Path.Join(Target, "objects", "info", "alternates")));
 
         // Remove the fixture checkout before checking that the archive stands alone.
         AtlasFactory.RemoveFixture(Source);

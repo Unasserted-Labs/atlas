@@ -17,10 +17,10 @@ git worktree add -b revisit-capacity ../capacity-review COMMIT
 
 Replace `COMMIT` with a reviewed Git revision. For an inspection without a new branch, use `git worktree add --detach ../capacity-review COMMIT`. A worktree includes the files committed at that revision. Untracked files and unsaved edits from the original folder stay there.
 
-Open the new worktree in your editor or Desktop. An assistant with file access can follow the project's instructions directly. If you need [agent tools](project-continuity.md), connect the new folder separately and review its permissions. Each connection reads and writes its own working files. Shared commits travel through normal Git merges.
+Open the new worktree in your editor or Desktop. An assistant with file access can follow the project's instructions directly. Each worktree has its own working files. Shared commits travel through normal Git merges.
 
 ## Finish the experiment
 
-Review `git status --short` in the new worktree. Commit the changes you want to keep and merge or cherry-pick them through your usual workflow. Resolve competing advice as well as textual conflicts. If you connected the worktree, revoke that connection when finished. From the original checkout, run `git worktree remove ../capacity-review` when the worktree is clean.
+Review `git status --short` in the new worktree. Commit the changes you want to keep and merge or cherry-pick them through your usual workflow. Resolve competing advice as well as textual conflicts. From the original checkout, run `git worktree remove ../capacity-review` when the worktree is clean.
 
 For local agent forks from an older preview, see [checkpoint export](checkpoint-export.md).

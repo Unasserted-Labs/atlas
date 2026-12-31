@@ -60,11 +60,11 @@ and hyphens (80 characters maximum). Avoid device names such as `con` and `nul`.
 - Start with proposed. Other states are accepted, challenged, superseded, rejected and archived.
 - Optional fields include a decision `key` and `choice` together (256 characters each), a
   source reference `path` (512 characters), its `revision` (256 characters) and a stable
-  `eventId`. Use the source adapter's conventions if one is available.
+  `eventId` for imported records.
 
 Keep credentials, machine-specific paths, raw logs and transcripts out of this folder.
 Review changes before sharing `atlas.json`, this guide and the Markdown records.
-Keep `.pending` reminders and temporary `.lock` and `.tmp` files private.
+Keep temporary `.lock` and `.tmp` files private.
 
 ## Optional specialists and decisions
 

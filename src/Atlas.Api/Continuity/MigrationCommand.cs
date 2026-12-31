@@ -23,6 +23,32 @@ internal static class MigrationCommand
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         Dictionary<string, string>? OriginalSpecialists = null);
 
+    // Read only the fields needed to direct an owner to an older library.
+    private sealed record ProjectInfo(string Id, string? Name, string? Root);
+    private sealed record SourceInfo(ProjectInfo? Project);
+
+    internal static object Sources(AtlasData data)
+    {
+        var projects = Path.Join(data.DataDirectory, "projects");
+        var bindings = Path.Join(projects, "bindings.json");
+        var result = new List<object>();
+        if (Store.IsDirectory(projects) && Store.IsFile(bindings))
+        {
+            if (new FileInfo(bindings).Length is 0 or > 32 * 1024 * 1024)
+                throw AtlasProblem.Invalid("Invalid v0.5 project registry size.");
+            var entries = JsonSerializer.Deserialize<SourceInfo?[]>(File.ReadAllBytes(bindings), RegistryJson) ?? [];
+            foreach (var entry in entries)
+            {
+                if (entry?.Project is not { } project || !Guid.TryParseExact(project.Id, "N", out _)) continue;
+                var folder = Path.Join(projects, project.Id);
+                var source = Path.Join(folder, "expertise.git");
+                if (Store.IsDirectory(folder) && Store.IsDirectory(source))
+                    result.Add(new { project.Name, project.Root, Source = source });
+            }
+        }
+        return new { Projects = result };
+    }
+
     public static int Run(string[] args)
     {
         if (args is ["migrate", "--help" or "-h"]) { Console.WriteLine(Help); return 0; }

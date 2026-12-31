@@ -19,7 +19,9 @@ public sealed partial class GitHistory
     // Refuse to fall through a broken .git marker to a more distant parent.
     private bool HasWorkTree()
     {
-        if (HasMarker(Path.Join(root, ".atlas")) || HasMarker(Path.Join(root, ".atlas", "records")))
+        var atlas = Path.Join(root, ".atlas");
+        if (HasMarker(atlas) || HasMarker(Path.Join(atlas, "records")) ||
+            HasMarker(Path.Join(atlas, "specialists")) || HasMarker(Path.Join(atlas, "dependencies")))
             throw new InvalidDataException("Nested Git history inside .atlas would hide records from the store history.");
         var (exit, output) = TryRun(root, null, "rev-parse", "--is-inside-work-tree", "--show-prefix");
         var inTree = exit == 0 && output.ReplaceLineEndings("\n").StartsWith("true\n", StringComparison.Ordinal);
@@ -54,8 +56,7 @@ public sealed partial class GitHistory
         };
     }
 
-    internal Initialization Initialize(IReadOnlyDictionary<string, string> baseline, IReadOnlyList<string> companions, Action writeStore,
-        Action<string>? prepareNewGit)
+    internal Initialization Initialize(IReadOnlyDictionary<string, string> baseline, IReadOnlyList<string> companions, Action writeStore)
     {
         if (HasWorkTree())
         {
@@ -83,10 +84,11 @@ public sealed partial class GitHistory
                 "commit", "--quiet", "--no-gpg-sign", "-m", "Initialize ATLAS expertise");
             var commit = Run(temp, null, "rev-parse", "--verify", "HEAD").Trim();
             RequireCommitId(commit);
-            prepareNewGit?.Invoke(Path.Join(temp, ".git"));
             writeStore();
             Directory.Move(Path.Join(temp, ".git"), Path.Join(root, ".git"));
-            return new("created", commit, VisibilityWarning(companions));
+            const string privacy = "Review untracked files and ignore private settings before staging.";
+            var warning = VisibilityWarning(companions);
+            return new("created", commit, warning == null ? privacy : $"{warning} {privacy}");
         }
         finally { Directory.Delete(temp, recursive: true); }
     }

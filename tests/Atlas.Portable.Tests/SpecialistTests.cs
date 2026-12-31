@@ -92,7 +92,7 @@ public sealed class SpecialistTests : IDisposable
         };
         Assert.Throws<InvalidDataException>(() => store.Save(revised with { Specialists = ["rooms"] }));
         store.Save(revised);
-        Assert.Contains(revised.Id, query.Start("capacity").Drafts);
+        Assert.Contains(query.Inspect("capacity").Records, x => x.Id == revised.Id && x.Status == "proposed");
         var pending = query.Context("capacity", 4096);
         Assert.Contains("pending-change", pending);
         Assert.DoesNotContain(Policy.Body, pending);

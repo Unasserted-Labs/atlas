@@ -1,34 +1,30 @@
 using Atlas.Api.Continuity;
-using Atlas.Api.Integrations;
 
 namespace Atlas.Api.Hosting;
 
-/// <summary>Build the owner API and the independent agent listener. The caller owns host lifetime.</summary>
+/// <summary>Build the local folder UI and its API. The caller owns host lifetime.</summary>
 public static class AtlasHost
 {
     public static WebApplication Build(LocalLaunchOptions launch)
     {
-#if ATLAS_DESKTOP
-        // A shortcut can start in a project directory. Never load its appsettings into the desktop host.
+#if ATLAS_PACKAGED
+        // Launching from a project must never load its appsettings into ATLAS.
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions
         {
             Args = launch.FrameworkArguments,
             ContentRootPath = AppContext.BaseDirectory
         });
+#if ATLAS_DESKTOP
         builder.Logging.ClearProviders();
+#endif
 #else
         var builder = WebApplication.CreateBuilder(launch.FrameworkArguments);
 #endif
         builder.ConfigureLocalHost(launch);
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 512 * 1024);
         builder.Services.AddSingleton<AtlasData>();
-        builder.Services.AddSingleton<ProjectRegistry>();
         builder.Services.AddSingleton<FolderBookmarks>();
-        builder.Services.AddSingleton<AgentApiHost>();
-        builder.Services.AddHostedService(sp => sp.GetRequiredService<AgentApiHost>());
-
         var app = builder.Build();
-        if (launch.DesktopHost) app.BindDesktopLifetime();
         app.Use(async (context, next) =>
         {
             try
@@ -37,7 +33,7 @@ public static class AtlasHost
                     throw new AtlasProblem(403, "Local access required", "ATLAS only accepts local requests.");
                 if (context.Request.Path.StartsWithSegments("/api")) context.Response.Headers.CacheControl = "no-store";
                 if (context.Request.Headers.ContainsKey("Authorization"))
-                    throw new AtlasProblem(403, "Agent authorization denied", "Use the separate agent listener.");
+                    throw new AtlasProblem(403, "Authorization denied", "The local UI does not accept authorization headers.");
                 if (context.Request.Path.StartsWithSegments("/api") && context.Request.Method is not ("GET" or "HEAD" or "OPTIONS"))
                 {
                     var contentType = context.Request.ContentType?.Split(';')[0].Trim();
@@ -72,7 +68,7 @@ public static class AtlasHost
 
         app.MapGet("/health", () => Results.Ok());
         app.MapFolders();
-        app.MapProjects();
+        app.MapGet("/api/migrations", (AtlasData data) => MigrationCommand.Sources(data));
         app.MapEmbeddedUi(launch);
         return app;
     }

@@ -1,5 +1,7 @@
 # FRAME retrieval benchmark
 
+> Historical comparison. The commands below used a retired host. To reproduce this study, use the [archived checkout](https://github.com/Unasserted-Labs/atlas/tree/f78a8bf0205ab658793a57f919553f1d77ccfd2c) and its versions of the scripts and packages. See the [current file-only example](../specialists/frame/README.md) for new work.
+
 A contributor wants to add a tray panel to a Mac app. Should it start a web view? The answer changes when the panel must host HTML instead of simple commands. This benchmark asks whether changing one fact brings the right guidance to the top.
 
 ## Results
@@ -76,7 +78,7 @@ An independent evaluator rebuilt both executables and replayed retrieval. Separa
 
 ### Additional questions
 
-An independent author wrote [eight more pairs](../scripts/frame_verify.py) from FRAME documentation before reading the specialist prose or primary prompts. The author knew the areas and fact vocabulary. These questions supply only one structured fact each. On the first recommendation, the expected API name appeared 15/16 times for current ATLAS, 16/16 for Markdown, 13/16 for the branch and 16/16 for filtered Markdown. Across the visible page the alternative API appeared 16, 16, 1 and 4 times respectively. A mention can be a warning. These are identifier counts, separate from the choice scores.
+An independent author wrote [eight more pairs](https://github.com/Unasserted-Labs/atlas/tree/f78a8bf0205ab658793a57f919553f1d77ccfd2c/scripts/frame_verify.py) from FRAME documentation before reading the specialist prose or primary prompts. The author knew the areas and fact vocabulary. These questions supply only one structured fact each. On the first recommendation, the expected API name appeared 15/16 times for current ATLAS, 16/16 for Markdown, 13/16 for the branch and 16/16 for filtered Markdown. Across the visible page the alternative API appeared 16, 16, 1 and 4 times respectively. A mention can be a warning. These are identifier counts, separate from the choice scores.
 
 The v0.6 dependency replay also matched the 13/16 first-result count for the candidate and 16/16 for filtered Markdown. The branch withheld two tray recommendations because macOS appeared only in prose. It also withheld persistence guidance without the kiosk setting. This costs an extra exchange even when a client already knows the answer. A useful next test is whether clients can supply confirmed project facts automatically and ask only for the missing decisions.
 

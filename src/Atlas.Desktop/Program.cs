@@ -42,7 +42,7 @@ internal static class Program
                 return 1;
             var origin = new Uri($"http://127.0.0.1:{port}/");
             var quit = false;
-            var code = FrameDesktop.Create("ATLAS", notifications: true).Run(ui =>
+            var code = FrameDesktop.Create("ATLAS").Run(ui =>
                 DesktopSession.WatchOwner(ui, Open(ui, origin, false, () => quit = true, () => false)));
             return quit ? DesktopSession.QuitRequested : code;
         }
@@ -50,7 +50,7 @@ internal static class Program
         var smoke = args.Contains("--smoke-test");
         var background = args.Contains("--background");
         var launch = LocalLaunchOptions.Parse(args.Where(a => a is not ("--smoke-test" or "--background" or "--desktop")).ToArray());
-        if (launch.FrameworkArguments.Length != 0 || launch.DesktopHost || launch.ShowHelp || launch.Service)
+        if (launch.FrameworkArguments.Length != 0 || launch.ShowHelp || launch.Service)
             throw new ArgumentException("Desktop accepts --desktop, --background, --data-dir and --port.");
         using var session = smoke ? null : DesktopSession.Acquire(AppId, background);
         if (!smoke && session == null) return 0;
@@ -89,7 +89,7 @@ internal static class Program
             finally { web.DisposeAsync().AsTask().GetAwaiter().GetResult(); }
         }
 
-        // Packaged smoke tests also connect a second process and exercise both documents.
+        // Packaged smoke tests also connect a second process and verify the React mount.
         using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(75));
         var mounted = false;
         Console.Error.WriteLine("Owner elected and host built");
@@ -128,41 +128,6 @@ internal static class Program
             var full = false;
             string? SetZoom(int next) { w.SetZoom(zoom = Math.Clamp(next, 50, 200)); return null; }
             w.Bind("chooseFolder", () => w.Choose(Picker.Folder));
-            FrameWindow? task = null;
-            w.Closed += () => { if (task is { IsClosed: false }) task.Close(); };
-            w.Bind("notify", () =>
-            {
-                if (!smoke) ui.Notify("Atlas", "Project knowledge changed. Open Checkpoints in Agent tools for details.");
-                return "ok";
-            });
-            string? OpenTask()
-            {
-                if (task is { IsClosed: false }) { task.Focus(); return "busy"; }
-                var channel = Guid.NewGuid().ToString("N");
-                var focus = options with
-                {
-                    Title = "Atlas · Review evidence", Source = new Uri(origin, "/?focus=repair#" + channel),
-                    Width = 560, Height = 470, MinWidth = 400, MinHeight = 320
-                };
-                task = ui.Open("repair", focus, f =>
-                {
-                    if (smoke) TraceSmokeWindow(f, "Review");
-                    f.Bind("chooseFile", () => f.Choose(Picker.File));
-                    f.Bind("closeTask", () => { ui.Post(f.Close); return null; });
-                    f.Bind("mounted", () =>
-                    {
-                        if (smoke) ui.Post(() =>
-                        {
-                            f.Close();
-                            Console.WriteLine("ATLAS_MOUNTED");
-                            _ = Task.Run(() => { Console.ReadLine(); ui.Post(w.Close); });
-                        });
-                        return "ok";
-                    });
-                });
-                return channel;
-            }
-            w.Bind("focusTask", OpenTask);
             w.Bind("openBrowser", () => SystemBrowser.TryOpen(origin, link => link == origin) ? "ok" : null);
             w.Bind("zoomIn", () => SetZoom(zoom + 10));
             w.Bind("zoomOut", () => SetZoom(zoom - 10));
@@ -173,8 +138,8 @@ internal static class Program
             {
                 if (smoke && firstMount())
                 {
-                    // A packaged smoke run succeeds only after both React documents mount.
-                    ui.Post(() => OpenTask());
+                    Console.WriteLine("ATLAS_MOUNTED");
+                    _ = Task.Run(() => { Console.ReadLine(); ui.Post(w.Close); });
                 }
                 return "ok";
             });

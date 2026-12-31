@@ -1,8 +1,6 @@
 namespace Atlas.Api.Continuity;
 
-public sealed record GitState(string? Branch, string? Revision, bool? Dirty);
-
-/// <summary>A binding covers the selected project folder. Only a checkout at that exact path supplies a source revision.</summary>
+/// <summary>Validate local directories and standard Git worktrees before reading or writing.</summary>
 public static class GitBinding
 {
     private static readonly char[] Separators = [Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar];
@@ -76,7 +74,7 @@ public static class GitBinding
         }
     }
 
-    public static bool Contains(string root, string cwd, IReadOnlySet<string>? registeredRoots = null)
+    public static bool Contains(string root, string cwd)
     {
         try
         {
@@ -91,8 +89,7 @@ public static class GitBinding
             foreach (var part in cwd[prefix.Length..].Split(Separators))
             {
                 current = Path.Join(current, part);
-                if (registeredRoots?.Contains(current) == true ||
-                    !PlainDirectory(new DirectoryInfo(current)) || HasGitMarker(current)) return false;
+                if (!PlainDirectory(new DirectoryInfo(current)) || HasGitMarker(current)) return false;
             }
             return true;
         }
@@ -196,54 +193,5 @@ public static class GitBinding
         var buffer = new byte[(int)info.Length];
         input.ReadExactly(buffer);
         return System.Text.Encoding.UTF8.GetString(buffer).TrimEnd('\r', '\n');
-    }
-
-    private static string? Revision(string text) =>
-        text.Length is 40 or 64 && text.All(char.IsAsciiHexDigit) ? text : null;
-
-    // Never run Git or repository-configured filters. Without scanning the checkout, dirty state is unknown.
-    public static Task<GitState> ReadAsync(string root, CancellationToken ct)
-    {
-        ct.ThrowIfCancellationRequested();
-        string? branch = null, revision = null;
-        try
-        {
-            var path = LocalPath(root);
-            CheckAncestors(path);
-            if (!HasGitMarker(path)) return Task.FromResult(new GitState(null, null, null));
-            var (head, common, _) = ReadCheckout(path);
-            const string prefix = "ref: refs/heads/";
-            if (head.StartsWith(prefix, StringComparison.Ordinal))
-            {
-                var name = head[prefix.Length..];
-                if (name.Length is 0 or > 255 || name.Any(char.IsControl) || name.IndexOfAny(['\\', ':', ' ']) >= 0 ||
-                    name.Split('/').Any(part => part.Length == 0 || part.StartsWith('.') || part.EndsWith('.')))
-                    throw new IOException();
-                branch = name;
-                var reference = head[5..];
-                var loose = Path.Join(common, reference);
-                try
-                {
-                    CheckAncestors(Path.GetDirectoryName(loose)!);
-                    revision = Revision(ReadSmall(loose));
-                }
-                catch (Exception e) when (e is FileNotFoundException or DirectoryNotFoundException)
-                {
-                    foreach (var line in ReadSmall(Path.Join(common, "packed-refs"), 1024 * 1024).AsSpan().EnumerateLines())
-                    {
-                        ct.ThrowIfCancellationRequested();
-                        var split = line.IndexOf(' ');
-                        if (split is 40 or 64 && line[(split + 1)..].SequenceEqual(reference))
-                        {
-                            revision = Revision(line[..split].ToString());
-                            break;
-                        }
-                    }
-                }
-            }
-            else revision = Revision(head);
-        }
-        catch (Exception e) when (PathError(e)) { }
-        return Task.FromResult(new GitState(branch, revision, null));
     }
 }

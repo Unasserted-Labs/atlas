@@ -1,7 +1,10 @@
 import { useState } from 'react';
 import { GitCommitHorizontal, ArrowRight, GitCompare } from 'lucide-react';
-import { short, time, useQuery } from './projectApi';
+import { useQuery } from './api';
 import type { Lesson, VersionedLesson } from './Proposal';
+
+export const short = (id: string) => id.slice(0, 9);
+export const time = (date: string) => new Date(date).toLocaleString();
 
 export type Revision = {revision: string; date: string; summary: string};
 type Props = {base: string; refresh: number};

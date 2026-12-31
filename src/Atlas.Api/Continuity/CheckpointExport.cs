@@ -71,9 +71,16 @@ internal static class CheckpointExport
             var archive = new GitHistory(stage);
             var format = source.GitRead("rev-parse", "--show-object-format").Trim();
             archive.GitRead("init", "--bare", "--template=", "--initial-branch=" + tips[0].Branch, "--object-format=" + format);
-            // Write only objects reachable from the selected pins. No remotes, hard links or shared object store.
-            source.GitBytes(string.Concat(tips.Select(t => t.Commit + "\n")), "pack-objects", "--revs",
+            // pack-objects writes temporary files in its current repository. Run in the
+            // private staging area so even a read-only checkout can be rescued. Detach
+            // the source before verifying that every reachable object was copied.
+            var alternate = Path.Join(stage, "objects", "info", "alternates");
+            var objects = Path.Join(common, "objects").Replace(Path.DirectorySeparatorChar, '/');
+            if (objects.Any(char.IsControl)) throw new InvalidDataException("Invalid Git object directory.");
+            File.WriteAllText(alternate, objects + "\n");
+            archive.GitBytes(string.Concat(tips.Select(t => t.Commit + "\n")), "pack-objects", "--revs",
                 Path.Join(stage, "objects", "pack", "pack"));
+            File.Delete(alternate);
             archive.GitBytes(string.Concat(tips.Select(t => $"create refs/heads/{t.Branch} {t.Commit}\n")), "update-ref", "--stdin");
             archive.GitRead("fsck", "--full", "--no-dangling");
             var actual = archive.GitRead("for-each-ref", "--format=%(refname) %(objectname)").Split('\n',

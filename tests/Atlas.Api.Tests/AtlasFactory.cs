@@ -11,7 +11,6 @@ public sealed class AtlasFactory(string? directory = null) : WebApplicationFacto
     {
         builder.UseEnvironment("Development");
         builder.UseSetting("Atlas:DataPath", Root);
-        builder.UseSetting("Integrations:AgentPort", "0");
     }
 
     internal static void RemoveFixture(string path)

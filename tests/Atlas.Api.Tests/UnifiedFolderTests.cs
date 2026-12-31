@@ -1,179 +1,122 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
-using Atlas.Api.Continuity;
+using Atlas.Api.Hosting;
 using Atlas.Portable;
 
 namespace Atlas.Api.Tests;
 
-public sealed partial class ProjectContinuityTests
+public sealed partial class FolderOwnerTests
 {
-    [Fact]
-    public async Task Linking_a_scope_only_lesson_materializes_both_specialists_without_dropping_existing_data()
-    {
-        using var host = new AtlasFactory(Data);
-        using var owner = host.CreateClient();
-        var setup = await Bind(owner, "link");
-        var root = setup.Project.Root;
-        var folder = await SelectFolder(owner, root, true);
-        var route = "/api/projects/" + setup.Project.Id;
-        var store = new Store(root);
-        store.Save(Seating with { Status = "accepted" });
-        store.Save(Seating with { Id = "long", Scope = new string('S', 150) });
-        var head = (await KnowledgeCall(owner, route + "/tip", new { })).GetProperty("head").GetString()!;
-        var original = Path.Join(root, ".atlas", "records", Seating.Id + ".md");
-        const UnixFileMode mode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
-        if (!OperatingSystem.IsWindows()) File.SetUnixFileMode(original, mode);
-        var link = new SaveRequest(head, "link", Changes: [new("Capacity", "link", "", LinkId: Seating.Id)]);
-        await KnowledgeCall(owner, route + "/save", link);
-        if (!OperatingSystem.IsWindows()) Assert.Equal(mode, File.GetUnixFileMode(original));
-        var row = store.ReadAll().Single(r => r.Id == Seating.Id);
-        Assert.Equal(Seating.Body, row.Body);
-        Assert.Equal(2, row.Specialists!.Length);
-        Assert.Equal(new[] { "Bookings", "Capacity" }, store.ReadSpecialists().Select(x => x.Name).Order());
-        Assert.Equal(2, (await KnowledgeCall(owner, folder + "/open", new { })).GetProperty("records").GetArrayLength());
-        using var agent = Adapter(setup);
-        Assert.Contains(Seating.Body, (await KnowledgeCall(agent, Route + "context", new { task = "capacity" })).GetRawText());
-    }
+    [Theory]
+    [InlineData("--codex-hook")]
+    [InlineData("--local-mcp")]
+    [InlineData("--project-mcp")]
+    [InlineData("--desktop-host")]
+    [InlineData("store")]
+    [InlineData("rotate")]
+    [InlineData("init")]
+    public void Retired_commands_cannot_start_a_listener(string option) =>
+        Assert.Throws<ArgumentException>(() => LocalLaunchOptions.Parse([option]));
 
     [Fact]
-    public async Task Copied_folder_stays_file_only_and_global_correction_supersedes_inferred_scope()
+    public async Task Copied_folder_can_review_corrections_and_specialists_without_git()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
         var root = PlainStore("Copied");
         var store = new Store(root);
-        store.Save(Seating with { Status = "accepted" });
-        store.SaveSpecialist(new("other", "Other", "", [], []));
-        store.Save(Seating with { Id = "updated", Status = "accepted", Kind = "correction",
-            Specialists = ["other"], Body = "Check the fire code.", Supersedes = Seating.Id });
-        await SelectFolder(owner, root);
-        Assert.False(Directory.Exists(Path.Join(root, ".git")));
-        var setup = (await KnowledgeCall(owner, "/api/projects", new { name = "Copied", root }))
-            .Deserialize<ProjectSetup>(System.Text.Json.JsonSerializerOptions.Web)!;
-        var route = "/api/projects/" + setup.Project.Id;
-        Assert.False(Directory.Exists(Path.Join(root, ".git")));
-        using var agent = Adapter(setup);
-        var context = await KnowledgeCall(agent, Route + "context", new { task = "quoting" });
-        Assert.Equal("updated", Assert.Single(context.GetProperty("records").EnumerateArray()).GetProperty("id").GetString());
-        await KnowledgeCall(owner, route + "/save", new SaveRequest(context.GetProperty("head").GetString()!,
-            "later", Changes: [new("Venue", "procedure", "Check parking.")]));
-        Assert.Equal(3, store.ReadAll().Count);
+        var route = await SelectFolder(owner, root);
+        await KnowledgeCall(owner, route + "/specialist", new { specialist = new Specialist("room", "Room", "", [], []) });
+        var catalog = await KnowledgeCall(owner, route + "/catalog", new { });
+        Assert.Equal("room", Assert.Single(catalog.GetProperty("specialists").EnumerateArray()).GetProperty("id").GetString());
+        var original = Seating with { Status = "accepted", Specialists = ["room"] };
+        store.Save(original);
+        var fix = original with { Id = "updated", Status = "proposed", Kind = "correction",
+            Body = "Check the fire code.", Supersedes = original.Id };
+        async Task<string> Consult() => (await KnowledgeCall(owner, route + "/consult",
+            new { task = "quoting", specialist = "room" })).GetProperty("context").GetString()!;
+        Assert.Contains(original.Body, await Consult());
+        await KnowledgeCall(owner, route + "/propose", new { lesson = fix });
+        Assert.DoesNotContain(fix.Body, await Consult());
+        var draft = store.ReadAll().Single(l => l.Id == fix.Id);
+        await KnowledgeCall(owner, route + "/review", new { draft.Id, version = Store.Version(draft), status = "accepted" });
+        var updated = await Consult();
+        Assert.Contains(fix.Body, updated);
+        Assert.DoesNotContain(original.Body, updated);
+        var timeline = await KnowledgeCall(owner, route + "/history", new { });
+        Assert.Empty(timeline.GetProperty("commits").EnumerateArray());
         Assert.False(Directory.Exists(Path.Join(root, ".git")));
     }
 
     [Fact]
-    public async Task A_proposal_cannot_rewrite_reviewed_memberships_and_rejecting_a_correction_allows_another_attempt()
+    public async Task Pinned_dependency_works_offline_and_requires_the_matching_digest_to_remove()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
-        var setup = await Bind(owner, "review");
-        var root = setup.Project.Root;
-        ExpertiseGit(root, "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "--allow-empty", "-m", "Source");
-        var route = "/api/projects/" + setup.Project.Id;
-        await ConfigureHost(owner, setup, new { writable = true });
-        var first = await KnowledgeCall(owner, route + "/save", new SaveRequest("empty", "initial",
-            Changes: [new("Birds", "decision", "Choose egret.")]));
+        var root = PlainStore("consumer");
         var folder = await SelectFolder(owner, root);
-        var store = new Store(root);
-        var id = Assert.Single(store.ReadAll()).Id;
-        var head = first.GetProperty("head").GetString()!;
-        Assert.Contains("Choose egret.", (await KnowledgeCall(owner, folder + "/consult", new { task = "egret" })).GetRawText());
-        using var agent = Adapter(setup);
-        foreach (var forbidden in new KnowledgeChange[] {
-            new("Other", "link", "", LinkId: id), new("Birds", "procedure", "Move", RenameTo: "Animals") })
-            Assert.Equal(HttpStatusCode.BadRequest, (await agent.PostAsJsonAsync(Route + "contribute",
-                new SaveRequest(head, "blocked", Changes: [forbidden]))).StatusCode);
-        await KnowledgeCall(agent, Route + "contribute", new SaveRequest(head, "try",
-            Changes: [new("Birds", "correction", "Prefer heron.", Supersedes: id)]));
-        var draft = store.ReadAll().Single(l => l.Status == "proposed");
-        foreach (var action in new[] { "/find", "/read" })
-        {
-            var accepted = await KnowledgeCall(owner, route + action, new { query = "heron" });
-            Assert.Empty(accepted.GetProperty("records").EnumerateArray());
-            var explicitRead = await KnowledgeCall(owner, route + action, new { id = draft.Id });
-            Assert.Equal("proposed", Assert.Single(explicitRead.GetProperty("records").EnumerateArray())
-                .GetProperty("reviewStatus").GetString());
-        }
-        Assert.DoesNotContain("Prefer heron.", (await KnowledgeCall(agent, Route + "context", new { task = "egret" })).GetRawText());
-        await KnowledgeCall(owner, folder + "/review", new { draft.Id, version = Store.Version(draft), status = "rejected" });
-        var current = await KnowledgeCall(agent, Route + "context", new { task = "egret" });
-        Assert.Contains("Choose egret.", current.GetRawText());
-        await KnowledgeCall(owner, route + "/save", new SaveRequest(current.GetProperty("head").GetString()!,
-            "retry", Changes: [new("Other", "link", "", LinkId: id), new("Birds", "correction", "Use ibis.", Supersedes: id)]));
-        Assert.Equal(2, store.ReadAll().Single(l => l.Status == "accepted").Specialists!.Length);
-        Assert.Contains("Use ibis.", (await KnowledgeCall(agent, Route + "context", new { task = "egret" })).GetRawText());
-    }
-
-    [Fact]
-    public async Task Pinned_dependency_offline_respects_the_same_conditions_in_mcp_and_folder_consult()
-    {
-        using var host = new AtlasFactory(Data);
-        using var owner = host.CreateClient();
-        var setup = await Bind(owner, "consumer");
-        var root = setup.Project.Root;
-        var folder = await SelectFolder(owner, root, true);
         var source = Directory.CreateDirectory(Path.Join(directory, "publisher")).FullName;
         var store = new Store(source);
         store.Init();
         store.Save(Seating with { Status = "accepted", When = new() { ["venue"] = ["hall"] } });
         ExpertiseGit(source, "add", ".atlas");
-        ExpertiseGit(source, "-c", "user.name=Test", "-c", "user.email=test@example.org", "commit", "-m", "Publish");
-        var dependency = new Store(root).AddDependency("venue", source, "HEAD");
+        ExpertiseGit(source, "commit", "-m", "Publish");
+        var revision = ExpertiseGit(source, "rev-parse", "HEAD");
+        var pin = await KnowledgeCall(owner, folder + "/dependency", new { alias = "venue", source, revision });
         Directory.Move(source, source + "-offline");
-        using var agent = Adapter(setup);
-        foreach (var (client, path) in new[] { (agent, Route + "context"), (owner, folder + "/consult") })
-        {
-            var missing = await KnowledgeCall(client, path, new { task = "capacity" });
-            Assert.DoesNotContain(Seating.Body, missing.GetRawText());
-            var known = await KnowledgeCall(client, path, new { task = "capacity", facts = new { venue = "hall" } });
-            Assert.Contains($"venue@{dependency.Revision}#seating", known.GetRawText());
-            Assert.Contains(Seating.Body, known.GetRawText());
-        }
-        var pinned = CommitAtlas(root);
-        new Store(root).RemoveDependency("venue", dependency.Digest);
-        var current = await KnowledgeCall(agent, Route + "context", new { task = "capacity", facts = new { venue = "hall" } });
-        Assert.Empty(current.GetProperty("records").EnumerateArray());
-        var prior = await KnowledgeCall(agent, Route + "context", new { pin = pinned, task = "capacity", facts = new { venue = "hall" } });
-        Assert.Contains(Seating.Body, prior.GetRawText());
+        var path = folder + "/consult";
+        var missing = await KnowledgeCall(owner, path, new { task = "capacity" });
+        Assert.DoesNotContain(Seating.Body, missing.GetRawText());
+        var query = new { task = "capacity", facts = new { venue = "hall" } };
+        var known = await KnowledgeCall(owner, path, query);
+        Assert.Contains($"venue@{revision}#seating", known.GetRawText());
+        Assert.Contains(Seating.Body, known.GetRawText());
+        var unpin = folder + "/dependency/remove";
+        Assert.False((await owner.PostAsJsonAsync(unpin, new { alias = "venue", expected = "wrong" })).IsSuccessStatusCode);
+        await KnowledgeCall(owner, unpin, new { alias = "venue", expected = pin.GetProperty("digest").GetString() });
+        Assert.DoesNotContain(Seating.Body, (await KnowledgeCall(owner, path, query)).GetRawText());
     }
 
-    [Fact]
-    public async Task Nested_folder_reads_only_its_own_git_history_and_rejects_edits_based_on_stale_files()
+    [Theory]
+    [InlineData("sha1")]
+    [InlineData("sha256")]
+    public async Task Open_consult_and_review_follow_a_detached_worktree_and_preserve_git_and_local_settings(string format)
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
-        var workspace = Directory.CreateDirectory(Path.Join(directory, "workspace")).FullName;
-        ExpertiseGit(workspace, "init", "--template=", "-b", "main");
-        var root = Directory.CreateDirectory(Path.Join(workspace, "North wing")).FullName;
-        var setup = (await KnowledgeCall(owner, "/api/projects", new { name = "Museum", root, writable = true }))
-            .Deserialize<ProjectSetup>(JsonSerializerOptions.Web)!;
-        using var agent = Adapter(setup);
-        var save = new SaveRequest("empty", "local", Changes: [new("Bookings", "fact", "Limit is 60 persons.")]);
-        var first = await KnowledgeCall(owner, $"/api/projects/{setup.Project.Id}/save", save);
-        Assert.False(Path.Exists(Path.Join(root, ".git")));
-        var revision = CommitAtlas(root, "North policy");
-        var other = Directory.CreateDirectory(Path.Join(workspace, "South")).FullName;
-        var south = new Store(other);
-        south.Init();
-        south.Save(Seating);
-        CommitAtlas(other, "Unrelated policy");
-        var commits = (await KnowledgeCall(agent, Route + "history", new { })).GetProperty("commits");
-        var entry = Assert.Single(commits.EnumerateArray());
-        Assert.Equal(revision, entry.GetProperty("id").GetString());
-        Assert.Equal("North policy", entry.GetProperty("summary").GetString());
-
-        var markdown = Assert.Single(Directory.GetFiles(Path.Join(root, ".atlas", "records"), "*.md"));
-        var edit = File.ReadAllText(markdown).Replace("60 persons", "45 persons");
-        File.WriteAllText(markdown, edit);
-        var stale = save with { ExpectedHead = first.GetProperty("head").GetString()!, RetryKey = "stale" };
-        Assert.Equal(HttpStatusCode.Conflict, (await agent.PostAsJsonAsync(Route + "contribute", stale)).StatusCode);
-        Assert.Equal(edit, File.ReadAllText(markdown));
-        var current = await KnowledgeCall(agent, Route + "inspect", new { specialist = "Bookings" });
-        Assert.Contains("45 persons", current.GetRawText());
-        var previous = await KnowledgeCall(agent, Route + "inspect", new { specialist = "Bookings", pin = revision });
-        Assert.Contains("60 persons", previous.GetRawText());
-        Assert.Empty(ExpertiseGit(workspace, "for-each-ref", "refs/atlas/"));
-        Assert.Empty(ExpertiseGit(workspace, "diff", "--cached", "--name-only"));
+        var repo = PlainStore("checkout");
+        ExpertiseGit(repo, "init", "--template=", "-b", "main", "--object-format=" + format);
+        new Store(repo).Save(Seating);
+        ExpertiseGit(repo, "add", ".atlas");
+        ExpertiseGit(repo, "commit", "-m", "Handbook");
+        ExpertiseGit(repo, "update-ref", "refs/atlas/old", "HEAD");
+        var root = Path.Join(directory, "worktree");
+        ExpertiseGit(repo, "worktree", "add", "--detach", root);
+        string Git(params string[] args) => ExpertiseGit(root, args);
+        var config = Path.Join(Directory.CreateDirectory(Path.Join(root, ".codex")).FullName, "config.toml");
+        File.WriteAllText(config, "custom local settings");
+        File.WriteAllText(Path.Join(root, "unrelated"), "staged");
+        Git("add", "unrelated");
+        File.AppendAllText(Path.Join(root, "unrelated"), " then edited");
+        var index = Git("ls-files", "--stage");
+        var refs = Git("show-ref", "--head");
+        var head = Git("rev-parse", "HEAD");
+        var route = await SelectFolder(owner, root);
+        var timeline = await KnowledgeCall(owner, route + "/history", new { });
+        Assert.Equal(head, Assert.Single(timeline.GetProperty("commits").EnumerateArray()).GetProperty("revision").GetString());
+        await KnowledgeCall(owner, route + "/review", new { Seating.Id, status = "accepted", version = Store.Version(Seating) });
+        Assert.Contains(Seating.Body, (await KnowledgeCall(owner, route + "/consult", new { task = "quoting" })).GetRawText());
+        var previous = await KnowledgeCall(owner, route + "/open", new { at = head });
+        Assert.Equal("proposed", Assert.Single(previous.GetProperty("records").EnumerateArray())
+            .GetProperty("lesson").GetProperty("status").GetString());
+        Assert.Equal("proposed", Assert.Single(new Store(repo).ReadAll()).Status);
+        Assert.Equal("accepted", Assert.Single(new Store(root).ReadAll()).Status);
+        Assert.Equal(index, Git("ls-files", "--stage"));
+        Assert.Equal(refs, Git("show-ref", "--head"));
+        Assert.Equal("staged then edited", File.ReadAllText(Path.Join(root, "unrelated")));
+        Assert.Equal("custom local settings", File.ReadAllText(config));
+        Assert.False(Path.Exists(Path.Join(root, ".atlas", ".git")));
+        Assert.False(Path.Exists(Path.Join(Data, "expertise", "folder-connections")));
     }
 }

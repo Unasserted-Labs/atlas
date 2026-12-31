@@ -4,11 +4,10 @@ namespace Atlas.Search;
 
 /// <summary>Immutable for one expertise revision. Score lesson text and specialist metadata separately
 /// so linking the same lesson into another specialist doesn't change its document frequency.</summary>
-internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<string,string> topics,
-    Func<string, string, int, int, bool>? ignorePart = null)
+internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<string,string> topics)
 {
-    private readonly Field bodies = new(search, ignorePart);
-    private readonly Field metadata = new(topics, ignorePart);
+    private readonly Field bodies = new(search);
+    private readonly Field metadata = new(topics);
 
     public (double Body, double Topic) Score(string id, string specialist, string[] terms) =>
         (bodies.Score(id, terms), metadata.Score(specialist, terms));
@@ -24,10 +23,10 @@ internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<
         "when", "where", "which", "why", "with", "would", "you"
     };
 
-    public static string[] Terms(string query, Func<string, string, int, int, bool>? ignorePart = null) =>
-        Tokens(query, ignorePart).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
+    public static string[] Terms(string query) =>
+        Tokens(query).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
 
-    private static IEnumerable<string> Tokens(string text, Func<string, string, int, int, bool>? ignorePart)
+    private static IEnumerable<string> Tokens(string text)
     {
         foreach (Match match in Word.Matches(text))
         {
@@ -37,12 +36,9 @@ internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<
             var slash = word.LastIndexOf('/');
             if (slash >= 0 && word.LastIndexOf('.') > slash)
                 yield return word[(slash + 1)..].ToLowerInvariant();
-            var parts = word.Split(Separators);
-            for (int p = 0; p < parts.Length; p++)
+            foreach (var part in word.Split(Separators))
             {
-                var part = parts[p];
                 var lower = part.ToLowerInvariant();
-                if (ignorePart?.Invoke(word, lower, p, parts.Length) == true) continue;
                 if (!StopWords.Contains(lower)) yield return lower;
                 var start = 0;
                 for (var i = 1; i < part.Length; i++)
@@ -61,7 +57,7 @@ internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<
     private sealed class Field
     {
         private readonly Dictionary<string, Dictionary<string,double>> documents;
-        public Field(Dictionary<string,string> source, Func<string, string, int, int, bool>? ignorePart)
+        public Field(Dictionary<string,string> source)
         {
             documents = new(source.Comparer);
             var frequencies = new Dictionary<string,int>();
@@ -69,7 +65,7 @@ internal sealed class KeywordIndex(Dictionary<string,string> search, Dictionary<
             foreach (var (id, text) in source)
             {
                 var weights = documents[id] = new();
-                foreach (var token in Tokens(text, ignorePart))
+                foreach (var token in Tokens(text))
                 {
                     weights[token] = weights.GetValueOrDefault(token) + 1;
                     total++;

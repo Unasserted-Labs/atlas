@@ -1,16 +1,16 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { ArrowLeft, Bot, FolderTree, MessagesSquare, FileText, GitCompare, History, ListChecks, LockKeyhole, Pencil, Plus, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, FolderTree, Network, MessagesSquare, FileText, GitCompare, History, ListChecks, LockKeyhole, Pencil, Plus, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
 import { Modal } from './Dialogs';
-import { CompareRecord, FolderHistory, type Revision } from './FolderHistory';
+import { CompareRecord, FolderHistory, short, time, type Revision } from './FolderHistory';
 import { Proposal, transitions, type Action, type VersionedLesson } from './Proposal';
-import { short, time, useQuery } from './projectApi';
+import { useQuery } from './api';
+import { Graph } from './Graph';
 import { FolderConsult } from './Consult';
 import { Specialists, type Catalog } from './Specialists';
-import { AgentTools } from './Projects';
 import type { Desktop } from './Desktop';
 import type { Folder } from './Folders';
 
-type View = 'working' | 'history' | 'specialists' | 'consult' | 'tools' | Revision;
+type View = 'working' | 'graph' | 'history' | 'specialists' | 'consult' | Revision;
 type Finding = {id: string; code: string; detail: string};
 type Page = {total: number; records: VersionedLesson[]; findings: Finding[]};
 const pageSize = 50;
@@ -28,6 +28,9 @@ export function Records({folder, desktop}: {folder: Folder; desktop?: Desktop}) 
         <button aria-current={view === 'working' ? 'page' : undefined} onClick={() => visit('working')}>
           <FileText size={16}/>Records
         </button>
+        <button aria-current={view === 'graph' ? 'page' : undefined} onClick={() => visit('graph')}>
+          <Network size={16}/>Graph
+        </button>
         <button aria-current={view === 'history' || typeof view === 'object' ? 'page' : undefined} onClick={() => visit('history')}>
           <History size={16}/>Timeline
         </button>
@@ -37,36 +40,32 @@ export function Records({folder, desktop}: {folder: Folder; desktop?: Desktop}) 
         <button aria-current={view === 'consult' ? 'page' : undefined} onClick={() => visit('consult')}>
           <MessagesSquare size={16}/>Consult
         </button>
-        <button aria-current={view === 'tools' ? 'page' : undefined} onClick={() => visit('tools')}>
-          <Bot size={16}/>Agent tools
-        </button>
       </nav>
-      {view !== 'tools' && <>
-        {typeof view === 'object' ? <>
-          <small className="folder-at"><LockKeyhole size={14}/>Read only · <code title={view.revision}>{short(view.revision)}</code>
-            <span title={view.summary}>{view.summary}</span></small>
-          <button className="button secondary" onClick={() => visit('working')}><ArrowLeft size={15}/>Back to working files</button>
-        </> : <small>Working files · Commit changes with Git</small>}
-        <button className="button secondary" onClick={() => reload()} title="Reload files and Git history">
-          <RefreshCw size={15}/>Refresh
-        </button>
-      </>}
+      {typeof view === 'object' ? <>
+        <small className="folder-at"><LockKeyhole size={14}/>Read only · <code title={view.revision}>{short(view.revision)}</code>
+          <span title={view.summary}>{view.summary}</span></small>
+        <button className="button secondary" onClick={() => visit('working')}><ArrowLeft size={15}/>Back to working files</button>
+      </> : <small>Working files · Commit changes with Git</small>}
+      <button className="button secondary" onClick={() => reload()} title="Reload files and Git history">
+        <RefreshCw size={15}/>Refresh
+      </button>
     </div>
     {notice && <div className="folder-notice" role="status">{notice} Review and commit the changes with Git.
       <button aria-label="Dismiss" onClick={() => setNotice('')}><X size={15}/></button>
     </div>}
-    {view === 'tools' ? <AgentTools folder={folder}/> :
-      view === 'specialists' ? <Specialists {...{base, desktop, reload}} refresh={revision}/> :
+    {view === 'specialists' ? <Specialists {...{base, desktop, reload}} refresh={revision}/> :
       view === 'consult' ? <FolderConsult key={revision} base={base} refresh={revision}/> :
       view === 'history' ? <main className="timeline-scroll"><FolderHistory base={base} refresh={revision} inspect={visit}/></main> :
-      <RecordBrowser key={view === 'working' ? view : view.revision} base={base} refresh={revision} reload={reload}
-        at={view === 'working' ? undefined : view.revision}/>}
+      <RecordBrowser key={typeof view === 'object' ? view.revision : 'working'} base={base} refresh={revision} reload={reload}
+        at={typeof view === 'object' ? view.revision : undefined} graph={view === 'graph'} browse={() => visit('working')}/>}
   </>;
 }
 
 type Filter = {search?: string; status?: string; id?: string; offset?: number};
 
-function RecordBrowser({base, at, refresh, reload}: {base: string; at?: string; refresh: number; reload: (message: string) => void}) {
+function RecordBrowser({base, at, refresh, reload, graph, browse}: {
+  base: string; at?: string; refresh: number; reload: (message: string) => void; graph: boolean; browse: () => void;
+}) {
   const [filters, setFilters] = useState<Filter>({});
   const [id, select] = useState('');
   const [action, edit] = useState<Action>();
@@ -81,8 +80,8 @@ function RecordBrowser({base, at, refresh, reload}: {base: string; at?: string; 
 
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
-        e.preventDefault(); search.current?.select();
+      if (search.current && (e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k' && !document.querySelector('dialog[open]')) {
+        e.preventDefault(); search.current.select();
       }
     }
     window.addEventListener('keydown', keydown);
@@ -98,6 +97,14 @@ function RecordBrowser({base, at, refresh, reload}: {base: string; at?: string; 
     filter(!filtered && data && data.total < pageSize ? {} : {id: chosen}, chosen);
   }
 
+  // Keep the same page and filters when switching between the graph and the reader.
+  if (graph) {
+    if (error) return <p className="sp-page" role="alert">{error}</p>;
+    if (!data) return <p className="sp-page" role="status">Reading records…</p>;
+    return <Graph {...{base, refresh, filtered}} records={data.records} selected={current?.lesson.id}
+      page={offset / pageSize + 1} pages={Math.ceil(data.total / pageSize)} open={chosen => {select(chosen); browse();}}/>;
+  }
+
   return <main className="record-browser">
     <aside className="record-index">
       <div className="record-tools">
@@ -105,7 +112,7 @@ function RecordBrowser({base, at, refresh, reload}: {base: string; at?: string; 
           e.preventDefault(); filter({search: search.current?.value.trim(), status});
         }}>
           <button aria-label="Search"><Search size={16}/></button>
-          <input ref={search} type="search" aria-label="Search records" placeholder="Search records" maxLength={256}
+          <input ref={search} type="search" defaultValue={term ?? filters.id} aria-label="Search records" placeholder="Search records" maxLength={256}
             onChange={e => {if (!e.target.value && (term || filters.id)) filter({status});}}/>
           <kbd>Ctrl K</kbd>
         </form>

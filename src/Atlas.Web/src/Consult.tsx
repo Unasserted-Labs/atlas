@@ -1,7 +1,6 @@
 import { useState } from 'react';
-import { errorMessage } from './api';
+import { errorMessage, useQuery } from './api';
 import type { Catalog } from './Specialists';
-import { useQuery } from './projectApi';
 
 function readFacts(value: string) {
   const names = new Set<string>();
@@ -26,7 +25,7 @@ export function FolderConsult({base, refresh}: {base: string; refresh: number}) 
     <div className="folder-history paper">
       <h1>Consult this folder</h1>
       <p>Search accepted records and pinned dependencies. Enter only confirmed facts, one name=value per line.</p>
-      <form className="form-fields connect-form" onChange={() => {ask(undefined); fail('');}} onSubmit={e => {
+      <form className="form-fields consult-form" onChange={() => {ask(undefined); fail('');}} onSubmit={e => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
         try {

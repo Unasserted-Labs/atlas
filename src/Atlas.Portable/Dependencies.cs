@@ -13,19 +13,6 @@ public sealed partial class Store
     // so lesson prose can include arbitrary Markdown, even another front matter.
     private sealed record Package(int Schema, Dependency Pin, Specialist[] Specialists, Dictionary<string, int> Lengths);
 
-    internal Dictionary<string, string> DependencyFiles()
-    {
-        CheckManifest();
-        var files = new Dictionary<string, string>();
-        foreach (var (id, path) in Files(Dependencies, ".md"))
-        {
-            var text = ReadUtf8(path, PackageLimit);
-            ParsePackage(id, text);
-            files.Add(id, text);
-        }
-        return files;
-    }
-
     internal PortableCatalog Catalog() => Compose(LocalCatalog(),
         Files(Dependencies, ".md").Select(x => (x.Id, ReadUtf8(x.Path, PackageLimit))));
 

@@ -5,7 +5,7 @@ using System.Text;
 namespace Atlas.Portable;
 
 /// <summary>Read a portable store at a committed revision without changing the worktree.</summary>
-public sealed partial class GitHistory(string root) : IHistoryAdapter
+public sealed partial class GitHistory(string root)
 {
     private static readonly UTF8Encoding Utf8 = new(false, true);
 
@@ -26,11 +26,7 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
     // for log and ls-tree relative to it, including in a subfolder of a worktree.
     private static (int ExitCode, byte[] Output) Execute(string directory, string? input, string[] args, bool allowFailure = false)
     {
-        var none = OperatingSystem.IsWindows() ? "NUL" : "/dev/null";
-        var start = GitRuntime.Local(directory, none, null, args);
-        start.Environment["GIT_CONFIG_GLOBAL"] = none;
-        start.Environment["GIT_OPTIONAL_LOCKS"] = "0";
-        start.Environment["GIT_ATTR_NOSYSTEM"] = "1";
+        var start = GitRuntime.Local(directory, args);
         // check-ignore accepts only plain file names. Its inputs are fixed by ATLAS.
         if (args[0] != "check-ignore") start.Environment["GIT_LITERAL_PATHSPECS"] = "1";
         start.StandardInputEncoding = Utf8;
@@ -79,25 +75,10 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
         return Log($".atlas/records/{id}.md");
     }
 
-    internal string? CurrentCommit() => IsUnborn() ? null : Resolve("HEAD");
-
-    internal bool IsAncestor(string revision, string tip)
+    private string Log(string path)
     {
-        RequireCommitId(revision);
-        if (tip != "HEAD") RequireCommitId(tip);
-        return TryRun(root, null, "merge-base", "--is-ancestor", revision, tip).ExitCode == 0;
-    }
-
-    internal string FolderLog(string revision, int offset, int count)
-    {
-        if (revision != "HEAD") RequireCommitId(revision);
-        return Log(".atlas/", revision, "%H%x00%P%x00%ct%x00%s", $"--skip={offset}", $"--max-count={count}");
-    }
-
-    private string Log(string path, string revision = "HEAD", string format = "%H %cI %s", params string[] paging)
-    {
-        var (exit, output) = TryRun(root, null, ["log", "--no-show-signature", "--no-notes", "--no-patch",
-            "--no-ext-diff", "--no-textconv", "--no-color", "--no-follow", "--format=" + format, ..paging, revision, "--", path]);
+        var (exit, output) = TryRun(root, null, "log", "--no-show-signature", "--no-notes", "--no-patch",
+            "--no-ext-diff", "--no-textconv", "--no-color", "--no-follow", "--format=%H %cI %s", "HEAD", "--", path);
         if (exit == 0) return output;
 
         if (exit == 128 && IsUnborn()) return "";
@@ -157,7 +138,7 @@ public sealed partial class GitHistory(string root) : IHistoryAdapter
         return Store.Compose(local, packages.Select(x => (x.Key, x.Value)));
     }
 
-    internal PortableCatalog ReadLocalAt(string revision, Dictionary<string, string>? packages, bool required = false)
+    private PortableCatalog ReadLocalAt(string revision, Dictionary<string, string>? packages, bool required = false)
     {
         RequireCommitId(revision);
         // Walk only recognized folders and reject links at every level. Batch all
