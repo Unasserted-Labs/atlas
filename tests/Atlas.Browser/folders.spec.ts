@@ -45,6 +45,7 @@ test('Desktop and a file-only assistant share one working folder and Git timelin
 
     // An assistant edits plain Markdown while a reviewer has the original open.
     await button('Review').click();
+    await expect(dialog.getByLabel('New status')).toBeVisible();
     const amended = read().replace('Keep the tray light', 'Start the renderer on demand');
     writeFileSync(record, amended);
     await dialog.getByLabel('New status').selectOption('accepted');
