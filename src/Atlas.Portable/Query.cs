@@ -43,9 +43,10 @@ public sealed class Query(string root)
     public (IReadOnlyList<Lesson> Records, IReadOnlyList<Finding> Findings) Inspect(string term, string? at = null,
         IReadOnlyDictionary<string, string>? facts = null, string? specialist = null)
     {
-        var catalog = Catalog(at);
+        var known = Facts(facts);
+        var catalog = Applicable(Catalog(at), known, out var warnings);
         var rows = Filter(catalog, Search(catalog, term), specialist);
-        return (rows, Check(catalog.Lessons, Facts(facts)));
+        return (rows, [.. warnings, .. Check(catalog.Lessons, known)]);
     }
 
     private static IReadOnlyList<Lesson> Filter(PortableCatalog catalog, IReadOnlyList<Lesson> rows, string? specialist)
@@ -105,10 +106,36 @@ public sealed class Query(string root)
         return facts;
     }
 
+    // An explicit fact about the consumer wins over a previously copied target.
+    // Drop the entire incompatible copy before ranking, following corrections or
+    // checking conflicts. Its specialist ID remains valid for a scoped warning.
+    private static PortableCatalog Applicable(PortableCatalog catalog, Dictionary<string, string> facts,
+        out List<Finding> warnings)
+    {
+        warnings = [];
+        var excluded = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var pin in catalog.Dependencies)
+        {
+            if (pin.Target == null) continue;
+            var key = pin.Alias + ".version";
+            if (facts.TryAdd(key, pin.Target) || facts[key] == pin.Target) continue;
+            excluded.Add(pin.Alias);
+            warnings.Add(new(pin.Alias, "target-mismatch",
+                $"Pinned for {pin.Target}. Check {key} and refresh the copy before use."));
+        }
+        if (excluded.Count == 0) return catalog;
+        bool Compatible(Lesson row)
+        {
+            var separator = row.Id.IndexOf('@');
+            return separator < 0 || !excluded.Contains(row.Id[..separator]);
+        }
+        return catalog with { Lessons = catalog.Lessons.Where(Compatible).ToArray() };
+    }
+
     // A failed condition excludes the rule even if another fact is missing.
     private static bool Possible(Lesson lesson, Dictionary<string, string> facts) =>
         lesson.When == null || lesson.When.All(condition => !facts.TryGetValue(condition.Key, out var value)
-            || condition.Value.Contains(value, Names));
+            || condition.Value.Contains(value, FactValues(condition.Key)));
 
     private static IEnumerable<string> Missing(Lesson lesson, Dictionary<string, string> facts) =>
         lesson.When?.Keys.Where(k => !facts.ContainsKey(k)) ?? [];
@@ -119,6 +146,7 @@ public sealed class Query(string root)
     private static string Context(PortableCatalog catalog, string task, int budget,
         Dictionary<string, string> facts, string? specialist)
     {
+        catalog = Applicable(catalog, facts, out var warnings);
         var rows = catalog.Lessons;
         var replacements = Replacements(rows);
         Lesson Follow(Lesson record)
@@ -131,7 +159,7 @@ public sealed class Query(string root)
         var hits = Rank(catalog, task).Select(Follow).Where(IsGuidance)
             .Where(x => Possible(x, facts)).DistinctBy(x => x.Id).ToArray();
         var ranked = Filter(catalog, hits, specialist);
-        if (ranked.Count == 0) return "";
+        if (ranked.Count == 0 && warnings.Count == 0) return "";
         var issues = Inspect(rows, ranked, facts).ToLookup(x => x.Id);
         var result = new StringBuilder();
         bool Append(string line)
@@ -142,6 +170,10 @@ public sealed class Query(string root)
             budget -= cost;
             return true;
         }
+
+        foreach (var warning in warnings)
+            if (!Append($"! {warning.Code} [{warning.Id}] {warning.Detail}"))
+                Append($"! {warning.Code} [{warning.Id}]");
 
         static string Flatten(string text) => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
         foreach (var record in ranked)
@@ -181,7 +213,8 @@ public sealed class Query(string root)
     // Verification without facts checks possible overlap, without
     // labeling an otherwise valid conditional rule as broken.
     private static bool Overlap(Lesson a, Lesson b) => a.When == null || b.When == null ||
-        !a.When.Any(x => b.When.Any(y => Names.Equals(x.Key, y.Key) && !x.Value.Intersect(y.Value, Names).Any()));
+        !a.When.Any(x => b.When.Any(y => Names.Equals(x.Key, y.Key) &&
+            !x.Value.Intersect(y.Value, FactValues(x.Key)).Any()));
 
     private static IEnumerable<Finding> Inspect(IReadOnlyList<Lesson> rows, IReadOnlyList<Lesson>? selected,
         Dictionary<string, string>? facts)

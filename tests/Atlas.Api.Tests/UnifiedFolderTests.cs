@@ -50,6 +50,40 @@ public sealed partial class FolderOwnerTests
     }
 
     [Fact]
+    public async Task Published_dependency_pins_only_an_exact_target_and_keeps_imports_read_only()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var source = Directory.CreateDirectory(Path.Join(directory, "publisher")).FullName;
+        var publisher = await SelectFolder(owner, source, initialize: true);
+        const string url = "https://example.org/venue";
+        var room = new Specialist("room", "Room", "", [], [], Source: url, CompatibleWith: ["east"]);
+        await KnowledgeCall(owner, publisher + "/specialist", new { specialist = room });
+        new Store(source).Save(Seating with { Specialists = ["room"] });
+        ExpertiseGit(source, "add", ".atlas");
+        ExpertiseGit(source, "commit", "-m", "Publish for the east wing");
+        var revision = ExpertiseGit(source, "rev-parse", "HEAD");
+        var consumer = await SelectFolder(owner, PlainStore("consumer"));
+        var path = consumer + "/dependency";
+        var draft = new { alias = "hall", source, revision, specialistId = "room", target = "east" };
+        Assert.False((await owner.PostAsJsonAsync(path, draft with { target = "west" })).IsSuccessStatusCode);
+        var pin = await KnowledgeCall(owner, path, draft);
+        Assert.Equal(url, pin.GetProperty("source").GetString());
+        Assert.Equal("east", pin.GetProperty("target").GetString());
+        var catalog = await KnowledgeCall(owner, consumer + "/catalog", new { });
+        Assert.Empty(catalog.GetProperty("specialists").EnumerateArray());
+        var id = Assert.Single(catalog.GetProperty("pinnedSpecialists").EnumerateArray()).GetProperty("id").GetString();
+        Assert.Equal($"hall@{revision}#room", id);
+        var scoped = await KnowledgeCall(owner, consumer + "/consult", new { specialist = id, task = "capacity" });
+        Assert.Contains(Seating.Body, scoped.GetProperty("context").GetString());
+        var update = new { draft.alias, source, revision, update = true, expected = pin.GetProperty("digest").GetString() };
+        Assert.False((await owner.PostAsJsonAsync(path, update with { expected = "stale" })).IsSuccessStatusCode);
+        var kept = await KnowledgeCall(owner, path, update);
+        Assert.Equal("east", kept.GetProperty("target").GetString());
+        Assert.Equal("room", kept.GetProperty("specialistId").GetString());
+    }
+
+    [Fact]
     public async Task Pinned_dependency_works_offline_and_requires_the_matching_digest_to_remove()
     {
         using var host = new AtlasFactory(Data);

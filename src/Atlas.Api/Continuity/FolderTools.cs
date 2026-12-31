@@ -7,7 +7,7 @@ internal static class FolderTools
     private sealed record Consult(string Task, Dictionary<string,string>? Facts = null, string? Specialist = null, int Budget = 4096);
     private sealed record EditSpecialist(Specialist Specialist, string? Version = null);
     private sealed record PinDependency(string Alias, string Source, string Revision, string? SpecialistId = null,
-        bool Update = false, string? Expected = null);
+        bool Update = false, string? Expected = null, string? Target = null);
     private sealed record UnpinDependency(string Alias, string Expected);
 
     internal static void MapTools(this RouteGroupBuilder group)
@@ -16,7 +16,9 @@ internal static class FolderTools
         {
             var catalog = new Store(root).Catalog();
             var specialists = catalog.Specialists.Where(t => !t.Id.Contains('#')).ToArray();
-            return new { Specialists = specialists, catalog.Dependencies, Versions = specialists.ToDictionary(t => t.Id, Store.Version) };
+            var pinned = catalog.Specialists.Where(t => t.Id.Contains('#')).Select(t => new { t.Id, t.Name });
+            return new { Specialists = specialists, PinnedSpecialists = pinned, catalog.Dependencies,
+                Versions = specialists.ToDictionary(t => t.Id, Store.Version) };
         }));
         group.MapPost("/{id}/consult", (FolderBookmarks folders, string id, Consult input) =>
             folders.Access(id, root =>
@@ -37,7 +39,8 @@ internal static class FolderTools
                 var source = GitBinding.ValidateRoot(input.Source);
                 FolderBookmarks.CheckHistoryRoot(source);
                 if (input.Update && string.IsNullOrEmpty(input.Expected)) throw AtlasProblem.Conflict("Refresh the pin first.");
-                return new Store(root).AddDependency(input.Alias, source, input.Revision, input.SpecialistId, input.Update, input.Expected);
+                return new Store(root).AddDependency(input.Alias, source, input.Revision, input.SpecialistId,
+                    input.Update, input.Expected, input.Target);
             }));
         group.MapPost("/{id}/dependency/remove", (FolderBookmarks folders, string id, UnpinDependency input) =>
             folders.Access(id, root =>

@@ -141,7 +141,7 @@ public sealed partial class Store
                 throw new InvalidDataException("Specify 1–16 distinct conditions.");
             foreach (var (key, values) in lesson.When)
             {
-                if (values is not { Length: > 0 and <= 32 } || values.Distinct(Names).Count() != values.Length)
+                if (values is not { Length: > 0 and <= 32 } || values.Distinct(FactValues(key)).Count() != values.Length)
                     throw new InvalidDataException("Specify 1–32 distinct values per condition.");
                 foreach (var value in values) ValidateFact(key, value);
             }
@@ -152,6 +152,9 @@ public sealed partial class Store
     }
 
     internal static readonly StringComparer Names = StringComparer.OrdinalIgnoreCase;
+
+    internal static StringComparer FactValues(string key) =>
+        key.EndsWith(".version", StringComparison.OrdinalIgnoreCase) ? StringComparer.Ordinal : Names;
 
     internal static void ValidateFact(string key, string value)
     {

@@ -7,7 +7,8 @@ A copy of `.atlas/` carries the current expertise. A Git clone carries the commi
 | Material | Where it lives | What a normal project clone receives |
 | --- | --- | --- |
 | Records and specialist definitions | `.atlas/records/*.md` and `.atlas/specialists/*.json` | The committed records, including open questions and hypotheses |
-| Pinned dependencies | `.atlas/dependencies/*.md` | The committed read-only copies with their source commits and digests |
+| Pinned dependencies | `.atlas/dependencies/*.md` | Read-only copies with their source commits, digests and any release constraints |
+| Optional published copies | `.atlas/exports/TARGET/ALIAS.md` | Ready-to-copy files. They do not enter the publisher's own recommendations. |
 | Store metadata and instructions | `.atlas/atlas.json`, the store guide and ignore rules, and project instruction files | Tracked versions |
 | Folder bookmarks | Private local ATLAS data | Each recipient opens their own folder |
 
@@ -24,6 +25,8 @@ To work on an independent copy, clone the project or [add a worktree](worktrees.
 Preserve uncommitted files separately from Git history. Include the common repository when backing up linked worktrees. **Forget folder** removes a local shortcut and leaves every working file and commit in place.
 
 ## Existing folders
+
+Release-specific specialists and pins require the current reader. The beta.2 tools reject the extra fields. You can always read the files directly. To upgrade without installing anything, bring forward the current guide and merge the ATLAS block in `AGENTS.md`. Keep local records and customized instructions.
 
 The direct-save format has no `status` field. Tools reject earlier headers that contain it. Git retains the original text, including old decisions. Use `git show REV:.atlas/records/ID.md` to read files from those revisions.
 

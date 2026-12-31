@@ -38,11 +38,12 @@ try
                 verify [--at REV]
                     Validate the store and report findings as JSON. Check evidence by hand.
                 dependency list [--at REV]
-                dependency add ALIAS DIRECTORY REV [SPECIALIST_ID]
-                dependency update ALIAS DIRECTORY REV [SPECIALIST_ID] [--expect DIGEST]
+                dependency add ALIAS DIRECTORY REV [SPECIALIST_ID] [--target LABEL]
+                dependency update ALIAS DIRECTORY REV [SPECIALIST_ID] [--target LABEL] [--expect DIGEST]
                 dependency remove ALIAS [--expect DIGEST]
-                    Copy lessons from a local Git revision. Without a specialist ID,
-                    add copies all specialists and update keeps the current selection.
+                    Copy lessons from a local Git revision. For a published specialist,
+                    supply its ID and the exact target release. Updates keep both by default.
+                    Omit the ID to copy an entire unversioned folder.
                     Review the Markdown and commit changes with Git.
                 """);
             return 0;
@@ -60,17 +61,21 @@ try
             Print(new Query(root).Dependencies(args.Length == 4 ? args[3] : null));
             return 0;
         case ["dependency", "add" or "update" or "remove", var alias, .. var options]:
-            string? expected = null;
-            if (args[1] != "add" && options is [.. var prefix, "--expect", var digest])
+            string? expected = null, target = null;
+            while (options is [.. var prefix, var flag, var value] && flag.StartsWith("--", StringComparison.Ordinal))
             {
+                if (flag == "--expect" && args[1] != "add" && expected == null && value.Length > 0)
+                    expected = value;
+                else if (flag == "--target" && args[1] != "remove" && target == null && value.Length > 0)
+                    target = value;
+                else throw new ArgumentException("Invalid or repeated dependency option. Run atlas --help.");
                 options = prefix;
-                expected = digest;
             }
             if (args[1] == "remove" && options.Length == 0)
                 store.RemoveDependency(alias, expected);
             else if (args[1] != "remove" && options.Length is 2 or 3)
                 Print(store.AddDependency(alias, options[0], options[1],
-                    options.Length == 3 ? options[2] : null, args[1] == "update", expected));
+                    options.Length == 3 ? options[2] : null, args[1] == "update", expected, target));
             else break;
             return 0;
     }

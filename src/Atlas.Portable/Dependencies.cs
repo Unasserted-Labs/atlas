@@ -53,6 +53,21 @@ public sealed partial class Store
         if (alias == "local") throw new InvalidDataException("The alias local is reserved.");
     }
 
+    private static void CheckPublication(Dependency pin, Specialist[] topics, int count)
+    {
+        if (topics.All(t => t.Source == null))
+        {
+            if (pin.Source != null || pin.Target != null)
+                throw new InvalidDataException("Choose a published specialist that declares compatibility with this target.");
+            return;
+        }
+        if (topics is not [var topic] || topic.Id != pin.SpecialistId || topic.Source != pin.Source)
+            throw new InvalidDataException("Pin one published specialist from its declared source.");
+        if (pin.Target == null || !topic.CompatibleWith!.Contains(pin.Target, StringComparer.Ordinal))
+            throw new InvalidDataException("Provide an exact target listed in the specialist's compatibleWith field.");
+        if (count == 0) throw new InvalidDataException("Cannot pin a published specialist with no lessons.");
+    }
+
     private static (Package Header, Lesson[] Lessons) ParsePackage(string alias, string text)
     {
         CheckAlias(alias);
@@ -82,23 +97,26 @@ public sealed partial class Store
         if (header.Pin.SpecialistId is { } selected && (header.Specialists.Length != 1 ||
             header.Specialists[0].Id != selected || lessons.Any(l => l.Specialists is not [var id] || id != selected)))
             throw new InvalidDataException("A dependency exceeds the selected specialist.");
+        CheckPublication(header.Pin, header.Specialists, lessons.Count);
         return (header, [.. lessons]);
     }
 
     public Dependency AddDependency(string alias, string source, string revision, string? specialistId = null,
-        bool update = false, string? expected = null)
+        bool update = false, string? expected = null, string? target = null)
     {
         CheckAlias(alias);
         CheckManifest();
         if (expected != null && !update) throw new InvalidDataException("Only updates take an expected digest.");
         var path = Path.Join(Dependencies, alias + ".md");
+        Dependency? previous = null;
         if (update)
         {
             if (!IsDirectory(Dependencies)) throw new InvalidDataException("Unknown dependency.");
-            var previous = CheckPin(path, alias, expected);
+            previous = CheckPin(path, alias, expected);
             // A routine refresh must never silently expand a single-topic pin
             // into the publisher's entire store. Recheck the same pin at publish.
             specialistId ??= previous.SpecialistId;
+            target ??= previous.Target;
             expected = previous.Digest;
         }
         if (specialistId != null) ValidateId(specialistId);
@@ -110,15 +128,24 @@ public sealed partial class Store
         var commit = history.Resolve(revision);
         var snapshot = history.ReadCatalogAt(commit, includeDependencies: false, required: true);
         var topics = snapshot.Specialists.ToArray();
+        // Once a folder publishes specialists, a whole-store or sibling import
+        // could bypass compatibility or copy internal decisions.
+        var published = topics.Any(t => t.Source != null);
         if (specialistId != null)
         {
             var selected = topics.SingleOrDefault(s => s.Id == specialistId)
                 ?? throw new InvalidDataException("Unknown specialist at the selected revision.");
             topics = [selected with { ParentId = null }];
         }
+        if (published && (specialistId == null || topics[0].Source == null))
+            throw new InvalidDataException("Select an explicitly published specialist and its target.");
+        var requested = new Dependency(alias, commit, specialistId, "", published ? topics[0].Source : null, target);
+        if (previous?.Source != null && (requested.Source != previous.Source || specialistId != previous.SpecialistId))
+            throw new InvalidDataException("Publisher or specialist changed. Review the new source and use a separate pin.");
         var records = snapshot.Lessons
             .Where(l => specialistId == null || l.Specialists?.Contains(specialistId) == true)
             .Select(l => specialistId == null ? l : l with { Specialists = [specialistId] }).ToArray();
+        CheckPublication(requested, topics, records.Length);
         // Narrowing the copy must not hide a conflicting choice elsewhere in the source.
         if (specialistId != null && Query.Check(snapshot.Lessons, null)
             .Any(f => f.Code == "conflict" && records.Any(l => l.Id == f.Id)))
@@ -133,7 +160,7 @@ public sealed partial class Store
             body.Append(markdown);
         }
         var data = body.ToString();
-        var header = new Package(Schema, new(alias, commit, specialistId, ""), topics, lengths);
+        var header = new Package(Schema, requested, topics, lengths);
         var pin = header.Pin with { Digest = Digest(header, data) };
         var text = "---\n" + JsonSerializer.Serialize(header with { Pin = pin }, Json) + "\n---\n" + data;
         if (!IsDirectory(Dependencies)) Directory.CreateDirectory(Dependencies);

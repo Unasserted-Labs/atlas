@@ -38,7 +38,14 @@ export function FolderConsult({base, refresh}: {base: string; refresh: number}) 
         <label>Specialist<select name="specialist">
           <option value="">All specialists</option>
           {data?.specialists.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+          {data?.pinnedSpecialists.map(s => <option key={s.id} value={s.id}>
+            {s.id.split('@')[0]} · {s.name}
+          </option>)}
         </select></label>
+        {data?.dependencies.some(d => d.target) && <small>
+          Pinned versions · {data.dependencies.filter(d => d.target).map(d => d.alias + '.version=' + d.target).join(', ')}
+          <br/>If your version differs, enter it below to exclude mismatched guidance.
+        </small>}
         <label>Known facts, one per line<textarea name="facts" rows={3} placeholder={'layout=classroom\nvenue=indoor'}/></label>
         <div><button className="button primary">Get guidance</button></div>
         {(error || invalid) && <p role="alert">{invalid || error}</p>}
