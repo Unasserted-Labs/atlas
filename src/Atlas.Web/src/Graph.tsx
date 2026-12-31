@@ -28,9 +28,11 @@ function network(specialists: Specialist[], records: VersionedLesson[]) {
 function layout(nodes:Map<string,Node>, center:string, depth:number) {
   const positions = new Map([[center,{x:0,y:0}]]);
   let frontier = [center];
+  let radius = 0;
   for (let level=1; level<=depth; level++) {
     const ring = [...new Set(frontier.flatMap(k => [...nodes.get(k)!.neighbors]))].filter(k => !positions.has(k));
-    const radius = Math.max(level * 155, ring.length * 25);
+    // A crowded inner ring can already be wider than the default next ring.
+    radius = Math.max(radius + 155, ring.length * 25);
     ring.forEach((key,i) => {
       const angle = 2*Math.PI*i/ring.length - Math.PI/4;
       positions.set(key,{x:Math.cos(angle)*radius*1.22, y:Math.sin(angle)*radius});

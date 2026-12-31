@@ -152,7 +152,7 @@ export function Proposal({base, action, close, saved, warnings, specialists}: {
           <small>Verify linked evidence separately before accepting.</small>
         </details>
         <small>Origin · {initial?.origin ?? 'desktop'}
-          {initial?.eventId && ' · Editing creates a fresh event ID.'}</small>
+          {initial?.eventId && <> · Event ID <code>{initial.eventId}</code></>}</small>
       </>}
       {previous && <small>Version <code>{previous.version}</code></small>}
       {error && <div role="alert">{error}</div>}

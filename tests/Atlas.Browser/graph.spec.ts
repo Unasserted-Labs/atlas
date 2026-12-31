@@ -53,3 +53,31 @@ test('graph follows the current page and returns to the selected accepted record
     rmSync(root, {recursive:true,force:true});
   }
 });
+
+test('a dense ring of specialists remains distinct from the records linked to it', async ({page}) => {
+  const root = mkdtempSync(join(tmpdir(), 'atlas-rings-'));
+  try {
+    await initialize(page, root);
+    const topics = join(root,'.atlas','specialists');
+    mkdirSync(topics, {recursive:true});
+    const save = (id:string, parentId?:string) => writeFileSync(join(topics,id+'.json'),
+      JSON.stringify({id,name:id,parentId,description:'',aliases:[],paths:[]}));
+    save('venues');
+    for (let i=0; i<14; i++) {
+      const id = 'record-' + i;
+      save('room-' + i, 'venues');
+      const lesson = {schema:1,id,title:'Seating '+i,scope:'Venues',kind:'fact',
+        evidence:'Plan '+i,origin:'fixture',status:'accepted',specialists:['room-'+i]};
+      writeFileSync(join(root,'.atlas','records',id+'.md'), '---\n'+JSON.stringify(lesson)+'\n---\n\nTable '+i+'\n');
+    }
+    await page.reload();
+    await page.getByRole('button',{name:'Graph',exact:true}).click();
+    await page.getByLabel('Center graph on').selectOption('specialist/venues');
+    const points = page.getByLabel('Specialists and records').getByRole('button');
+    await expect(points).toHaveCount(29);
+    const positions = await points.evaluateAll(nodes => nodes.map(node => node.getAttribute('transform')));
+    expect(new Set(positions).size).toBe(29);
+  } finally {
+    rmSync(root, {recursive:true,force:true});
+  }
+});
