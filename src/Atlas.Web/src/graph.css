@@ -1,11 +1,11 @@
 .spread {display:grid;flex:1;overflow:auto;grid-template-columns:minmax(0,1fr) clamp(245px,24vw,360px)}
-.inspector {min-width:0;border-left:1px solid var(--edge);padding:30px 21px;display:flex;flex-direction:column;gap:8px;background:var(--soft)}
+.inspector {min-width:0;overflow:auto;border-left:1px solid var(--edge);padding:30px 21px;display:flex;flex-direction:column;gap:8px;background:var(--soft)}
 .inspector button {text-align:left;justify-content:flex-start;padding:7px;font-size:14px}
 .inspector button.primary {justify-content:center;margin-top:auto;padding:11px}
 .inspector h2:not(.kicker) {font:500 27px/1.12 var(--serif);letter-spacing:-.03em}
 hr {border:0;border-top:1px solid var(--line);margin:16px 0;width:100%}
 .kicker {text-transform:uppercase;font-size:11px;font-weight:600;letter-spacing:.18em;color:var(--fg);margin-bottom:10px}
-.graph {display:flex;flex-direction:column;overflow:hidden}
+.graph {display:flex;flex-direction:column;overflow:auto}
 .canvas {flex:1;min-height:390px;position:relative;overflow:hidden;background:radial-gradient(var(--line) .8px,transparent .8px) 0 0/16px 16px;touch-action:none;cursor:grab}
 .canvas svg {width:100%;height:100%;position:absolute;user-select:none}
 .canvas g[role] {cursor:pointer}

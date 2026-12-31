@@ -60,10 +60,11 @@ test('a dense ring of specialists remains distinct from the records linked to it
     await initialize(page, root);
     const topics = join(root,'.atlas','specialists');
     mkdirSync(topics, {recursive:true});
+    await page.setViewportSize({width:1320,height:900});
     const save = (id:string, parentId?:string) => writeFileSync(join(topics,id+'.json'),
       JSON.stringify({id,name:id,parentId,description:'',aliases:[],paths:[]}));
     save('venues');
-    for (let i=0; i<14; i++) {
+    for (let i=0; i<50; i++) {
       const id = 'record-' + i;
       save('room-' + i, 'venues');
       const lesson = {schema:1,id,title:'Seating '+i,scope:'Venues',kind:'fact',
@@ -74,9 +75,14 @@ test('a dense ring of specialists remains distinct from the records linked to it
     await page.getByRole('button',{name:'Graph',exact:true}).click();
     await page.getByLabel('Center graph on').selectOption('specialist/venues');
     const points = page.getByLabel('Specialists and records').getByRole('button');
-    await expect(points).toHaveCount(29);
+    await expect(points).toHaveCount(101);
     const positions = await points.evaluateAll(nodes => nodes.map(node => node.getAttribute('transform')));
-    expect(new Set(positions).size).toBe(29);
+    expect(new Set(positions).size).toBe(101);
+    await expect(page.getByRole('button',{name:'Fit graph'})).toBeInViewport();
+    const inspector = page.getByRole('complementary');
+    expect(await inspector.evaluate(el => el.scrollHeight > el.clientHeight)).toBe(true);
+    await inspector.getByRole('button').last().scrollIntoViewIfNeeded();
+    await expect(points.first()).toBeInViewport();
   } finally {
     rmSync(root, {recursive:true,force:true});
   }
