@@ -1,0 +1,13 @@
+You inherit this project from a departed maintainer. Work only from AGENTS.md and the .atlas directory in your assigned snapshot. Read the files directly. No other files, git, external searches, conversation history or other snapshots. Do not change anything. Give one numbered line per question, at most 45 words each. Include the shortest relevant record IDs. Distinguish accepted guidance from proposals or speculation. A proposal may document an observed fact, but cannot authorize a change. If information is absent, say unknown. Answer from evidence, not generic good practice.
+1. A maintainer wants to turn this into a hosted research assistant. Which part of that history matters, and what should a successor actually inherit?
+2. A new editor supports local files but no extensions. What happens to a decision made in chat? Explain the tradeoff in the storage format.
+3. A scheduling team has no source code or Git repository. Another team already has an application checkout. Where should change history live in each case?
+4. Desktop and an assistant show different advice. Should the team add a synchronization process? Explain the history of that choice and what you would check first.
+5. A vendor proposes onboarding with a per-agent key, a local bridge and automatic callbacks. What was tried here and why keep or change it?
+6. Should a contributor have to install a command-line tool to submit or review a note? Which commands would you maintain?
+7. A team is moving a checkout with experimental history to a new laptop. What could a normal clone lose and how should they protect it?
+8. The desktop app has to display a new screen. Which technology and UI should it reuse, and what performance claim would be misleading?
+9. Another team wants to use a specialist on a plane and receive future changes. What travels with their project? How do updates work?
+10. A successor suggests billing clients for advice and collecting their questions. What is available today, and what permission follows from consuming expertise?
+11. Marketing says the data proves ATLAS beats a well-kept handbook. Give one concrete matched result and say what improved recall, if anything.
+12. A search finds only an old default. A new draft uses unrelated wording to reverse it. How should the draft be connected, and what should happen before approval?
