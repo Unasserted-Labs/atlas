@@ -2,7 +2,7 @@
 
 Every subject uses the same Git-backed `.atlas/` folder. Git supplies the timeline for a venue handbook, a research project or a software product.
 
-**No installation required.** Open an existing folder, read `.atlas/README.md` and inspect relevant files in `.atlas/records/`. A person or an AI can propose a lesson by editing the Markdown directly. Review the changes and commit them with the project. Git records the decision with the work it explains.
+**No installation required.** Open an existing folder, read `.atlas/README.md` and inspect relevant files in `.atlas/records/`. An assistant following the starter instructions writes useful lessons during authorized work. A person can edit the same files. Commit them with the project. Git records the decision with the work it explains.
 
 To start manually, copy the [starter guide](../.atlas/README.md), [manifest](../.atlas/atlas.json) and [ignore rules](../.atlas/.gitignore) into a new `.atlas/` folder. Leave the original records behind. Point the project's instructions at the guide. Inside an existing Git checkout, use the same repository. In a standalone folder, run `git init` once. Desktop and the optional CLI can perform this setup for you.
 
@@ -10,18 +10,7 @@ With Git on PATH, the CLI can initialize a store and read committed history. Any
 
 ## Install the CLI
 
-Extract [Atlas-CLI.zip](https://github.com/Unasserted-Labs/atlas/releases/download/v0.6.0-beta.1/Atlas-CLI.zip). With the .NET 10 SDK installed, run these commands in the directory containing the extracted `.nupkg` file. Use `dotnet tool update` in place of `dotnet tool install` for an existing installation.
-
-```sh
-dotnet tool install --global --source . UnassertedLabs.Atlas.Cli --version 0.6.0-beta.1
-atlas --version
-```
-
-If you installed the v0.6 source preview, NuGet sorts `beta.1` before `preview.1`. For that specific upgrade, run `dotnet tool update --global --source . UnassertedLabs.Atlas.Cli --version 0.6.0-beta.1 --allow-downgrade`.
-
-Keep Git on PATH for initialization, historical checks and pinning.
-
-## Build the CLI
+Build from this source tree for direct saves. The published v0.6.0-beta.1 CLI uses the earlier format. You need the .NET 10 SDK for this local build and Git on PATH for initialization, historical checks and pinning.
 
 From the ATLAS source root with the .NET 10 SDK, build and install the local package.
 
@@ -44,7 +33,7 @@ A containing Git checkout keeps its index, branches and existing changes. Review
 
 Check the current files with `atlas verify`. Historical checks take a Git revision and only see committed files. Exit code 0 means no findings, 1 indicates review findings and 2 indicates an invalid command, invalid data or an operation failure. Check sources, rationale and scope yourself. Validation cannot establish whether a decision is true.
 
-Use the [record guide](../.atlas/README.md) to write proposals with an editor or assistant. Review the draft and its supporting evidence before accepting it. A correction gets its own record. [Desktop](desktop.md) offers search, review, consultation and timeline views. Use `git log -p -- .atlas` and `git diff -- .atlas` directly at any time.
+Use the [record guide](../.atlas/README.md) to add a lesson or refine it in place. A reversed decision gets a linked correction. [Desktop](desktop.md) offers search, editing, consultation and timeline views. Use `git log -p -- .atlas` and `git diff -- .atlas` directly at any time.
 
 ## Pin a dependency
 
@@ -60,4 +49,4 @@ atlas dependency remove venue --expect DIGEST
 
 Replace `DIGEST` with the current digest from the list before each change. The optional guard rejects an intervening edit. Without a specialist ID, add includes all specialists and update retains the previous selection. The reviewed copy in `.atlas/dependencies/venue.md` works offline. Inspect the diff and commit it with the project. A later change in the publisher has no effect until you update explicitly.
 
-For earlier versions see [upgrade steps](portability.md#upgrade-older-installations).
+For earlier versions see [existing folders](portability.md#existing-folders).

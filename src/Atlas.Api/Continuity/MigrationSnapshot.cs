@@ -109,7 +109,7 @@ internal sealed record MigrationSnapshot(DateTime Created, string Author, string
         var body = Normalize(r.Text)!;
         var title = LibraryText.Clip(body.Split('\n', 2)[0].Replace('\t', ' ').Trim(), 255);
         return new(r.Id, r.Kind, r.Decision == null ? r.Specialist : "ATLAS", title, body, Normalize(r.Basis) ?? "No basis recorded in v0.5.",
-            "migration", replaced ? "superseded" : "proposed", r.Decision, r.Outcome, Revision: r.Revision,
+            "migration", r.Decision, r.Outcome, Revision: r.Revision,
             Specialists: [.. links], Supersedes: r.Supersedes, When: r.When, Sources: r.Sources,
             Limitations: Normalize(r.Limitations), AppliesWhen: Normalize(r.AppliesWhen), Check: Normalize(r.Check),
             Author: r.Author, Created: r.Created, Dirty: r.Dirty, SourceOrigin: r.Origin);

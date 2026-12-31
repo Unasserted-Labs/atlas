@@ -15,11 +15,11 @@ FRAME serves its script from the local application under a same-origin CSP. Fold
 Choose **Open folder** and enter a trusted local path. Desktop also offers a folder picker. Select the root or its `.atlas` folder. Opening an existing store leaves the working files untouched. The local shortcut contains the path and an ID, with no copy of the lessons. **Switch folder** lets you change or forget shortcuts.
 
 - If the store is missing, **Initialize .atlas** creates it, adds guidance to `AGENTS.md`, and reuses Git or creates a local repository with an initial metadata commit. Cancel to leave the folder alone.
-- **Records** reads [the same Markdown](portable.md) as an assistant or the CLI. Search, filter by status and check warnings. **New proposal** and **Edit proposal** save drafts. **Review** changes the status of the displayed version only. Refresh and inspect any intervening edits before retrying.
+- **Records** reads [the same Markdown](portable.md) as an assistant or the CLI. Use **New record** or **Edit record** and **Save record**. Changes are available immediately. If someone else edited the file, cancel and refresh before retrying. Follow the replacement link on an older record to see the correction.
 - Commit changes with your Git tools. **Timeline** lists commits touching this store. Inspecting a revision is read-only. **Compare to current** checks the selected record against the working files without a checkout.
-- **Specialists** manages names, aliases, project paths, parent relationships and read-only [dependencies](portable.md#pin-a-dependency). **Consult** searches the combined knowledge and checks the facts you provide.
+- **Specialists** manages names, aliases, project paths, parent relationships and read-only [dependencies](portable.md#pin-a-dependency). **Consult** searches the combined knowledge and checks the facts you provide. Questions and hypotheses remain searchable in **Records** and never direct a recommendation.
 - **Review migration** appears for recognized private v0.5 libraries. Follow the [preview and conversion instructions](migration.md) to create a separate review folder.
-- **Graph** shows specialists and accepted records on the current filtered page. Open a record from the graph or return to **Records** to change the filter or page.
+- **Graph** shows specialists and records on the current page. Open a record from the graph or return to **Records** to change the filter or page.
 
 ## Local configuration
 

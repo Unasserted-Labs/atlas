@@ -5,9 +5,8 @@ namespace Atlas.Api.Continuity;
 internal static class FolderEndpoints
 {
     internal sealed record Select(string Root, bool Initialize = false);
-    internal sealed record Browse(string? Search = null, int Offset = 0, string? At = null, string? Status = null, string? Id = null);
-    internal sealed record Proposal(Lesson Lesson, string? Version = null);
-    internal sealed record Review(string Id, string Status, string Version);
+    internal sealed record Browse(string? Search = null, int Offset = 0, string? At = null, string? Id = null);
+    internal sealed record Edit(Lesson Lesson, string? Version = null);
 
     internal static void MapFolders(this WebApplication app)
     {
@@ -19,15 +18,8 @@ internal static class FolderEndpoints
         group.MapPost("/{id}/open", (FolderBookmarks folders, string id, Browse input) =>
             folders.Access(id, root => Open(root, input)));
         group.MapPost("/{id}/history", (FolderBookmarks folders, string id) => folders.Access(id, History));
-        group.MapPost("/{id}/propose", (FolderBookmarks folders, string id, Proposal input) =>
-            folders.Access(id, root => Propose(root, input)));
-        group.MapPost("/{id}/review", (FolderBookmarks folders, string id, Review input) =>
-            folders.Access(id, root =>
-            {
-                Store.ValidateId(input.Id);
-                if (string.IsNullOrEmpty(input.Version)) throw AtlasProblem.Invalid("Review the current version first.");
-                return new Contributions(root).Review(input.Id, input.Status, input.Version);
-            }));
+        group.MapPost("/{id}/save", (FolderBookmarks folders, string id, Edit input) =>
+            folders.Access(id, root => Save(root, input)));
     }
 
     private static object Open(string root, Browse input)
@@ -40,12 +32,16 @@ internal static class FolderEndpoints
             FolderBookmarks.CheckHistoryRoot(root);
         }
         var (records, findings) = new Query(root).Inspect(input.Search ?? "", input.At);
-        var matches = records.Where(r => !r.Id.Contains('#') && (input.Id == null || r.Id == input.Id) &&
-            (input.Status == null || r.Status == input.Status)).ToArray();
+        // Search follows correction links. Keep them visible across pages and single-record views.
+        var replacements = records.Where(r => r.Supersedes != null).ToDictionary(r => r.Supersedes!, r => r.Id);
+        var matches = records.Where(r => !r.Id.Contains('#') && (input.Id == null || r.Id == input.Id)).ToArray();
         return new
         {
             Total = matches.Length,
-            Records = matches.Skip(input.Offset).Take(50).Select(lesson => new { Lesson = lesson, Version = Store.Version(lesson) }),
+            Records = matches.Skip(input.Offset).Take(50).Select(lesson => new
+            {
+                Lesson = lesson, Version = Store.Version(lesson), ReplacedBy = replacements.GetValueOrDefault(lesson.Id)
+            }),
             Findings = findings
         };
     }
@@ -63,17 +59,19 @@ internal static class FolderEndpoints
         return new { Commits = commits };
     }
 
-    private static Lesson Propose(string root, Proposal input)
+    private static Lesson Save(string root, Edit input)
     {
-        var lesson = input.Lesson ?? throw AtlasProblem.Invalid("Supply a proposal.");
+        var store = new Store(root);
+        var lesson = input.Lesson ?? throw AtlasProblem.Invalid("Supply a lesson.");
         if (input.Version == null)
             lesson = lesson with { Origin = "desktop", EventId = null };
         else
         {
-            var current = new Store(root).ReadAll().SingleOrDefault(r => r.Id == lesson.Id)
+            var current = store.ReadAll().SingleOrDefault(r => r.Id == lesson.Id)
                 ?? throw AtlasProblem.Invalid("Record was removed. Reload before editing.");
             lesson = lesson with { Origin = current.Origin, EventId = current.EventId };
         }
-        return new Contributions(root).Contribute(lesson, input.Version);
+        store.Save(lesson, input.Version);
+        return lesson;
     }
 }

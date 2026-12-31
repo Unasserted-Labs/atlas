@@ -38,6 +38,7 @@ internal static class Guidance
         try { text = Utf8.GetString(File.ReadAllBytes(path)); }
         catch (DecoderFallbackException) { return null; }
         if (Fingerprint(text) is not (
+            "6ca92e6b47a1eeab31151a1eb7ff41da780dcc4b08c7044ed38797469c442ba4" or
             "5fc1b1dbcce819ca494cccdbe85359cfd3233d67339bcefa14644619549fa6a4" or
             "5c91aafabc4a5adefa03e926d6ae4b33cda0ab5691b1a39d066e584542db79ba" or
             "ee8864f368efa3d616978fba79bb52109a8efccaca5a96a264e7804adefd362f" or
@@ -74,9 +75,10 @@ internal static class Guidance
             {
                 var current = text.ReplaceLineEndings(ending);
                 if (original.AsSpan(start).StartsWith(current, StringComparison.Ordinal)) return null;
-                // Exact lengths and fingerprints of the pilot and three preview blocks.
+                // Exact lengths and fingerprints of previous discovery blocks.
                 foreach (var (size, lines, hash) in new[]
                 {
+                    (610, 11, "500607e342fd5df2236860d2c266c7bbe342627fb45f8516583a4fb1003c1647"),
                     (384, 8, "34b69b62e077eadc912c7efd1cfd99fccd36ad544b32190841746a00d308bd74"),
                     (873, 13, "46b3d73e8e1628be2f1ccfeed5ca5e4d1486a96a290d2acefbcfea255be0485a"),
                     (889, 13, "2776a96f36f4e712982c32690b6282d364a07be6b07dec15be2a7dd6dd97cdb3"),

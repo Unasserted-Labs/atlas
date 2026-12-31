@@ -6,8 +6,7 @@
   "scope": "ATLAS sharing",
   "title": "What would a hosted specialist be allowed to learn?",
   "evidence": "Owner brainstorming on open specialists, internal expertise, paid consultation and feedback. Compare what shipped in 07221f3 docs/portability.md and docs/portable.md with the visibility failure in scripts/project006/README.md.",
-  "origin": "interview",
-  "status": "proposed"
+  "origin": "interview"
 }
 ---
 

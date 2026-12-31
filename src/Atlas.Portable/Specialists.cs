@@ -71,15 +71,20 @@ public sealed partial class Store
         foreach (var record in lessons.Where(r => r.Supersedes != null))
         {
             var prior = byId[record.Supersedes!];
-            if (record.Status is "rejected" or "archived") continue;
             if (!replaced.Add(prior.Id))
                 throw new InvalidDataException("Conflicting corrections. Resolve the existing correction first.");
-            if (prior.When != null && record.When == null || prior.Key != null && record.Key == null)
-                throw new InvalidDataException("Restate the conditions and decision when correcting a lesson.");
+            if (!Names.Equals(prior.Scope, record.Scope) || prior.Key != null && !Names.Equals(prior.Key, record.Key))
+                throw new InvalidDataException("Keep the original scope and key when correcting a decision.");
+            if (!SameConditions(prior, record))
+                throw new InvalidDataException("A correction must cover the same conditions. Save a separate rule for a different case.");
             if ((prior.Specialists ?? []).Except(record.Specialists ?? []).Any())
                 throw new InvalidDataException("Include every specialist that shares the corrected lesson.");
         }
     }
+
+    private static bool SameConditions(Lesson a, Lesson b) =>
+        a.When?.Count == b.When?.Count && (a.When == null || a.When.All(left =>
+            b.When!.Any(right => Names.Equals(left.Key, right.Key) && left.Value.ToHashSet(Names).SetEquals(right.Value))));
 
     private static void ValidateLinks(Dictionary<string, string?> links, string name)
     {

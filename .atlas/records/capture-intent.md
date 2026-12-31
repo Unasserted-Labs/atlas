@@ -7,7 +7,6 @@
   "title": "Preserve the taste and constraints that code leaves out",
   "evidence": "Owner explanation of FRAME hosting, tray flyouts and frontend choice during Project 004. Project 004 FRAME handoff report, founder topics and separate design exercise.",
   "origin": "interview",
-  "status": "accepted",
   "limitations": "The curator knew the questions. This measures access to selected evidence and cannot establish automatic capture or a format advantage."
 }
 ---

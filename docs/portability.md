@@ -6,15 +6,15 @@ A copy of `.atlas/` carries the current expertise. A Git clone carries the commi
 
 | Material | Where it lives | What a normal project clone receives |
 | --- | --- | --- |
-| Records and specialist definitions | `.atlas/records/*.md` and `.atlas/specialists/*.json` | The committed versions, including any committed drafts |
+| Records and specialist definitions | `.atlas/records/*.md` and `.atlas/specialists/*.json` | The committed records, including open questions and hypotheses |
 | Pinned dependencies | `.atlas/dependencies/*.md` | The committed read-only copies with their source commits and digests |
 | Store metadata and instructions | `.atlas/atlas.json`, the store guide and ignore rules, and project instruction files | Tracked versions |
 | Folder bookmarks | Private local ATLAS data | Each recipient opens their own folder |
 
 ## Share the working folder
 
-1. Review `.atlas/` and any changes to `AGENTS.md`. Check proposals and pinned copies even if context withholds their advice. Keep secrets, personal paths, transcripts, logs and machine-specific settings private.
-2. Use `git status --short` to find new files alongside `git diff -- .atlas` and `git diff --cached -- .atlas`. Commit intended changes with your normal Git workflow. Review corrections together with their source records, specialist memberships and evidence. Saving or accepting a lesson leaves it in the working tree until you commit it.
+1. Review `.atlas/` and any changes to `AGENTS.md`. Check all records and pinned copies, even those omitted from recommendations. Keep secrets, personal paths, transcripts, logs and machine-specific settings private.
+2. Use `git status --short` to find new files alongside `git diff -- .atlas` and `git diff --cached -- .atlas`. Commit intended changes with your normal Git workflow. Review corrections together with their source records, specialist memberships and evidence. Saving a lesson leaves it in the working tree until you commit it.
 3. In a fresh clone, inspect `.atlas/README.md` and check `git log -- .atlas`. In Desktop, **Timeline** shows commits and **Records** shows working files. Recheck linked evidence against this checkout.
 
 To work on an independent copy, clone the project or [add a worktree](worktrees.md). To share one reviewed specialist, publish a dedicated checkout or [pin a dependency](portable.md#pin-a-dependency). Pinning copies readable material into the receiving project. Removing a dependency leaves previous commits in history.
@@ -22,6 +22,12 @@ To work on an independent copy, clone the project or [add a worktree](worktrees.
 ## Back up local work
 
 Preserve uncommitted files separately from Git history. Include the common repository when backing up linked worktrees. **Forget folder** removes a local shortcut and leaves every working file and commit in place.
+
+## Existing folders
+
+The direct-save format has no `status` field. Tools reject earlier headers that contain it. Git retains the original text, including old decisions. Use `git show REV:.atlas/records/ID.md` to read files from those revisions.
+
+When switching from a preview, keep a backup. Bring forward only material you intend to use. Remove the old field on retained lessons, check correction links and keep unanswered questions labeled as questions. Recreate pinned copies from a current publisher revision. Replace the starter instructions while preserving your own text. `atlas init` can refresh an unchanged discovery block and guide. It never rewrites your records.
 
 ## Upgrade older installations
 

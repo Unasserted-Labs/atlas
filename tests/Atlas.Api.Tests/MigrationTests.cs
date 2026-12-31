@@ -128,7 +128,7 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal(before, Fingerprints());
         Assert.Null(preview.Pins);
         Assert.Equal(3, preview.Checkpoints);
-        Assert.Equal(1, preview.Branches["main"].Superseded);
+        Assert.Equal(1, preview.Branches["main"].Corrections);
         Assert.Equal(2, preview.Branches["main"].Shared);
         var binding = Assert.Single(preview.Bindings);
         Assert.Equal(first, binding.Pin);
@@ -156,7 +156,7 @@ public sealed class MigrationTests : IDisposable
             SearchOption.AllDirectories).Select(File.ReadAllText)));
 
         var original = Assert.Single(git.ReadAt(pins[first]));
-        Assert.Equal("proposed", original.Status);
+        Assert.Null(original.Supersedes);
         Assert.Equal(new string('é', 32000), original.Body);
         Assert.Equal(128, original.Sources!.Length);
         Assert.Equal("cases/128.json", original.Sources[^1]);
@@ -174,10 +174,12 @@ public sealed class MigrationTests : IDisposable
         Assert.Equal("owner", original.Author);
         var current = new Store(Target);
         var records = current.ReadAll();
-        Assert.Equal("superseded", records.Single(r => r.Id == Choice).Status);
+        Assert.Equal(Store.Version(original), Store.Version(records.Single(r => r.Id == Choice)));
         var fix = records.Single(r => r.Id == Correction);
-        Assert.Equal("proposed", fix.Status);
         Assert.Equal(Choice, fix.Supersedes);
+        var context = new Query(Target).Context("standard", 4096, facts: new Dictionary<string, string> { ["occasion"] = "Picnic" });
+        Assert.Contains(fix.Body, context);
+        Assert.DoesNotContain(Choice, context);
         Assert.Equal(new[] { Planning, Booking }, fix.Specialists);
         var specialist = current.ReadSpecialists().Single(t => t.Id == Booking);
         Assert.Equal("Bookings", specialist.Name);

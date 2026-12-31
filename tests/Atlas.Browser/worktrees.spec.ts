@@ -16,13 +16,13 @@ test('switching worktrees reads each checkout and leaves branches, refs and stag
     mkdirSync(first);
     await initialize(page, first);
     const record = join('.atlas', 'records', 'limit.md');
-    const proposal = '---\n' + JSON.stringify({
+    const original = '---\n' + JSON.stringify({
       schema:1, id:'limit', kind:'decision', scope:'Import', title:'Batch size',
-      origin:'fixture', status:'proposed', evidence:'Test import',
+      origin:'fixture', evidence:'Test import',
     }) + '\n---\n\nUse small batches.\n';
-    writeFileSync(join(first, record), proposal);
+    writeFileSync(join(first, record), original);
     git('add','.atlas');
-    git('-c','user.name=Fixture','-c','user.email=fixture@example.org','commit','-qm','Propose a limit');
+    git('-c','user.name=Fixture','-c','user.email=fixture@example.org','commit','-qm','Set a limit');
     git('worktree','add','--quiet','--detach',second,'HEAD');
     writeFileSync(join(first,'staged.txt'), 'Keep staged');
     git('add','staged.txt');
@@ -33,16 +33,16 @@ test('switching worktrees reads each checkout and leaves branches, refs and stag
     await page.getByRole('dialog').getByRole('button', {name:'Open folder',exact:true}).click();
     await expect(button('Switch folder')).toHaveAttribute('title', second);
     await expect(article).toContainText('Use small batches.');
-    await button('Edit proposal').click();
+    await button('Edit record').click();
     await page.getByLabel('Reason and limits').fill('Limit each batch to ten rows.');
-    await button('Save proposal').click();
+    await button('Save record').click();
     await expect(article).toContainText('Limit each batch to ten rows.');
     await page.reload();
     await expect(button('Switch folder')).toHaveAttribute('title', second);
     await button('Switch folder').click();
     await button('original').click();
     await expect(article).toContainText('Use small batches.');
-    expect(readFileSync(join(first, record),'utf8')).toBe(proposal);
+    expect(readFileSync(join(first, record),'utf8')).toBe(original);
     expect(readFileSync(join(second, record),'utf8')).toContain('Limit each batch to ten rows.');
     expect(existsSync(join(second,'.atlas','.git'))).toBe(false);
     expect(git('show-ref')).toBe(refs);

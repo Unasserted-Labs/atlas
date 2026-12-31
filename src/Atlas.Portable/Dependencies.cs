@@ -74,10 +74,7 @@ public sealed partial class Store
         foreach (var (id, length) in header.Lengths)
         {
             if (length <= 0 || length > body.Length - start) throw new InvalidDataException("Invalid pinned record length.");
-            var lesson = Parse(body.Substring(start, length), id);
-            if (lesson.Status is not ("accepted" or "superseded"))
-                throw new InvalidDataException("A dependency contains unreviewed guidance.");
-            lessons.Add(lesson);
+            lessons.Add(Parse(body.Substring(start, length), id));
             start += length;
         }
         if (start != body.Length) throw new InvalidDataException("Unexpected trailing dependency data.");
@@ -121,14 +118,11 @@ public sealed partial class Store
         }
         var records = snapshot.Lessons
             .Where(l => specialistId == null || l.Specialists?.Contains(specialistId) == true)
-            .Where(l => l.Status is "accepted" or "superseded")
             .Select(l => specialistId == null ? l : l with { Specialists = [specialistId] }).ToArray();
-        // Do not publish proposals or resurrect the guidance they call into question.
-        var accepted = records.Where(l => l.Status == "accepted").ToArray();
-        if (snapshot.Lessons.Any(l => l.Status is "proposed" or "challenged" or "archived" &&
-            accepted.Any(a => a.Id == l.Supersedes || l.Status == "proposed" && a.Key != null &&
-                Names.Equals(a.Scope, l.Scope) && Names.Equals(a.Key, l.Key) && !Names.Equals(a.Choice, l.Choice))))
-            throw new InvalidDataException("Resolve pending changes before pinning this guidance.");
+        // Narrowing the copy must not hide a conflicting choice elsewhere in the source.
+        if (specialistId != null && Query.Check(snapshot.Lessons, null)
+            .Any(f => f.Code == "conflict" && records.Any(l => l.Id == f.Id)))
+            throw new InvalidDataException("Resolve conflicting decisions before pinning this specialist.");
         ValidateGraph(records, topics);
         var body = new StringBuilder();
         var lengths = new Dictionary<string, int>();

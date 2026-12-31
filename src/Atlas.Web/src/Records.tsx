@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
-import { ArrowLeft, FolderTree, Network, MessagesSquare, FileText, GitCompare, History, ListChecks, LockKeyhole, Pencil, Plus, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
+import { ArrowLeft, FolderTree, Network, MessagesSquare, FileText, GitCompare, History, LockKeyhole, Pencil, Plus, RefreshCw, Search, TriangleAlert, X } from 'lucide-react';
 import { Modal } from './Dialogs';
 import { CompareRecord, FolderHistory, short, time, type Revision } from './FolderHistory';
-import { Proposal, transitions, type Action, type VersionedLesson } from './Proposal';
+import { RecordEditor, type VersionedLesson } from './RecordEditor';
 import { useQuery } from './api';
 import { Graph } from './Graph';
 import { FolderConsult } from './Consult';
@@ -50,7 +50,7 @@ export function Records({folder, desktop}: {folder: Folder; desktop?: Desktop}) 
         <RefreshCw size={15}/>Refresh
       </button>
     </div>
-    {notice && <div className="folder-notice" role="status">{notice} Review and commit the changes with Git.
+    {notice && <div className="folder-notice" role="status">{notice}
       <button aria-label="Dismiss" onClick={() => setNotice('')}><X size={15}/></button>
     </div>}
     {view === 'specialists' ? <Specialists {...{base, desktop, reload}} refresh={revision}/> :
@@ -61,20 +61,20 @@ export function Records({folder, desktop}: {folder: Folder; desktop?: Desktop}) 
   </>;
 }
 
-type Filter = {search?: string; status?: string; id?: string; offset?: number};
+type Filter = {search?: string; id?: string; offset?: number};
 
 function RecordBrowser({base, at, refresh, reload, graph, browse}: {
   base: string; at?: string; refresh: number; reload: (message: string) => void; graph: boolean; browse: () => void;
 }) {
   const [filters, setFilters] = useState<Filter>({});
   const [id, select] = useState('');
-  const [action, edit] = useState<Action>();
+  const [editing, edit] = useState<VersionedLesson | 'new'>();
   const [showWarnings, warn] = useState(false);
   const search = useRef<HTMLInputElement>(null);
   const {data, error} = useQuery<Page>(base + '/open', {...filters, at}, refresh);
   const current = data?.records.find(r => r.lesson.id === id) ?? data?.records[0];
-  const {offset = 0, status, search: term} = filters;
-  const filtered = !!(status || term || filters.id);
+  const {offset = 0, search: term} = filters;
+  const filtered = !!(term || filters.id);
   const findings = data?.findings ?? [];
   const flagged = new Set(findings.map(f => f.id));
 
@@ -109,22 +109,16 @@ function RecordBrowser({base, at, refresh, reload, graph, browse}: {
     <aside className="record-index">
       <div className="record-tools">
         <form className="lookup" onSubmit={e => {
-          e.preventDefault(); filter({search: search.current?.value.trim(), status});
+          e.preventDefault(); filter({search: search.current?.value.trim()});
         }}>
           <button aria-label="Search"><Search size={16}/></button>
           <input ref={search} type="search" defaultValue={term ?? filters.id} aria-label="Search records" placeholder="Search records" maxLength={256}
-            onChange={e => {if (!e.target.value && (term || filters.id)) filter({status});}}/>
+            onChange={e => {if (!e.target.value && (term || filters.id)) filter({});}}/>
           <kbd>Ctrl K</kbd>
         </form>
-        <div className="sp-actions">
-          <select aria-label="Filter by status" value={status ?? ''} onChange={e => filter({status: e.target.value || undefined, search: term})}>
-            <option value="">All statuses</option>
-            {Object.keys(transitions).map(s => <option key={s}>{s}</option>)}
-          </select>
-          {!at && <button className="button primary" disabled={!data} onClick={() => edit({mode: 'create'})}>
-            <Plus size={15}/>New proposal
-          </button>}
-        </div>
+        {!at && <button className="button primary" disabled={!data} onClick={() => edit('new')}>
+          <Plus size={15}/>New record
+        </button>}
         {!!findings.length && <button className="record-warnings" onClick={() => warn(true)}>
           <TriangleAlert size={16}/>{findings.length} {findings.length === 1 ? 'warning' : 'warnings'} in this folder
         </button>}
@@ -134,10 +128,10 @@ function RecordBrowser({base, at, refresh, reload, graph, browse}: {
         </div>
       </div>
       <nav aria-label="Records" key={JSON.stringify(filters)}>
-        {data?.records.map(({lesson}) =>
+        {data?.records.map(({lesson, replacedBy}) =>
           <button key={lesson.id} aria-current={current?.lesson.id === lesson.id || undefined}
             onClick={() => select(lesson.id)} title={lesson.id}>
-            <small><span className="record-status" data-status={lesson.status}>{lesson.status}</span> · {lesson.kind}
+            <small><span className="record-kind">{lesson.kind}</span>{replacedBy && ' · Replaced'}
               {flagged.has(lesson.id) && <TriangleAlert aria-label="Warning" size={15}/>}</small>
             <strong>{lesson.title}</strong><small>{lesson.scope}</small>
           </button>)}
@@ -154,14 +148,12 @@ function RecordBrowser({base, at, refresh, reload, graph, browse}: {
         !current ? <div className="empty-knowledge">
           <FileText size={32}/>
           <h2>{filtered || offset ? 'No matching records' : at ? 'No records at this commit' : 'No records yet'}</h2>
-          {filtered || offset ? <p>Choose Show all to clear the filters.</p> : !at && <p>Use New proposal to capture a lesson.
-            Include the reason, the evidence and when to reconsider it.</p>}
+          {filtered || offset ? <p>Choose Show all to clear the search.</p> : !at && <p>Your assistant can save lessons as you work. Use New record to add one yourself.</p>}
         </div> :
         <Reader {...{base, at, refresh, edit, current, reveal}} findings={findings.filter(f => f.id === current.lesson.id)}/>}
     </div>
-    {action && <FolderProposal {...{base, action}} close={() => edit(undefined)}
-      warnings={findings.filter(f => f.id === current?.lesson.id).map(f => f.detail)}
-      saved={(chosen, message) => {edit(undefined); reveal(chosen); reload(message);}}/>}
+    {editing && <FolderEditor base={base} previous={editing === 'new' ? undefined : editing} close={() => edit(undefined)}
+      saved={chosen => {edit(undefined); reveal(chosen); reload('Saved ' + chosen + '.');}}/>}
     {showWarnings && <Modal title="Folder warnings" onClose={() => warn(false)}>
       <p>Check these findings across all records before relying on a lesson.</p>
       <div className="warning-list">
@@ -175,36 +167,37 @@ function RecordBrowser({base, at, refresh, reload, graph, browse}: {
   </main>;
 }
 
-function FolderProposal(props: Omit<ComponentProps<typeof Proposal>, 'specialists'>) {
+function FolderEditor(props: Omit<ComponentProps<typeof RecordEditor>, 'specialists'>) {
   const {data, error} = useQuery<Catalog>(props.base + '/catalog', {});
-  if (!data) return <Modal title="Proposal" onClose={props.close}>
+  if (!data) return <Modal title="Record" onClose={props.close}>
     {error ? <p role="alert">{error}</p> : <p role="status">Reading specialists…</p>}
   </Modal>;
-  return <Proposal {...props} specialists={data.specialists}/>;
+  return <RecordEditor {...props} specialists={data.specialists}/>;
 }
 
 function Reader({base, at, refresh, current, findings, edit, reveal}: {
   reveal: (id: string) => void;
-  base: string; at?: string; refresh: number; current: VersionedLesson; findings: Finding[]; edit: (next: Action) => void;
+  base: string; at?: string; refresh: number; current: VersionedLesson; findings: Finding[]; edit: (next: VersionedLesson) => void;
 }) {
   const [comparing, compare] = useState(false);
-  const {lesson: r, version} = current;
+  const {lesson: r, version, replacedBy} = current;
   return <article className="record-paper paper reader">
     <div className="sp-actions">
-      <span className="record-status" data-status={r.status}>{r.status}</span><small>{r.kind}</small>
+      <span className="record-kind">{r.kind}</span>
       {at ? <button className="button secondary" onClick={() => compare(!comparing)}>
         <GitCompare size={15}/>{comparing ? 'Back to record' : 'Compare to current'}
-      </button> : <>
-        {r.status === 'proposed' && <button className="button secondary" onClick={() => edit({mode: 'edit', record: current})}>
-          <Pencil size={15}/>Edit proposal
-        </button>}
-        {!!transitions[r.status].length && <button className="button secondary" onClick={() => edit({mode: 'review', record: current})}>
-          <ListChecks size={16}/>Review
-        </button>}
-      </>}
+      </button> : <button className="button secondary" onClick={() => edit(current)}>
+        <Pencil size={15}/>Edit record
+      </button>}
     </div>
     <h1>{r.title}</h1>
     <div className="byline">{r.scope}</div>
+    {replacedBy && <div className="record-warning">
+      Replaced by <button className="sp-chip" onClick={() => reveal(replacedBy)}>{replacedBy}</button>
+    </div>}
+    {(r.kind === 'question' || r.kind === 'hypothesis') && <p className="record-warning">
+      {r.kind === 'question' ? 'Open question' : 'Unconfirmed hypothesis'}. Consult excludes this record from guidance.
+    </p>}
     {findings.map((f, i) => <div className="record-warning" key={i}>
       <TriangleAlert size={17}/><span><b>{f.code}</b> · {f.detail}</span>
     </div>)}

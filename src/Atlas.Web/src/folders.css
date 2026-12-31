@@ -1,8 +1,7 @@
 .folders {
   display:flex;flex-direction:column;height:100dvh;
-  --index:clamp(310px,26vw,400px);--approved:#23694a;
+  --index:clamp(310px,26vw,400px);
 }
-[data-theme=dark] .folders {--approved:#8dd5ae}
 .folder-mast,.folder-tools,.folder-theme,.folder-toolbar,.folder-toolbar nav,.folder-at,
 .folder-list>div,.folder-notice,.record-pages,.record-count {display:flex;align-items:center}
 .folder-mast,.folder-toolbar {border-bottom:1px solid var(--line);gap:10px;padding:0 18px}
@@ -49,11 +48,9 @@
 .record-index {display:flex;flex-direction:column;border-right:1px solid var(--line);background:var(--soft);min-height:0}
 .record-index nav {overflow:auto;flex:1}
 .record-tools {padding:16px 15px 9px;display:grid;gap:12px;border-bottom:1px solid var(--line)}
-.record-tools .lookup,.record-tools select {background:var(--bg)}
+.record-tools .lookup {background:var(--bg)}
 .record-tools .lookup button {padding-left:10px}
 .record-tools .lookup input {font-size:13px}
-.record-tools .sp-actions {justify-content:space-between}
-.record-tools select {padding:6px;font-size:13px;flex:1}
 .record-count,.record-pages {justify-content:space-between}
 .record-count button {padding:0;color:var(--tint)}
 .record-index nav button {
@@ -65,10 +62,8 @@
 .record-index nav strong {font-size:14px;line-height:1.4;font-weight:600}
 .record-index nav small {font-size:12px}
 .record-index nav small:last-child {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
-.record-status {font-weight:600;text-transform:capitalize}
-.record-status[data-status=accepted] {color:var(--approved)}
-.record-status:is([data-status=proposed],[data-status=challenged]),.record-index nav svg {color:var(--tint)}
-.record-index nav svg {float:right}
+.record-kind {font-weight:600;text-transform:capitalize;color:var(--tint)}
+.record-index nav svg {float:right;color:var(--tint)}
 .record-pages {border-top:1px solid var(--line);padding:4px 2px}
 .record-warnings,.record-warning {display:flex;align-items:center;gap:9px;background:var(--plus);color:var(--tint)}
 .record-warning {padding:12px 16px;border-radius:6px;margin:12px 0 24px}
@@ -76,16 +71,15 @@
 .warning-list strong {color:var(--tint)}
 .record-paper {max-width:900px;margin:auto}
 .record-paper .sp-actions {border:0;padding:0;margin:0 0 24px}
-.record-paper .sp-actions small {padding-left:12px;border-left:1px solid var(--edge);margin-right:auto;text-transform:capitalize}
+.record-paper .record-kind {margin-right:auto}
 .record-paper .byline {margin-top:10px}
 .record-choice {display:grid;gap:4px;border-left:3px solid var(--accent);padding:3px 16px;margin-bottom:20px}
 .record-paper dl {display:grid;grid-template-columns:auto minmax(0,1fr);gap:7px 20px;font-size:13px;color:var(--dim);border-top:1px solid var(--line);margin:24px 0;padding-top:20px}
 .record-paper dd {margin:0}
-.record-paper dl code,.proposal code {font-size:12px}
-.proposal-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.proposal small {display:block;margin-top:4px}
-.proposal .record-warning {margin:0}
-.proposal .sp-actions {justify-content:flex-end}
+.record-paper dl code,.record-editor code {font-size:12px}
+.field-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.record-editor small {display:block;margin-top:4px}
+.record-editor .sp-actions {justify-content:flex-end}
 
 .folder-history {max-width:900px;margin:auto}
 .folder-history p {margin-bottom:12px}
@@ -126,7 +120,6 @@
   .record-index nav button {padding:9px 16px}
   .record-index nav small:last-child {display:none}
   .record-change {grid-template-columns:minmax(0,1fr)}
-  .record-paper .sp-actions small {margin-right:0}
   .folder-start.paper {margin-top:10px}
 }
 
@@ -136,7 +129,7 @@
 .catalog-row p {white-space:pre-wrap;margin:7px 0}
 .specialist-options {max-height:190px;overflow:auto;border:1px solid var(--line);border-radius:6px}
 .specialist-options label {padding:5px 0}
-.proposal details .proposal-pair {margin-bottom:12px}
+.record-editor details .field-pair {margin-bottom:12px}
 .folder-history section {max-width:100%}
 @media(max-width:920px) {
   .folder-toolbar>small:not(.folder-at) {display:none}

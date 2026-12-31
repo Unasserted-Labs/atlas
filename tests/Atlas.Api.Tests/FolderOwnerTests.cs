@@ -150,8 +150,8 @@ public sealed partial class FolderOwnerTests : IDisposable
         Assert.Equal(revision, commit.GetProperty("revision").GetString());
         Assert.Equal("Add the venue handbook", commit.GetProperty("summary").GetString());
         Assert.True(DateTimeOffset.TryParse(commit.GetProperty("date").GetString(), out _));
-        var draft = Seating with { Body = "Edited outside Desktop." };
-        new Store(root).Save(draft, Store.Version(Seating));
+        var revised = Seating with { Body = "Edited outside Desktop." };
+        new Store(root).Save(revised, Store.Version(Seating));
         var open = route + "/open";
         var page = await KnowledgeCall(owner, open, new { at = revision, id = Seating.Id });
         var row = Assert.Single(page.GetProperty("records").EnumerateArray());
@@ -159,46 +159,59 @@ public sealed partial class FolderOwnerTests : IDisposable
         var absent = await KnowledgeCall(owner, open, new { at = revision, id = "missing" });
         Assert.Equal(0, absent.GetProperty("total").GetInt32());
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(open, new { at = "HEAD" })).StatusCode);
-        Assert.Equal(draft, Assert.Single(new Store(root).ReadAll()));
+        Assert.Equal(revised, Assert.Single(new Store(root).ReadAll()));
         Assert.Equal(head, Git("rev-parse", "HEAD"));
         Assert.Empty(Git("diff", "--cached", "--name-only"));
     }
 
     [Fact]
-    public async Task Folder_edits_and_review_check_versions_and_keep_proposals_separate_from_accepted_guidance()
+    public async Task Saves_are_immediately_usable_and_only_the_displayed_version_can_be_edited()
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
         var root = PlainStore("book");
         var route = await SelectFolder(owner, root);
         var store = new Store(root);
-        var propose = route + "/propose";
-        var review = route + "/review";
-        var created = await KnowledgeCall(owner, propose, new { lesson = Seating });
+        var save = route + "/save";
+        async Task<string> Consult() => (await KnowledgeCall(owner, route + "/consult",
+            new { task = "seating" })).GetProperty("context").GetString()!;
+        var created = await KnowledgeCall(owner, save, new { lesson = Seating });
         var initial = Assert.Single(store.ReadAll());
         Assert.Equal(Seating with { Origin = "desktop" }, initial);
-        Assert.Equal("proposed", created.GetProperty("status").GetString());
-        Assert.False((await owner.PostAsJsonAsync(propose, new { lesson = Seating })).IsSuccessStatusCode);
-        Assert.False((await owner.PostAsJsonAsync(propose, new { lesson = Seating with
-            { Id = "other", Body = "Other evidence", Status = "accepted" } })).IsSuccessStatusCode);
+        Assert.False(created.TryGetProperty("status", out _));
+        Assert.Contains(initial.Body, await Consult());
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(save, new { lesson = Seating })).StatusCode);
+
         var external = initial with { Origin = "policy", EventId = "turn-2", Body = "Venue policy changed." };
         store.Save(external, Store.Version(initial));
-        var amendment = external with { Body = "Use the latest seating plan." };
-        var stale = Store.Version(initial);
-        Assert.False((await owner.PostAsJsonAsync(propose, new { lesson = amendment, version = stale })).IsSuccessStatusCode);
-        Assert.False((await owner.PostAsJsonAsync(review, new { initial.Id, status = "accepted", version = stale })).IsSuccessStatusCode);
+        Assert.Contains(external.Body, await Consult());
+        var amendment = Seating with { Body = "Use the latest seating plan." };
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(save,
+            new { lesson = amendment, version = Store.Version(initial) })).StatusCode);
         Assert.Equal(external, Assert.Single(store.ReadAll()));
-        await KnowledgeCall(owner, propose, new { lesson = amendment, version = Store.Version(external) });
+        var updated = await KnowledgeCall(owner, save, new { lesson = amendment, version = Store.Version(external) });
         var current = Assert.Single(store.ReadAll());
-        Assert.Equal(amendment, current);
-        await KnowledgeCall(owner, review, new { current.Id, status = "accepted", version = Store.Version(current) });
-        var accepted = Assert.Single(store.ReadAll());
-        Assert.Equal("accepted", accepted.Status);
-        var version = Store.Version(accepted);
-        Assert.False((await owner.PostAsJsonAsync(propose, new { lesson = amendment, version })).IsSuccessStatusCode);
-        Assert.False((await owner.PostAsJsonAsync(review, new { current.Id, status = "archived", version })).IsSuccessStatusCode);
-        Assert.Equal(accepted, Assert.Single(store.ReadAll()));
+        Assert.Equal(external with { Body = amendment.Body }, current);
+        Assert.Equal(current, updated.Deserialize<Lesson>(JsonSerializerOptions.Web));
+        Assert.Contains(amendment.Body, await Consult());
+        Assert.DoesNotContain("\"status\"", File.ReadAllText(Path.Join(root, ".atlas", "records", "seating.md")));
         Assert.False(Directory.Exists(Path.Join(root, ".git")));
+    }
+
+    [Fact]
+    public async Task Removed_routes_and_fields_cannot_put_obsolete_content_into_the_store()
+    {
+        using var host = new AtlasFactory(Data);
+        using var owner = host.CreateClient();
+        var root = PlainStore("book");
+        var route = await SelectFolder(owner, root);
+        foreach (var action in new[] { "/propose", "/review" })
+            Assert.Equal(HttpStatusCode.NotFound, (await owner.PostAsJsonAsync(route + action, new { lesson = Seating })).StatusCode);
+        var stale = new { Seating.Id, Seating.Kind, Seating.Scope, Seating.Title, Seating.Body,
+            Seating.Evidence, Seating.Origin, status = "rejected" };
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/save", new { lesson = stale })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/open", new { status = "proposed" })).StatusCode);
+        Assert.Empty(new Store(root).ReadAll());
     }
 
     [Fact]
@@ -208,7 +221,7 @@ public sealed partial class FolderOwnerTests : IDisposable
         using var owner = host.CreateClient();
         var root = PlainStore("book");
         var store = new Store(root);
-        store.Save(Seating with { Status = "accepted", Key = "layout", Choice = "round" });
+        store.Save(Seating with { Key = "layout", Choice = "round" });
         for (var i = 0; i < 51; i++)
             store.Save(Seating with { Id = $"test-{i:00}", Title = "General advice", Body = $"Note {i}" });
         store.Save(Seating with { Id = "wedding", Title = "Private functions", Body = "Use the banquet table.",
@@ -217,13 +230,13 @@ public sealed partial class FolderOwnerTests : IDisposable
         var first = await KnowledgeCall(owner, open, new { });
         Assert.Equal(53, first.GetProperty("total").GetInt32());
         Assert.Equal(50, first.GetProperty("records").GetArrayLength());
-        var last = await KnowledgeCall(owner, open, new { offset = 50, status = "proposed" });
-        Assert.Equal(52, last.GetProperty("total").GetInt32());
-        Assert.Equal(2, last.GetProperty("records").GetArrayLength());
-        var page = await KnowledgeCall(owner, open, new { search = "quoting", status = "accepted" });
+        var last = await KnowledgeCall(owner, open, new { offset = 50 });
+        Assert.Equal(53, last.GetProperty("total").GetInt32());
+        Assert.Equal(3, last.GetProperty("records").GetArrayLength());
+        var page = await KnowledgeCall(owner, open, new { search = "quoting" });
         Assert.Equal(1, page.GetProperty("total").GetInt32());
-        var finding = Assert.Single(page.GetProperty("findings").EnumerateArray());
-        Assert.Equal("pending-change", finding.GetProperty("code").GetString());
+        var finding = page.GetProperty("findings").EnumerateArray().Single(f => f.GetProperty("id").GetString() == Seating.Id);
+        Assert.Equal("conflict", finding.GetProperty("code").GetString());
         Assert.Contains("wedding", finding.GetProperty("detail").GetString());
         Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(open, new { offset = -1 })).StatusCode);
     }
@@ -233,13 +246,13 @@ public sealed partial class FolderOwnerTests : IDisposable
     {
         using var host = new AtlasFactory(Data);
         using var owner = host.CreateClient();
-        var root = PlainStore("draft");
+        var root = PlainStore("sample");
         var store = Path.Join(root, ".atlas");
         var manifest = Path.Join(store, "atlas.json");
         var records = Directory.CreateDirectory(Path.Join(store, "records")).FullName;
         async Task Refuse(string path) => Assert.Equal(HttpStatusCode.BadRequest,
             (await owner.PostAsJsonAsync(Folders, new { root = path, initialize = true })).StatusCode);
-        foreach (var path in new[] { "relative", "//server/drive", Path.Join(root, "..", "draft"),
+        foreach (var path in new[] { "relative", "//server/drive", Path.Join(root, "..", "sample"),
             Path.Join(directory, "missing"), directory, Path.Join(Data, "expertise"), records })
             await Refuse(path);
         Directory.CreateDirectory(Path.Join(records, ".git"));
@@ -278,15 +291,15 @@ public sealed partial class FolderOwnerTests : IDisposable
             Directory.CreateSymbolicLink(local, target);
             Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(Folders, new { root })).StatusCode);
             Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/open", new { })).StatusCode);
-            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/propose",
+            Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/save",
                 new { lesson = Seating with { Id = "new", Body = "Another lesson." } })).StatusCode);
             Directory.Delete(local);
             Directory.Move(local + "-original", local);
         }
         var relative = Path.Join(".atlas", "records", "seating.md");
         File.CreateSymbolicLink(Path.Join(root, relative), Path.Join(other, relative));
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/review",
-            new { Seating.Id, status = "accepted", version = Store.Version(Seating) })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(route + "/save",
+            new { lesson = Seating with { Body = "Changed" }, version = Store.Version(Seating) })).StatusCode);
         Assert.Equal(Seating, Assert.Single(outside.ReadAll()));
     }
 
@@ -305,17 +318,17 @@ public sealed partial class FolderOwnerTests : IDisposable
         using var bearer = host.CreateClient();
         bearer.DefaultRequestHeaders.Authorization = new("Bearer", "retired");
         Assert.Equal(HttpStatusCode.Forbidden, (await bearer.GetAsync(Folders)).StatusCode);
-        var propose = route + "/propose";
-        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await owner.PostAsync(propose, new StringContent("{}"))).StatusCode);
+        var save = route + "/save";
+        Assert.Equal(HttpStatusCode.UnsupportedMediaType, (await owner.PostAsync(save, new StringContent("{}"))).StatusCode);
         owner.DefaultRequestHeaders.Add("Origin", "https://example.org");
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(propose, new { lesson = Seating })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(save, new { lesson = Seating })).StatusCode);
         owner.DefaultRequestHeaders.Remove("Origin");
         owner.DefaultRequestHeaders.Add("Sec-Fetch-Site", "cross-site");
-        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(propose, new { lesson = Seating })).StatusCode);
+        Assert.Equal(HttpStatusCode.Forbidden, (await owner.PostAsJsonAsync(save, new { lesson = Seating })).StatusCode);
         owner.DefaultRequestHeaders.Remove("Sec-Fetch-Site");
         var records = Directory.CreateDirectory(Path.Join(root, ".atlas", "records")).FullName;
         Directory.CreateDirectory(Path.Join(records, ".git"));
-        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(propose, new { lesson = Seating })).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await owner.PostAsJsonAsync(save, new { lesson = Seating })).StatusCode);
         Assert.Empty(Directory.EnumerateFiles(records));
         await KnowledgeCall(owner, route + "/remove", new { });
     }

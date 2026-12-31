@@ -24,7 +24,7 @@ export function FolderConsult({base, refresh}: {base: string; refresh: number}) 
   return <main className="timeline-scroll">
     <div className="folder-history paper">
       <h1>Consult this folder</h1>
-      <p>Search accepted records and pinned dependencies. Enter only confirmed facts, one name=value per line.</p>
+      <p>Find guidance in this folder and its pinned dependencies. Enter only confirmed facts, one name=value per line.</p>
       <form className="form-fields consult-form" onChange={() => {ask(undefined); fail('');}} onSubmit={e => {
         e.preventDefault();
         const form = new FormData(e.currentTarget);
@@ -54,6 +54,6 @@ function FolderResults({base, query}: {base: string; query: object}) {
   if (!data) return <p role="status">Checking guidance…</p>;
   return <section aria-label="Consultation results">
     <h2>Guidance</h2>
-    <pre>{data.context || 'No matching accepted guidance for these facts.'}</pre>
+    <pre>{data.context || 'No matching guidance for these facts.'}</pre>
   </section>;
 }

@@ -129,4 +129,4 @@ if __name__ == "__main__":
                 if attempt == 50 or error.errno not in (errno.ENOTEMPTY, errno.EACCES, errno.EPERM):
                     raise
                 time.sleep(.2)
-    print("PASS packaged FRAME mount, CSP, activation, folder review and refresh, local Git history, restart and port release")
+    print("PASS packaged FRAME mount, CSP, activation, direct saves and refresh, local Git history, restart and port release")

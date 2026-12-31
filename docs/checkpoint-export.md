@@ -1,6 +1,6 @@
 # Preserve local checkpoints from an earlier v0.6 preview
 
-Ordinary Markdown folders need no conversion. Some preview builds also wrote local Git refs for agent checkpoints and forks. A fork may contain work that never reached the working files. A normal clone of the project usually omits these refs.
+This export is only for earlier private checkpoint refs. Some preview builds also wrote local Git refs for agent checkpoints and forks. A fork may contain work that never reached the working files. A normal clone of the project usually omits these refs.
 
 Stop old clients and keep a private backup of the original checkout, including its Git metadata. For linked worktrees, include the common repository. In the **original checkout**, check for local tips.
 
@@ -31,6 +31,6 @@ git -C /private/checkpoints.git log --all --graph --oneline
 git -C /private/checkpoints.git ls-tree -r --name-only checkpoint-000001 -- .atlas
 ```
 
-Compare the map with both ref lists. To recover a lesson, use the mapped branch or an older commit with `git show`, for example `git -C /private/checkpoints.git show checkpoint-000001:.atlas/records/room-capacity.md`. Review the evidence, then bring the relevant parts into the project's working files as a proposal. Commit reviewed changes through the usual Git workflow.
+Compare the map with both ref lists. To recover a lesson, use the mapped branch or an older commit with `git show`, for example `git -C /private/checkpoints.git show checkpoint-000001:.atlas/records/room-capacity.md`. Review the evidence, then bring the relevant parts into the project's working files using the current record format. Commit changes through the usual Git workflow.
 
 An existing target, shallow source, grafts or broken history stops export. Keep the original and resolve problems on a private backup. An interrupted process can leave a private `.atlas-export-…` directory beside the destination. Only the final directory has passed verification.

@@ -7,7 +7,6 @@
   "title": "Review private settings when creating a new Git history",
   "evidence": "484b850 established local Codex protection. The PR #38 review reproduced the later initialization gap. See 95e7140 tests/Atlas.Api.Tests/PortableOwnerTests.cs for the earlier behavior. See PR #40 and src/Atlas.Portable/GitHistory.Init.cs for the current protection.",
   "origin": "review",
-  "status": "accepted",
   "key": "local-config-visibility",
   "choice": "Keep the initial commit limited to known metadata and warn about private files"
 }

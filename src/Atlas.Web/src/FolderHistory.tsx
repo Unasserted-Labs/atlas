@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { GitCommitHorizontal, ArrowRight, GitCompare } from 'lucide-react';
 import { useQuery } from './api';
-import type { Lesson, VersionedLesson } from './Proposal';
+import type { Lesson, VersionedLesson } from './RecordEditor';
 
 export const short = (id: string) => id.slice(0, 9);
 export const time = (date: string) => new Date(date).toLocaleString();
@@ -19,7 +19,7 @@ export function FolderHistory({base, refresh, inspect}: Props & {inspect: (commi
       <input type="search" aria-label="Filter commits" placeholder="Summary or commit ID" value={search}
         onChange={e => filter(e.target.value)}/>
     </div>
-    <p>Git commits that changed this <code>.atlas</code> folder. Open any commit to read records without changing your files.</p>
+    <p>Git commits that changed this <code>.atlas</code> folder. Open a commit to read its records without changing your files.</p>
     {error ? <p role="alert">{error}</p> :
       !commits ? <p role="status">Reading Git history…</p> :
       !commits.length ? <p>{data?.commits.length ? 'No matching commits.' : 'No commits yet. Commit changes to .atlas with Git to start the timeline.'}</p> :
@@ -36,7 +36,7 @@ export function FolderHistory({base, refresh, inspect}: Props & {inspect: (commi
 }
 
 const labels: Record<keyof Lesson, string> = {
-  id: 'Record ID', title: 'Title', status: 'Status', kind: 'Kind', scope: 'Scope', body: 'Reason and limits',
+  id: 'Record ID', title: 'Title', kind: 'Kind', scope: 'Scope', body: 'Reason and limits',
   evidence: 'Evidence', key: 'Decision key', choice: 'Choice', origin: 'Origin', path: 'Source path',
   revision: 'Source revision', eventId: 'Event ID', specialists: 'Specialists', supersedes: 'Supersedes',
   when: 'Required facts', sources: 'Sources', limitations: 'Limitations', appliesWhen: 'Applies when',

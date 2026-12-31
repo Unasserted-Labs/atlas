@@ -41,7 +41,7 @@ try
                 dependency add ALIAS DIRECTORY REV [SPECIALIST_ID]
                 dependency update ALIAS DIRECTORY REV [SPECIALIST_ID] [--expect DIGEST]
                 dependency remove ALIAS [--expect DIGEST]
-                    Copy reviewed lessons from a local Git checkout. Without a specialist ID,
+                    Copy lessons from a local Git revision. Without a specialist ID,
                     add copies all specialists and update keeps the current selection.
                     Review the Markdown and commit changes with Git.
                 """);

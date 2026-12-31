@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using Atlas.Api.Continuity;
 
 namespace Atlas.Api.Hosting;
@@ -21,6 +22,9 @@ public static class AtlasHost
         var builder = WebApplication.CreateBuilder(launch.FrameworkArguments);
 #endif
         builder.ConfigureLocalHost(launch);
+        // Avoid silently turning a lesson with obsolete or misspelled fields into live guidance.
+        builder.Services.ConfigureHttpJsonOptions(options =>
+            options.SerializerOptions.UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow);
         builder.WebHost.ConfigureKestrel(options => options.Limits.MaxRequestBodySize = 512 * 1024);
         builder.Services.AddSingleton<AtlasData>();
         builder.Services.AddSingleton<FolderBookmarks>();

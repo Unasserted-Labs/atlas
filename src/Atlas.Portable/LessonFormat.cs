@@ -23,7 +23,7 @@ public sealed partial class Store
     };
 
     private sealed record Header(int Schema, string Id, string Kind, string Scope, string Title,
-        string Evidence, string Origin, string Status = "proposed", string? Key = null,
+        string Evidence, string Origin, string? Key = null,
         string? Choice = null, string? Path = null, string? Revision = null, string? EventId = null,
         string[]? Specialists = null, string? Supersedes = null, Dictionary<string, string[]>? When = null,
         string[]? Sources = null, string? Limitations = null, string? AppliesWhen = null, string? Check = null,
@@ -43,7 +43,7 @@ public sealed partial class Store
         if (h?.Schema != Schema) throw new InvalidDataException("Unsupported record schema.");
         if (h.Id != id) throw new InvalidDataException("Record ID must match its filename.");
         var lesson = new Lesson(id, h.Kind, h.Scope, h.Title, text[(end + 5)..].Trim('\n'), h.Evidence,
-            h.Origin, h.Status, h.Key, h.Choice, h.Path, h.Revision, h.EventId,
+            h.Origin, h.Key, h.Choice, h.Path, h.Revision, h.EventId,
             h.Specialists, h.Supersedes, h.When, h.Sources, h.Limitations, h.AppliesWhen, h.Check,
             h.Author, h.Created, h.Dirty, h.SourceOrigin);
         Validate(lesson);
@@ -54,7 +54,7 @@ public sealed partial class Store
     {
         Validate(lesson);
         var header = new Header(Schema, lesson.Id, lesson.Kind, lesson.Scope, lesson.Title,
-            lesson.Evidence, lesson.Origin, lesson.Status, lesson.Key, lesson.Choice, lesson.Path,
+            lesson.Evidence, lesson.Origin, lesson.Key, lesson.Choice, lesson.Path,
             lesson.Revision, lesson.EventId, lesson.Specialists, lesson.Supersedes, lesson.When,
             lesson.Sources, lesson.Limitations, lesson.AppliesWhen, lesson.Check, lesson.Author,
             lesson.Created, lesson.Dirty, lesson.SourceOrigin);
@@ -102,14 +102,14 @@ public sealed partial class Store
     internal static bool IsKind(string kind) => kind is "principle" or "decision" or "experience" or "procedure" or "fact" or "preference" or "hypothesis"
             or "requirement" or "failure" or "measurement" or "question" or "discovery" or "correction";
 
+    internal static bool IsGuidance(Lesson lesson) => lesson.Kind is not ("question" or "hypothesis");
+
     public static void Validate(Lesson lesson)
     {
         ValidateId(lesson.Id);
         if (!IsKind(lesson.Kind))
             throw new InvalidDataException("Unknown lesson kind.");
         ValidateSlug(lesson.Origin, "origin");
-        if (lesson.Status is not ("proposed" or "accepted" or "challenged" or "superseded" or "rejected" or "archived"))
-            throw new InvalidDataException("Unknown lesson status.");
         CheckText(lesson.Scope, "scope", 256);
         CheckText(lesson.Title, "title", 256);
         CheckText(lesson.Body?.Replace("\r\n", "\n") ?? "", "body", 32000, multiline: true);
@@ -118,6 +118,8 @@ public sealed partial class Store
         if (lesson.Key != null) CheckText(lesson.Key, "key", 256);
         if (lesson.Choice != null) CheckText(lesson.Choice, "choice", 256);
         if (lesson.EventId != null) ValidateId(lesson.EventId);
+        if (!IsGuidance(lesson) && (lesson.Key != null || lesson.Supersedes != null))
+            throw new InvalidDataException("A question or hypothesis cannot decide or replace a rule.");
         if (lesson.Kind == "correction" && lesson.Supersedes == null)
             throw new InvalidDataException("A correction must identify the lesson it supersedes.");
         if (lesson.Supersedes != null) ValidateId(lesson.Supersedes);

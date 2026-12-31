@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test, initialize } from './folder';
 
-test('folder specialists, conditional advice and evidence survive an ordinary draft edit', async ({page}) => {
+test('folder specialists, conditional advice and evidence survive an ordinary record edit', async ({page}) => {
   const root = mkdtempSync(join(tmpdir(), 'atlas-guidance-'));
   const button = (name: string) => page.getByRole('button', {name, exact:true});
   const dialog = page.getByRole('dialog');
@@ -24,7 +24,7 @@ test('folder specialists, conditional advice and evidence survive an ordinary dr
     await button('Save specialist').click();
     await expect(page.getByRole('article')).toContainText('Event preparation');
     await button('Records').click();
-    await button('New proposal').click();
+    await button('New record').click();
     await dialog.getByText('Specialists and conditions').click();
     await dialog.getByText('Source reference').click();
     await dialog.getByRole('checkbox', {name:/Events/}).check();
@@ -33,33 +33,24 @@ test('folder specialists, conditional advice and evidence survive an ordinary dr
       'Applies when':'Indoors', Limitations:'Excludes stage area', 'How to verify':'Check floor plan',
       'Sources, one per line':'venue/rooms.md\nseats.md','Source origin':'Venue handbook'}))
       await dialog.getByLabel(name, {exact:true}).fill(value);
-    await button('Save proposal').click();
+    await button('Save record').click();
     const article = page.getByRole('article');
     await expect(article).toContainText('Check floor plan');
     // A file-only author can supply provenance the editor doesn't create.
-    const extra = {author:'Reviewer', created:'2026-02-02T12:00:00Z', dirty:false};
+    const extra = {author:'Coordinator', created:'2026-02-02T12:00:00Z', dirty:false};
     const [start, metadata, body] = readFileSync(entry,'utf8').split('---');
     const original = {...JSON.parse(metadata), ...extra};
     writeFileSync(entry, start + '---\n' + JSON.stringify(original) + '\n---' + body);
     await button('Refresh').click();
-    await expect(article).toContainText('Reviewer');
-    await button('Edit proposal').click();
+    await expect(article).toContainText('Coordinator');
+    await button('Edit record').click();
     await dialog.getByLabel('Title').fill('Indoor capacity');
-    await button('Save proposal').click();
+    await button('Save record').click();
     await expect(article).toContainText('Indoor capacity');
     expect(JSON.parse(readFileSync(entry,'utf8').split('---')[1])).toEqual({...original,title:'Indoor capacity'});
     await button('Consult').click();
     await page.getByLabel('Task').fill('capacity');
-    await button('Get guidance').click();
     const result = page.getByRole('region',{name:'Consultation results'});
-    await expect(result).toContainText('No matching accepted guidance');
-    await button('Records').click();
-    await button('Review').click();
-    await dialog.getByLabel('New status').selectOption('accepted');
-    await button('Save review').click();
-    await expect(article).toContainText('accepted');
-    await button('Consult').click();
-    await page.getByLabel('Task').fill('capacity');
     await page.getByRole('combobox',{name:'Specialist',exact:true}).selectOption('venue');
     await button('Get guidance').click();
     await expect(result).toContainText('layout');
@@ -70,7 +61,7 @@ test('folder specialists, conditional advice and evidence survive an ordinary dr
     await expect(result).toContainText('Excludes stage area');
     await page.getByLabel('Known facts, one per line').fill('layout=theater');
     await button('Get guidance').click();
-    await expect(result).toContainText('No matching accepted guidance');
+    await expect(result).toContainText('No matching guidance');
   } finally {
     rmSync(root, {recursive:true,force:true});
   }
@@ -89,7 +80,7 @@ test('portable dependencies pin, update and remove a Git revision', async ({page
     const store = join(source,'.atlas');
     const publish = (choice:string) => {
       writeFileSync(join(store,'records','tray.md'), '---\n' + JSON.stringify({schema:1, id:'tray',
-        kind:'decision', scope:'Tray', title:'Tray layout', evidence:'Measurements', origin:'fixture', status:'accepted'}) +
+        kind:'decision', scope:'Tray', title:'Tray layout', evidence:'Measurements', origin:'fixture'}) +
         '\n---\n\n' + choice + '\n');
       git('add','.atlas');
       git('-c','user.name=Fixture','-c','user.email=fixture@example.org','commit','-qm',choice);
@@ -135,7 +126,7 @@ test('portable dependencies pin, update and remove a Git revision', async ({page
     await expect(dialog).toHaveCount(0);
     await expect(button('Update shell')).toHaveCount(0);
     await consult.click();
-    await expect(response).toContainText('No matching accepted guidance');
+    await expect(response).toContainText('No matching guidance');
     await other.close();
     expect(existsSync(join(root,'.atlas','dependencies','shell.md'))).toBe(false);
     expect(git('rev-parse','HEAD')).toBe(second);

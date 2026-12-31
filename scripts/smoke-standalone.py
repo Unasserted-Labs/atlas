@@ -38,7 +38,7 @@ def folders(base, route="", data=None):
 
 
 def check_folder(base, root):
-    """Check initialization, a proposal, a manual edit and review against the same files."""
+    """Check initialization, direct saves and external edits against the same files."""
     root.mkdir()
     assert not folders(base)["folders"]
     assert folders(base, data={"root": str(root)})["needsInit"]
@@ -55,10 +55,11 @@ def check_folder(base, root):
     assert folders(base, route + "/open", {})["total"] == 0
     lesson = {"id": "seating", "kind": "procedure", "scope": "Bookings", "title": "Confirm capacity",
               "body": "Check the seating plan before confirming a booking.", "evidence": "Venue handbook",
-              "origin": "desktop", "status": "proposed"}
-    folders(base, route + "/propose", {"lesson": lesson})
-    draft, = folders(base, route + "/open", {"search": "seating"})["records"]
-    assert draft["version"] and all(draft["lesson"][key] == value for key, value in lesson.items())
+              "origin": "desktop"}
+    created = folders(base, route + "/save", {"lesson": lesson})
+    first, = folders(base, route + "/open", {"search": "seating"})["records"]
+    assert first["version"] and first["lesson"] == created and "status" not in created
+    assert lesson["body"] in folders(base, route + "/consult", {"task": "seating"})["context"]
 
     path = root / ".atlas/records/seating.md"
     text = path.read_text(encoding="utf-8")
@@ -66,19 +67,20 @@ def check_folder(base, root):
     revised = "Verify wheelchair access and the seating plan before confirming a booking."
     path.write_text(text.replace(lesson["body"], revised), encoding="utf-8")
     edited = path.read_bytes()
-    review = {"id": lesson["id"], "status": "accepted", "version": draft["version"]}
     try:
-        folders(base, route + "/review", review)
-        raise AssertionError("Accepted a version that had changed on disk")
+        folders(base, route + "/save", {"lesson": lesson, "version": first["version"]})
+        raise AssertionError("Overwrote a version that had changed on disk")
     except urllib.error.HTTPError as error:
         assert error.code == 400
     assert path.read_bytes() == edited
     current, = folders(base, route + "/open", {"search": "wheelchair"})["records"]
-    assert current["lesson"]["body"] == revised and current["version"] != draft["version"]
-    folders(base, route + "/review", {**review, "version": current["version"]})
-    accepted, = folders(base, route + "/open", {})["records"]
-    assert accepted["lesson"]["status"] == "accepted" and accepted["version"] != current["version"]
-    assert accepted["lesson"]["body"] == revised and '"status": "accepted"' in path.read_text(encoding="utf-8")
+    assert current["lesson"]["body"] == revised and current["version"] != first["version"]
+    edit = {**current["lesson"], "body": revised + " Include reserved seats."}
+    folders(base, route + "/save", {"lesson": edit, "version": current["version"]})
+    saved, = folders(base, route + "/open", {})["records"]
+    assert saved["lesson"] == edit and saved["version"] != current["version"]
+    assert edit["body"] in folders(base, route + "/consult", {"task": "reserved"})["context"]
+    assert '"status"' not in path.read_text(encoding="utf-8")
     # Only the initial commit should exist. Uncommitted lessons stay in the working tree.
     initial, = folders(base, route + "/history", {})["commits"]
     assert initial["date"] and initial["summary"] and initial["revision"]
@@ -92,7 +94,7 @@ def check_folder_restart(base, folder):
     assert folders(base)["folders"] == [folder]
     route = "/" + folder["id"]
     record, = folders(base, route + "/open", {})["records"]
-    assert record["lesson"]["id"] == "seating" and record["lesson"]["status"] == "accepted"
+    assert record["lesson"]["id"] == "seating" and "reserved seats" in record["lesson"]["body"]
     root = Path(folder["root"])
     path = root / ".atlas/records/seating.md"
     saved = path.read_bytes()
@@ -126,25 +128,26 @@ def check_checkout(base, root, bundled_git, environment):
     route = "/" + folder["id"]
     assert not folders(base, route + "/history", {})["commits"]
 
-    # Write a draft outside the app. Use the public file format, then review it in the app.
+    # Write Markdown outside the app, consult it immediately, then refine it in the app.
     header = {"schema": 1, "id": "stock", "kind": "procedure", "scope": "Inventory",
-              "title": "Check shipment totals", "origin": "review", "status": "proposed",
+              "title": "Check shipment totals", "origin": "test",
               "evidence": "A request for five units shipped five with only three available."}
     path = root / ".atlas/records/stock.md"
     path.write_text(f"---\n{json.dumps(header)}\n---\n\nCap shipments at available stock.\n", encoding="utf-8")
-    draft, = folders(base, route + "/open", {"id": "stock"})["records"]
-    assert draft["lesson"]["status"] == "proposed"
+    first, = folders(base, route + "/open", {"id": "stock"})["records"]
+    assert first["lesson"]["body"] in folders(base, route + "/consult", {"task": "shipments"})["context"]
     assert git("rev-parse", "HEAD") == revision and git("ls-files", "--stage") == index
     git("add", "--", ".atlas")
-    git("commit", "-qm", "Propose shipment check", "--", ".atlas")
+    git("commit", "-qm", "Add shipment check", "--", ".atlas")
     pin = git("rev-parse", "HEAD")
-    folders(base, route + "/review", {"id": "stock", "version": draft["version"], "status": "accepted"})
+    edit = {**first["lesson"], "body": "Cap shipments at available, unreserved stock."}
+    folders(base, route + "/save", {"lesson": edit, "version": first["version"]})
     commit, = folders(base, route + "/history", {})["commits"]
-    assert commit["revision"] == pin and commit["summary"] == "Propose shipment check"
+    assert commit["revision"] == pin and commit["summary"] == "Add shipment check"
     prior, = folders(base, route + "/open", {"at": pin})["records"]
-    assert prior == draft
+    assert prior == first
     current, = folders(base, route + "/open", {})["records"]
-    assert current["lesson"]["status"] == "accepted"
+    assert current["lesson"] == edit and current["version"] != first["version"]
     folders(base, route + "/remove", {})
     assert git("rev-parse", "HEAD") == pin and git("rev-parse", "HEAD^") == revision
     assert git("diff", "--cached", "--name-only") == "staged.txt"
@@ -287,7 +290,7 @@ def main():
             raise
 
         assert installation_files() == installed, "The app wrote runtime data beside its executable."
-        print("PASS packaged UI, folder edits, review, Git history, restart and shutdown without system Git, SDK or Node")
+        print("PASS packaged UI, direct saves, Git history, restart and shutdown without system Git, SDK or Node")
 
 
 if __name__ == "__main__":

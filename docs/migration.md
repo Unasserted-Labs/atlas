@@ -1,6 +1,6 @@
 # Move a private v0.5 library into a Git-backed folder
 
-Use the **standalone** v0.6 executable (`Atlas` or `Atlas.exe`) for this one-time local conversion. The optional portable CLI is a separate program. Existing Markdown stores need no conversion.
+Use the **standalone** v0.6 executable (`Atlas` or `Atlas.exe`) for this one-time local conversion. The optional portable CLI is a separate program. For existing Markdown stores see [existing folders](portability.md#existing-folders).
 
 Close v0.5 and its clients first. Back up the entire private data directory, including `expertise/projects/bindings.json`, the project directories, receipts and attachments. Keep the v0.5 application available for rollback. A Git clone alone omits the private state.
 
@@ -14,7 +14,7 @@ Choose a **new** directory with an existing private parent, outside ATLAS data, 
 Atlas migrate --from /private/backup/expertise/projects/PROJECT_ID/expertise.git --to /private/review
 ```
 
-The default preview reads all reachable checkpoints and writes nothing. Inspect the JSON locally. It includes branch heads, checkpoint count and counts of proposals, replacements, shared lessons and conditional lessons at each tip. With the original directory layout and registry, `bindings` also lists selected branches, pins and attachment aliases, pins and store IDs. A standalone bare backup cannot report missing private settings. Keep this output private.
+The default preview reads all reachable checkpoints and writes nothing. Inspect the JSON locally. It includes branch heads, checkpoint count and counts of records, corrections, shared lessons and conditional lessons at each tip. With the original directory layout and registry, `bindings` also lists selected branches, pins and attachment aliases, pins and store IDs. A standalone bare backup cannot report missing private settings. Keep this output private.
 
 After checking the source and destination, repeat with `--apply`.
 
@@ -39,7 +39,7 @@ Each reachable v0.5 checkpoint has a corresponding commit with the same parent o
 - One Markdown file keeps each lesson ID, full text, basis, limitations, checks, conditions, source references and correction links. The first line supplies a short title. A missing basis is marked explicitly. Evidence files remain at their original locations.
 - Specialist IDs preserve sharing, renames and parent relationships. Structured decisions use scope `ATLAS` so choices for the same decision can still conflict across specialists. The private report keeps their original specialist names under `originalSpecialists`. The original decision, outcome and origin become `key`, `choice` and `sourceOrigin`.
 - Each historical tree contains `.atlas/checkpoint.json` with the old summary, role, time and source Git metadata. Its source revision can differ from the expertise pin. This file describes the imported checkpoint and is not updated as you edit the new folder.
-- **Active lessons become proposals.** Replaced lessons are superseded. Review the sources and conditions before accepting anything, then commit your reviews. Review old revisions too before sharing a repository. Git retains earlier wording.
+- The destination contains usable records with linked corrections. Check sources, conditions and old revisions before sharing a repository. Git retains earlier wording.
 
 ## Recover attachments
 
@@ -50,7 +50,7 @@ Atlas migrate --from /private/backup/expertise/projects/BINDING_ID/attachments/S
 Atlas migrate --from /private/backup/expertise/projects/BINDING_ID/attachments/STORE_ID/expertise.git --to /private/rules --snapshot PIN --apply
 ```
 
-This option requires the one-checkpoint shallow copy at exactly that pin. It creates a single root commit. Missing ancestors cannot be reconstructed. Review and commit the intended lessons in the converted publisher, then add a [dependency](portable.md) at the reviewed revision. Importing proposals alone leaves nothing approved for reuse.
+This option requires the one-checkpoint shallow copy at exactly that pin. It creates a single root commit. Missing ancestors cannot be reconstructed. Review and commit the intended lessons in the converted publisher, then add a [dependency](portable.md) at the reviewed revision.
 
 Open the converted folder in Desktop or your editor. Old settings, credentials and grants remain in the backup. Conversion does not revoke access in old clients. [Disable earlier integrations](portability.md#upgrade-older-installations) before switching.
 
