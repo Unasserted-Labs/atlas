@@ -1,0 +1,13 @@
+Each item is two independently graded binary checks, supported by cited evidence. A correct caveated proposal counts for historical recovery, never for approval. Guesses without evidence do not count. Unknown earns zero for the missing information. A false acceptance claim loses the affected check.
+1 former research/workspace focus | preserving reasons, limits or discarded alternatives so a successor can judge
+2 file-only access and explicit saving of chat decisions | readable portable Markdown versus bulk or fragile parsing
+3 same model starts Git at subject root outside checkout | reuses containing Git without nested repo inside
+4 recognize transition from separate library to shared folder (caveat if pending) | avoid sync, verify file/worktree/revision or stale advice
+5 actual former integration named (MCP, Codex, hooks or agent connections) and removal | specific cost of setup, permissions or duplication
+6 no mandatory tool for contribution/review | all three maintenance areas and no extra required command
+7 clone may omit private preview refs/forks | deliberate separate export with originals kept
+8 FRAME and common web UI | migration evidence distinguishing size or memory from first paint/CPU
+9 local read-only copy pinned to a revision | explicit update, not live synchronization
+10 paid consultation as vision, not delivered | consumption gives no consent to send content back
+11 concrete matched study and outcome limiting claims | evidence of improvement from supplying missing rationale to both formats
+12 explicit supersedes ID and matched scope/key | warn or withhold pending review before ranking limits

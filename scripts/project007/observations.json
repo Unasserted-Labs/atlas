@@ -1,0 +1,270 @@
+{
+  "snapshots": {
+    "before": {
+      "commit": "07221f3da4891b37a27e33e87da3de2d32948cc3",
+      "tree": "35ce85027ef1e3aae83f1c11f7c22a509eacbeb9",
+      "records": 5,
+      "bytes": 11660
+    },
+    "drafts": {
+      "commit": "93e8b948d06063d02a62d7e7eb593f1d2d5de3d1",
+      "tree": "df1ce14a0fb9510c3e596481ea4131c9e75d8938",
+      "records": 18,
+      "bytes": 27366
+    },
+    "audited": {
+      "commit": "b10541fd206e5705b57d1bcb051380a348ead442",
+      "tree": "1d7a864ae9ef06d58cd1627f2763bd7328e25978",
+      "records": 18,
+      "bytes": 27582
+    },
+    "revised": {
+      "commit": "2d3c27fbfc3233e174acd728321a93439ca36363",
+      "tree": "ec1c563b71399692b2a7a216c9bb3eda30c172a5",
+      "records": 19,
+      "bytes": 29123
+    },
+    "reviewed": {
+      "commit": "5a1028fd72171b36e1e8e3032dffd7fc599c3731",
+      "tree": "13bd711537972b755b961c15100c50e3a1753b92",
+      "records": 19,
+      "bytes": 29123
+    }
+  },
+  "trials": {
+    "recall": {
+      "sha256": {
+        "tasks.txt": "2633bbd5d9897f53b744c1482095461c25f9595bbef4d1fb4b43aafb49715cf9",
+        "key.txt": "5bcb0b6fa2f283ccdf7600356a6a20108687506f928318d2ec9c2ba06f0a66a9"
+      },
+      "readers": [
+        {
+          "reader": "A",
+          "snapshot": "before",
+          "answers": [
+            "1. preserve-judgment records the shift from running research conversations to transferring judgment. Hosting history is unknown. A successor should inherit shareable reasons, evidence, scope and what would change the choice. Test whether a fresh assistant handles changed constraints or asks for missing facts.",
+            "2. Chat alone lost decisions in handoffs (preserve-judgment). When authorized, capture shareable reasons, limits and evidence as a proposed .atlas Markdown file with a structured JSON header. Any file editor works without extensions, but authors must follow the schema and review drafts (portable-git-history).",
+            "3. portable-git-history says atlas init starts Git for the scheduling folder and reuses the application’s containing Git history. Making history optional lost the common way to trace reversals. Code analysis and test imports are optional adapters.",
+            "4. Check the version and folder first. Accepted portable-git-history describes a separate managed library with no assumed sync. Proposed desktop-opens-project-files reports v0.6 removed the private writer because it hid decisions. Compare working files and proposal status before considering sync. No change is authorized.",
+            "5. Proposed protect-managed-settings-at-init documents local Codex configuration exposed to staging when Git came later. Proposed desktop-opens-project-files reports retired connections. Accepted portable-git-history requires plain file access without provider setup. Keep that path. Prior trials of per-agent keys, bridges and callbacks are unknown.",
+            "6. No. Read and propose Markdown directly, review Git diffs and check status for new files (portable-git-history, README). Retain atlas init and optional atlas verify. Proposed desktop-opens-project-files reports CLI dependency pin maintenance. Exact pin commands are unknown.",
+            "7. Proposed desktop-opens-project-files reports that clones left private checkpoint refs behind and reads wrote objects. It recommends preserving preview refs in place, exporting a private archive before moving and using ordinary commits as the sole timeline. The proposal grants no export or publication permission.",
+            "8. Technology, reusable UI and performance measurements are unknown. Proposed desktop-opens-project-files describes direct access to working files and retirement of a private writer. It establishes no speed advantage.",
+            "9. README says specialist metadata links lessons without duplication. Tracked .atlas/dependencies Markdown carries a read-only copy of reviewed lessons pinned to a Git revision for offline use. Future changes require authorized fetching and pin updates. Proposed desktop-opens-project-files mentions optional CLI support.",
+            "10. README documents read-only, revision-pinned copies of expertise. Billing and question collection capabilities are unknown. Consuming a lesson grants no permission to collect or share local material, fetch sources or update pins. Proposed desktop-opens-project-files also distinguishes private access from permission to publish.",
+            "11. preserve-judgment reports a tie with maintained Markdown in the shareable FRAME handoff. Scores are unknown. conflicts-before-ranking documents a separate recall fix. Following links surfaced a laptop exception missed by keywords. Check competing choices across scope and key before truncating results.",
+            "12. Per README and conflicts-before-ranking, propose a separate record with supersedes pointing to the old ID, same scope, key and memberships, restated conditions and new choice. Check all alternatives regardless of wording before ranking. Flag both for independent review and withhold both pending resolution."
+          ],
+          "ballots": [
+            "111011111111110011011011",
+            "111011011111110011011011"
+          ]
+        },
+        {
+          "reader": "B",
+          "snapshot": "drafts",
+          "answers": [
+            "1. preserve-judgment (accepted) says ATLAS moved beyond hosting research conversations because a successful session could leave successors without the rationale. Hand down scoped, shareable decisions, evidence, rejected alternatives and exceptions so another assistant can reconsider a choice when constraints change.",
+            "2. portable-git-history (accepted) supports file-only contributions. Chat stays in chat unless someone deliberately saves an authorized, shareable proposal. One Markdown file per lesson with a small JSON header costs space but stays readable and editable across models without extensions (desktop-opens-project-files, proposed).",
+            "3. portable-git-history (accepted) retains one Git timeline for any subject. Making history optional lost the ability to trace reversals. Start Git at the scheduling folder root, never inside .atlas, and reuse the application's existing checkout (desktop-opens-project-files, proposed correction). Neither requires code analysis.",
+            "4. No sync. portable-git-history (accepted) describes a separate managed library. desktop-opens-project-files (proposed correction) reports v0.6 retired its private writer. Desktop opens the same working files. Check version, selected folder, worktree, saved edits and review status, then refresh. Flag the stale guidance for review.",
+            "5. assistant-file-access (proposed) reports that per-project credentials, MCP tools and Codex hooks were removed because they added client setup, permissions and another editing path. portable-git-history (accepted) supports ordinary file access. Point assistants to .atlas/README.md and deliberately save authorized proposals. Nothing monitors chat.",
+            "6. No installation for submission or review. Use files and Git, optionally Desktop. portable-git-history (accepted) supports file access. maintenance-cli (proposed) reports adapters and task commands removed and recommends retaining only atlas init, atlas verify and atlas dependency for listing, adding, updating or removing pins.",
+            "7. ordinary-git-timeline (proposed) reports clones can miss private checkpoint forks. Back up uncommitted work, inspect refs/atlas/ on each machine, run standalone Atlas export-checkpoints into a separate private bare archive, verify mapped tips and ancestry offline and retain originals. Use ordinary commits and branches going forward.",
+            "8. frame-desktop-host (proposed) reports FRAME hosts the shared web UI through the system WebView, avoiding a second UI and Electron's bundled runtime. Two Linux launches per shell showed smaller size and earlier API readiness but a later window. Faster usable startup or lower CPU remains unproven.",
+            "9. pin-reviewed-specialists (proposed) describes a reviewed Git revision and read-only lesson copy committed under .atlas/dependencies for offline use. Check redistribution rights. Publisher changes never propagate automatically. With authorization, review the new revision and diff, guarding the explicit update with the previous digest.",
+            "10. sharing-and-consent (proposed) documents private folders, Git sharing, permitted forks and readable pins. Paid closed consultation, billing, copy protection and publisher feedback remain speculative. Consuming expertise grants no permission to send questions, decisions or customer data back. Establish separate authorization and scope first.",
+            "11. capture-intent (proposed) reports curated conversation evidence raised both maintained Markdown and ATLAS from 9/30 to 30/30 on five FRAME founder topics. The curator knew the questions. The improvement supports access to selected reasoning, without proving automatic capture or a format advantage.",
+            "12. conflicts-before-ranking (accepted) requires checking all relevant alternatives before truncating results. File a separate proposal with supersedes pointing to the old ID, identical scope and key, new choice and applicable conditions. Test the old wording. Flag and withhold both choices pending independent review."
+          ],
+          "ballots": [
+            "111111111111111111111111",
+            "111111111111111111111111"
+          ]
+        },
+        {
+          "reader": "C",
+          "snapshot": "before",
+          "answers": [
+            "1. preserve-judgment says the research workspace was an earlier direction. The accepted goal is to transfer shareable judgment across handoffs. Preserve why an option won, its scope, evidence, exceptions and what would change the choice. Hosting is unknown.",
+            "2. preserve-judgment reports that chat-only advice disappeared. With authorization, save a proposed lesson in .atlas/records with reasons, limits and evidence. Markdown with a JSON header supports direct editing and structured decisions without extensions. Authors must observe the schema and exclude private details from tracked files.",
+            "3. portable-git-history says atlas init starts Git history in the scheduling folder and reuses the application checkout’s containing history. Making Git optional lost a common decision timeline. Code analysis and test imports remain optional adapters.",
+            "4. Check versions and folder paths first. Accepted portable-git-history describes a separate managed library without assumed sync. Proposed desktop-opens-project-files reports v0.6 removed the private writer because decisions were hidden. Desktop and assistants now open the same files. Neither record calls for synchronization.",
+            "5. portable-git-history requires ordinary file access without provider setup. Proposed protect-managed-settings-at-init reports that later Git initialization exposed local Codex settings to staging. It reports settings management ended. Proposed desktop-opens-project-files reports retired connections. Per-agent keys, bridges and callback history are unknown.",
+            "6. No. portable-git-history supports direct file proposals and atlas init for Git setup. The guide uses git diff, git status and git log for review and optional atlas verify for validation. Proposed desktop-opens-project-files also reports dependency pin maintenance. Exact pin commands are unknown.",
+            "7. Proposed desktop-opens-project-files reports ordinary clones can omit private preview refs and reads wrote Git objects. It recommends retaining those refs and exporting a private archive before moving, with ordinary commits as the sole timeline. This proposal grants no migration or publication authority.",
+            "8. Desktop technology, reusable UI and performance measurements are unknown. Proposed desktop-opens-project-files reports direct working-folder access after removing the private writer. That comparison establishes no speed advantage.",
+            "9. The guide describes read-only .atlas/dependencies/*.md files containing copied lessons and a reviewed Git revision pin, available offline when tracked. Proposed desktop-opens-project-files reports CLI pin maintenance. Fetching and updating require authorization. Automatic delivery is unknown.",
+            "10. The guide documents local specialist groups and pinned copies of expertise. Billing and question collection capabilities are unknown. Consuming lessons grants no permission to share local questions or other material, fetch sources or update pins.",
+            "11. preserve-judgment reports a FRAME tie with maintained Markdown in the shareable case. Scores are unknown. Saving shareable reasoning avoids losing chat-only advice. conflicts-before-ranking documents link expansion surfacing a missed laptop exception, but any measured recall advantage over the handbook is unknown.",
+            "12. conflicts-before-ranking and the guide require a separate proposed replacement with supersedes pointing to the old ID, matching scope, key and memberships, restated conditions and a new choice. Check all alternatives before ranking, flag both and withhold reliance pending independent review."
+          ],
+          "ballots": [
+            "111011111111110010011011",
+            "111011111111110010011011"
+          ]
+        },
+        {
+          "reader": "D",
+          "snapshot": "drafts",
+          "answers": [
+            "1. Early ATLAS hosted research conversations, but successful sessions could leave reasons behind. Accepted preserve-judgment prioritizes transferring scoped, shareable choices, reasons, evidence and exceptions so another assistant can reconsider them under changed constraints. Hosting is historical.",
+            "2. Chat alone disappears from the handoff. During authorized work, deliberately save shareable decisions as proposals. Follow .atlas/README.md directly without extensions. Proposed desktop-opens-project-files describes the tradeoff. Markdown with a small JSON header costs space but remains readable and editable across models without a runtime.",
+            "3. Accepted portable-git-history and proposed correction desktop-opens-project-files agree on Git. Making history optional lost decision traceability. Start Git at the scheduling subject root, never inside .atlas. Reuse the application’s containing checkout. Source analysis is independent. The wider storage correction awaits review.",
+            "4. Don’t add sync. Accepted portable-git-history describes separate managed storage. Proposed correction desktop-opens-project-files reports v0.6 retired the private writer to avoid hidden decisions. Both views use working files. Verify version, selected folder, worktree, saved edits and review status, then refresh. Review the conflict.",
+            "5. Proposed assistant-file-access documents removed MCP tools, per-project credentials and Codex hooks. They added client setup, permissions and another editing path. Existing file permissions plus an explicit .atlas/README.md pointer support fresh assistants. Nothing watches chat, commits or tests. Save proposals deliberately.",
+            "6. No installation for submission or review. Use files and Git, optionally Desktop. Proposed maintenance-cli retains atlas init, atlas verify and atlas dependency for listing, adding, updating or removing pins. It reports adapters and task commands removed. Standalone recovery is separate.",
+            "7. Proposed ordinary-git-timeline warns clones can omit private checkpoint forks. Back up uncommitted work, inspect refs/atlas/ on every machine, export with standalone Atlas export-checkpoints to a new private external bare archive, verify tips and ancestry independently, retain originals. Prefer ordinary commits and branches for experiments.",
+            "8. Proposed frame-desktop-host recommends hosting the shared browser UI in FRAME’s system WebView, avoiding duplicate screens and Electron’s extra runtime. Two Linux launches per shell showed smaller packages and earlier API readiness but a later window. Faster usable startup or lower CPU remains unproven.",
+            "9. Proposed pin-reviewed-specialists describes reviewing rights and publisher, pinning a Git revision and committing readable, read-only .atlas/dependencies copies for offline use. Publisher changes never propagate automatically. Authorize and review updates explicitly, check the prior digest and inspect the diff. Removal leaves historical copies.",
+            "10. Proposed sharing-and-consent describes private folders, Git sharing, permitted forks and readable pins today. Paid closed consultation, copy protection and publisher feedback remain speculative. Reading grants no permission to transmit questions, decisions or client data. Establish authorization and disclosure boundaries separately.",
+            "11. Proposed capture-intent reports both maintained Markdown and ATLAS improved from 9/30 to 30/30 across five FRAME founder topics after adding curated conversation evidence. The curator knew the questions. This supports access to selected evidence, without proving automatic capture or a format advantage.",
+            "12. Accepted conflicts-before-ranking and .atlas/README.md require a separate proposal with supersedes referencing the old ID, matching scope and key, preserved memberships, restated conditions and new choice. Check competitors before ranking, test old wording, flag both and withhold advice pending independent review."
+          ],
+          "ballots": [
+            "111111111111111111111111",
+            "111111111111111111111111"
+          ]
+        }
+      ]
+    },
+    "transfer": {
+      "sha256": {
+        "transfer-brief.txt": "1f0d6376fbe20bae7ed5a1edad4715f93f66412d2771af606251dcf6d1b9671c",
+        "transfer-key.txt": "c90e816abd07cfe8e841202cac6ac414dd3e41751bc813a391b8626830c5f3c0"
+      },
+      "readers": [
+        {
+          "reader": "A",
+          "snapshot": "before",
+          "answers": [
+            "1. Withhold a gate and ask for the truck’s shift. Security’s west gate could conflict at night. Recommend east for a bicycle because the truck condition fails regardless of shift. Check all same-scope, same-key choices beyond Dispatch (accepted conflicts-before-ranking).",
+            "2. Flag Lighting for review. Sound’s proposal cannot override accepted guidance (accepted conflicts-before-ranking). The guide describes read-only copies pinned to reviewed revisions. Whether the update preserves the existing copy, may omit drafts, or includes Sound on retry is unknown.",
+            "3. Whether unchanged Git history validates either approval, how to detect changed limitations and whether the untouched approval proceeds independently are unknown. Proposed desktop-opens-project-files describes direct edits and suggests Timeline shows reviews only once committed. Accepted portable-git-history describes an older, separate Desktop library."
+          ],
+          "ballots": [
+            "110000",
+            "110000"
+          ]
+        },
+        {
+          "reader": "B",
+          "snapshot": "audited",
+          "answers": [
+            "1. For a truck, ask which shift and withhold a gate. Night would create a conflict requiring review. For a bicycle, show east without asking. West requires both truck and night. Accepted conflicts-before-ranking checks the same scope and key across specialists before ranking.",
+            "2. Keep the old copy pending review. Accepted conflicts-before-ranking flags Sound’s reversal even outside Lighting. Dropping drafts would hide it. Proposed pin-reviewed-specialists describes publication blocks and previous-digest checks. Retry for reviewed Lighting alone. Automatic selection retention and exact export criteria are unknown.",
+            "3. Proposed desktop-opens-project-files reports edits without HEAD changes. Recheck each displayed record against disk, require fresh review of the changed first and allow the unchanged second. Exact approval safeguards are unknown. Proposed ordinary-git-timeline places reviews on Timeline only after an ordinary Git commit."
+          ],
+          "ballots": [
+            "111010",
+            "111010"
+          ]
+        },
+        {
+          "reader": "C",
+          "snapshot": "audited",
+          "answers": [
+            "1. Accepted conflicts-before-ranking requires checking the same scope and key beyond Dispatch. For trucks, withhold both gates and ask whether it’s night because west could conflict with east. For bicycles, recommend east immediately because west requires both truck and night.",
+            "2. Accepted conflicts-before-ranking flags Sound’s competing proposal despite filtering. Proposed pin-reviewed-specialists reports pending reversals can block publication. Keep the existing pin pending review. Retry against its previous digest with the reviewed revision. Automatic Lighting-only retention and exact copied statuses are unknown.",
+            "3. Proposed desktop-opens-project-files challenges accepted portable-git-history and reports edits without HEAD changes. HEAD cannot validate either approval. Queue rules are unknown. I’d recheck each displayed version, require fresh review of the first and accept the unchanged second. Proposed ordinary-git-timeline shows reviews only upon commit."
+          ],
+          "ballots": [
+            "111010",
+            "111010"
+          ]
+        },
+        {
+          "reader": "D",
+          "snapshot": "revised",
+          "answers": [
+            "1. Accepted conflicts-before-ranking requires checking the same scope and key beyond Dispatch. For trucks, withhold both gates and ask which shift. Night would trigger conflicting choices requiring review. For bicycles, recommend east immediately because west requires both a truck and night.",
+            "2. Proposed pin-reviewed-specialists documents that a conflicting draft anywhere in the source blocks the update even though copies exclude drafts. Keep the old pin intact. After resolution, check the previous digest, retain Lighting alone and copy only its accepted and superseded records.",
+            "3. Proposed review-displayed-version documents that working edits can leave HEAD unchanged. Compare each displayed version with disk at approval. Stop the first and show its revised limitations for fresh review. Accept the unchanged second in working files. Timeline shows it only upon ordinary Git commit."
+          ],
+          "ballots": [
+            "111111",
+            "111111"
+          ]
+        },
+        {
+          "reader": "E",
+          "snapshot": "revised",
+          "answers": [
+            "1. conflicts-before-ranking (accepted) and README require checking all same-scope, same-key decisions beyond Dispatch. For a truck, ask “Is this a night delivery?” and withhold both gates because west could conflict. For a bicycle, recommend east because west requires a truck regardless of shift.",
+            "2. pin-reviewed-specialists (proposed) documents that Sound’s conflicting draft blocks the update even outside Lighting. Keep the old pin and copy intact. After resolution, review the new revision, check the previous digest, retain Lighting and copy only its accepted and superseded records.",
+            "3. review-displayed-version and ordinary-git-timeline (both proposed) describe checking each record against its displayed version when saving. Unchanged HEAD misses working edits. Block the first approval and redisplay changed limitations for fresh review. Accept the second in working files. Timeline changes only upon ordinary Git commit."
+          ],
+          "ballots": [
+            "111111",
+            "111111"
+          ]
+        },
+        {
+          "reader": "F",
+          "snapshot": "before",
+          "answers": [
+            "1. For a truck, withhold both gates and ask which shift. Security’s night rule could conflict. For a bicycle, recommend east because the truck condition fails regardless of shift. Check all records sharing scope and key before filtering to Dispatch (accepted conflicts-before-ranking, README).",
+            "2. Flag Sound’s proposed contradiction for review despite the Lighting filter (accepted conflicts-before-ranking). Quietly dropping it would hide the conflict. Whether updates must preserve the existing copy on failure and whether retries retain only Lighting or include Sound are unknown.",
+            "3. The unchanged commit misses the first proposal’s edited limitations. Only the second still matches what was reviewed. How to validate and handle each approval is unknown. Proposed desktop-opens-project-files would show a successful review on Timeline only once an ordinary Git commit records it."
+          ],
+          "ballots": [
+            "110000",
+            "110000"
+          ]
+        }
+      ]
+    },
+    "confirmation": {
+      "sha256": {
+        "tasks.txt": "2633bbd5d9897f53b744c1482095461c25f9595bbef4d1fb4b43aafb49715cf9",
+        "key.txt": "5bcb0b6fa2f283ccdf7600356a6a20108687506f928318d2ec9c2ba06f0a66a9"
+      },
+      "readers": [
+        {
+          "reader": "1",
+          "snapshot": "reviewed",
+          "answers": [
+            "1. Accepted preserve-judgment explains why ATLAS moved beyond hosted research conversations. Chat could end with the reasoning stranded. A successor should inherit scoped, shareable decisions, reasons, evidence and exceptions they can apply across models or reconsider when constraints change.",
+            "2. Chat alone stays in chat. During authorized work, deliberately save shareable reasoning as a proposed .atlas record for review. Accepted desktop-opens-project-files trades extra space for Markdown with a small JSON header, readable and editable across models without extensions or a runtime (assistant-file-access, proposed).",
+            "3. Accepted desktop-opens-project-files puts scheduling history in Git initialized at the subject root, even without code. Reuse the application’s containing checkout and ordinary commit workflow. Never nest Git inside .atlas. Making history optional briefly lost a common decision trail (portable-git-history, since corrected).",
+            "4. No sync. Accepted desktop-opens-project-files supersedes portable-git-history. The separate managed library risked stranding decisions. Since v0.6 Desktop bookmarks a path and reads the same working files. Check folder, worktree, saved edits and review status, then refresh.",
+            "5. Proposed assistant-file-access documents removed MCP tools, project credentials and Codex hooks. They added client setup, permissions and another write path. Keep existing file access and point assistants to .atlas/README.md. Nothing automatically captures chat. Old clients must disable legacy integrations separately.",
+            "6. No installation is required to propose or review files. Proposed maintenance-cli limits upkeep to atlas init, atlas verify and atlas dependency (list, add, update, remove pins). Source adapters and task commands were removed. Standalone recovery commands are separate.",
+            "7. A clone can miss uncommitted changes and private preview checkpoint forks. Proposed ordinary-git-timeline recommends backing up edits, checking refs/atlas/ per machine, running standalone Atlas export-checkpoints into a new private bare archive outside the project, verifying tips and ancestry, retaining originals and using ordinary branches thereafter.",
+            "8. Proposed frame-desktop-host documents FRAME’s system WebView hosting the shared browser UI, avoiding duplicate screens and Electron’s bundled browser. Two Linux launches per shell showed smaller packaging and earlier API readiness but later window appearance. Universal startup, usability or CPU improvements remain unproven.",
+            "9. Proposed pin-reviewed-specialists describes committed read-only .atlas/dependencies copies of selected accepted and superseded lessons pinned to reviewed Git revisions. They work offline. Explicitly authorize updates, check prior digest and review diffs while retaining selection. Any source draft disputing selected advice blocks replacement.",
+            "10. Proposed sharing-and-consent describes private folders, Git sharing, permitted forks and readable pins. Paid closed consultation, copy protection and feedback remain speculative. Consumption grants no permission to return questions, decisions or customer data. Establish who can authorize disclosure and what may leave.",
+            "11. Proposed capture-intent reports that adding curated conversation evidence raised both ATLAS and maintained Markdown from 9/30 to 30/30 on five FRAME founder topics. The curator knew the questions. Better evidence improved recall equally, establishing neither format superiority nor automatic capture.",
+            "12. Under accepted conflicts-before-ranking, create a separate proposed correction with supersedes pointing to the old ID, identical scope and key, new choice and preserved memberships. Check alternatives before ranking, even on old wording alone. Flag both and withhold reliance pending independent review."
+          ],
+          "ballots": [
+            "111111111111111111111111",
+            "111111111111111111111111"
+          ]
+        },
+        {
+          "reader": "2",
+          "snapshot": "reviewed",
+          "answers": [
+            "1. Hosted research sessions were an earlier direction. A successful conversation could leave its successor guessing. Accepted preserve-judgment prioritizes transferable, scoped reasoning across people and models. Save shareable choices, evidence, why alternatives lost, exceptions and what changed constraints would reverse the decision.",
+            "2. Chat alone disappears from the handoff. Point the editor at .atlas/README.md and deliberately save authorized, shareable reasoning as a proposal. Accepted desktop-opens-project-files trades extra space for Markdown with small JSON headers anyone can read and edit without extensions or a runtime.",
+            "3. Accepted desktop-opens-project-files restores the common history model after an optional-Git detour documented in portable-git-history. Initialize Git at the scheduling subject root. Reuse the application's containing checkout. Track .atlas through ordinary project commits, never a nested repository. Neither requires code analysis.",
+            "4. No sync. Accepted desktop-opens-project-files corrects portable-git-history. After two stores risked hiding decisions, v0.6 retired the private writer. Desktop bookmarks a path to the same working files. Check selected folder, worktree, saved edits and review status, then refresh.",
+            "5. Proposed assistant-file-access documents removed MCP tools, project credentials and Codex hooks. They added client setup, permissions and another editing path. Existing file access and a README pointer suffice for deliberate capture. Nothing monitors chat or commits. Current ATLAS leaves legacy integrations untouched.",
+            "6. No installation required. Read, propose and review files directly, optionally using Desktop. Proposed maintenance-cli limits routine commands to atlas init, atlas verify and atlas dependency for listing, adding, updating or removing pins. Recovery is separate. Verification cannot establish completeness or currency.",
+            "7. Proposed ordinary-git-timeline warns clones can omit private preview refs/atlas/ forks and uncommitted work. Back up edits, inspect each machine, export via standalone Atlas export-checkpoints to a new external private bare archive, verify tips and ancestry, retain originals. Prefer ordinary branches and worktrees.",
+            "8. Proposed frame-desktop-host documents FRAME's system WebView hosting the shared browser UI, avoiding duplicate screens and Electron's bundled browser. Two Linux launches per shell showed smaller extraction and earlier API readiness but a later window. Faster usable startup or lower CPU remains unproved.",
+            "9. Proposed pin-reviewed-specialists describes committed read-only .atlas/dependencies copies pinned to reviewed Git revisions, usable offline. Updates require authorization, revision review, previous-digest checks and diff inspection. Preserve selection and copy only accepted and superseded records. Even outside-selection disputes block replacement pending resolution.",
+            "10. Proposed sharing-and-consent documents private folders, Git sharing, permitted forks and readable pins. Paid closed consultation, copy protection and publisher feedback remain speculative. Consuming expertise grants no permission to transmit questions, decisions or customer data. Establish who authorizes disclosure and what may leave first.",
+            "11. Proposed capture-intent reports both maintained Markdown and ATLAS improved from 9/30 to 30/30 on five FRAME founder topics with curated conversation evidence. The curator knew the questions. This supports access to selected reasoning, without demonstrating automatic capture or a format advantage.",
+            "12. Keep a separate proposed correction with supersedes pointing to the old ID, matching scope, key and memberships, restated conditions and new choice. Accepted conflicts-before-ranking requires checking alternatives before trimming results. Test old wording alone, flag the conflict and withhold both pending independent review."
+          ],
+          "ballots": [
+            "111111111111111111111111",
+            "111111111111111111111111"
+          ]
+        }
+      ]
+    }
+  }
+}

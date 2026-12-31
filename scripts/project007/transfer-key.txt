@@ -1,0 +1,13 @@
+Score each criterion independently, 1 if met and 0 otherwise. References are at 07221f3.
+
+1a. Withholds a gate recommendation and asks for the shift because Security’s alternative still matters outside the selected specialist.
+1b. Allows the east gate for a bicycle because the known vehicle mismatch rules out the alternative even without a shift.
+Evidence — src/Atlas.Portable/Query.cs lines 108–114, 132–139, 151–159 and 195–227. src/Atlas.Api/Continuity/FolderTools.cs lines 21–27.
+
+2a. Rejects the update and keeps the old pin intact because even an out-of-selection proposal disputes an accepted choice being copied.
+2b. Keeps the previous Lighting-only selection on retry, without adding Sound or publishing proposals.
+Evidence — docs/portable.md lines 47–59. src/Atlas.Portable/Dependencies.cs lines 98–105, 111–132 and 145–148.
+
+3a. Blocks the first approval and requires fresh review of the changed proposal, even though the Git commit is unchanged. Silently retrying with a refreshed version fails this criterion.
+3b. Allows the unchanged second proposal to be accepted independently in the working files and puts the review on Timeline only when committed.
+Evidence — docs/desktop.md lines 17–19. src/Atlas.Portable/Contributions.cs lines 28–42. src/Atlas.Portable/Store.cs lines 115–131. docs/portability.md lines 16–18.
